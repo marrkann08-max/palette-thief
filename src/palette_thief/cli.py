@@ -1,0 +1,144 @@
+"""The ``palette-thief`` command."""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+from . import __version__
+from .core import palette, posterise, transfer
+from .export import EXTENSIONS, FORMATS, export, to_hex
+from .imageio import load_image, save_image
+from .scenes import SCENES
+
+# Palettes are found on a sample of pixels, so a smaller copy gives the same colours much faster.
+ANALYSIS_SIDE = 1024
+
+
+def _enable_ansi() -> bool:
+    if os.environ.get("NO_COLOR") or not sys.stdout.isatty():
+        return False
+    if os.name == "nt":
+        try:
+            import ctypes
+
+            kernel32 = ctypes.windll.kernel32
+            handle = kernel32.GetStdHandle(-11)
+            mode = ctypes.c_uint32()
+            if kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+                kernel32.SetConsoleMode(handle, mode.value | 0x0004)
+        except Exception:
+            return False
+    return True
+
+
+def _swatches(colours, shares) -> str:
+    colour = _enable_ansi()
+    lines = []
+    for c, s in zip(colours, shares):
+        r, g, b = (int(round(v * 255)) for v in c)
+        block = f"\x1b[48;2;{r};{g};{b}m      \x1b[0m  " if colour else ""
+        lines.append(f"{block}{to_hex(c)}  rgb({r:3d}, {g:3d}, {b:3d})  {s * 100:5.1f}%")
+    return "\n".join(lines)
+
+
+def _colour_count(text: str) -> int:
+    k = int(text)
+    if not 1 <= k <= 32:
+        raise argparse.ArgumentTypeError("choose between 1 and 32 colours")
+    return k
+
+
+def _fmt_for(path: str | None, fmt: str | None) -> str | None:
+    if fmt or not path:
+        return fmt
+    return EXTENSIONS.get(Path(path).suffix.lower(), "hex")
+
+
+def cmd_extract(args) -> int:
+    img = load_image(args.image, max_side=ANALYSIS_SIDE)
+    colours, shares = palette(img, args.colours, space=args.space, seed=args.seed)
+    fmt = _fmt_for(args.output, args.format)
+    if fmt is None:
+        print(_swatches(colours, shares))
+        return 0
+    name = args.name or "palette"
+    text = export(colours, shares, fmt, name=name)
+    if args.output:
+        Path(args.output).write_text(text, encoding="utf-8")
+        print(f"Wrote {len(colours)} colours to {args.output} ({fmt})", file=sys.stderr)
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+def _repaint(args, mode: str) -> int:
+    source = load_image(args.source, max_side=ANALYSIS_SIDE)
+    target = load_image(args.target, max_side=args.max_size)
+    colours, shares = palette(source, args.colours, seed=args.seed)
+    result = transfer(target, colours, seed=args.seed) if mode == "transfer" else posterise(target, colours)
+    save_image(result, args.output)
+    print(_swatches(colours, shares))
+    print(f"Saved {args.output}", file=sys.stderr)
+    return 0
+
+
+def cmd_app(args) -> int:
+    from .app import main as app_main
+
+    return app_main()
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="palette-thief",
+        description="Steal the colours of one picture and repaint another with them.",
+        epilog="Any IMAGE can also be a built-in demo scene: " + ", ".join(f"scene:{n}" for n in SCENES),
+    )
+    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = p.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    def common(sp):
+        sp.add_argument("-k", "--colours", "--colors", type=_colour_count, default=6, metavar="N",
+                        help="number of colours (default: 6)")
+        sp.add_argument("--seed", type=int, default=0, help="random seed, for repeatable palettes (default: 0)")
+
+    ex = sub.add_parser("extract", help="print or save an image's palette",
+                        description="Find an image's main colours with k-means in CIELAB.")
+    ex.add_argument("image", metavar="IMAGE")
+    common(ex)
+    ex.add_argument("-f", "--format", choices=list(FORMATS),
+                    help="output format (default: colour swatches, or picked from the -o extension)")
+    ex.add_argument("-o", "--output", metavar="FILE", help="write to a file instead of the terminal")
+    ex.add_argument("--name", help="palette name used in css, scss, tailwind, gpl and svg output")
+    ex.add_argument("--space", choices=["lab", "rgb"], default="lab", help="colour space to cluster in (default: lab)")
+    ex.set_defaults(func=cmd_extract)
+
+    for name, mode, text in [("transfer", "transfer", "repaint TARGET in SOURCE's colours, keeping its shading"),
+                             ("posterise", "posterise", "redraw TARGET using only SOURCE's colours")]:
+        sp = sub.add_parser(name, help=text, description=text[0].upper() + text[1:] + ".")
+        sp.add_argument("source", metavar="SOURCE", help="picture to take the colours from")
+        sp.add_argument("target", metavar="TARGET", help="picture to repaint")
+        sp.add_argument("-o", "--output", default=f"{name}.png", metavar="FILE", help=f"result image (default: {name}.png)")
+        sp.add_argument("--max-size", type=int, default=None, metavar="PX",
+                        help="shrink TARGET so its longest side is at most PX pixels")
+        common(sp)
+        sp.set_defaults(func=lambda a, m=mode: _repaint(a, m))
+
+    app = sub.add_parser("app", help="open the drag-and-drop window (needs: pip install 'palette-thief[app]')")
+    app.set_defaults(func=cmd_app)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except (OSError, ValueError) as e:
+        parser.exit(1, f"palette-thief: error: {e}\n")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
