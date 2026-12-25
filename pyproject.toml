@@ -1,0 +1,60 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "palette-thief"
+version = "0.1.0"
+description = "Steal the colours of one picture and repaint another: k-means palettes in CIELAB, with CSS, Tailwind, GIMP and SVG export."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Keshav Markan" }]
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "Pillow>=10.1",
+]
+keywords = ["color", "colour", "palette", "k-means", "cielab", "color-transfer", "posterize", "tailwind", "cli"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Multimedia :: Graphics",
+    "Topic :: Scientific/Engineering :: Image Processing",
+    "Typing :: Typed",
+]
+
+[project.optional-dependencies]
+app = ["pygame-ce>=2.5"]
+
+[project.scripts]
+palette-thief = "palette_thief.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/marrkann08-max/palette-thief"
+Source = "https://github.com/marrkann08-max/palette-thief"
+Issues = "https://github.com/marrkann08-max/palette-thief/issues"
+Changelog = "https://github.com/marrkann08-max/palette-thief/blob/main/CHANGELOG.md"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6", "build>=1.2", "twine>=5"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "README.md", "LICENSE", "CHANGELOG.md", "pyproject.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 140
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["B023", "B905"]
