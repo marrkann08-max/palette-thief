@@ -1,0 +1,95 @@
+import numpy as np
+import pytest
+
+from palette_thief import core
+from palette_thief.core import delta_e, kmeans, lab_to_rgb, palette, posterise, rgb_to_lab, transfer
+from palette_thief.scenes import SCENES
+
+
+def test_lab_round_trip():
+    x = np.random.default_rng(0).random((500, 3))
+    np.testing.assert_allclose(lab_to_rgb(rgb_to_lab(x)), x, atol=1e-9)
+
+
+@pytest.mark.parametrize(
+    "rgb, lab, tol",
+    [([1.0, 1.0, 1.0], [100, 0, 0], 0.01), ([0.0, 0.0, 0.0], [0, 0, 0], 0.01), ([1.0, 0.0, 0.0], [53.24, 80.09, 67.20], 0.05)],
+)
+def test_known_lab_values(rgb, lab, tol):
+    np.testing.assert_allclose(rgb_to_lab(np.array(rgb)), lab, atol=tol)
+
+
+def test_kmeans_finds_obvious_clusters():
+    rng = np.random.default_rng(1)
+    centres = np.array([[0, 0], [10, 0], [0, 10]], float)
+    x = np.vstack([c + rng.normal(0, 0.3, (100, 2)) for c in centres])
+    found, labels, _ = kmeans(x, 3, seed=0)
+    for c in centres:
+        assert np.linalg.norm(found - c, axis=1).min() < 0.2
+    assert len(set(labels[:100])) == 1
+
+
+def test_kmeans_handles_fewer_distinct_colours_than_k():
+    x = np.zeros((50, 3))
+    centres, labels, inertia = kmeans(x, 4)
+    assert centres.shape == (4, 3)
+    assert inertia == 0
+
+
+@pytest.mark.parametrize("k", [0, 101])
+def test_kmeans_rejects_bad_k(k):
+    with pytest.raises(ValueError):
+        kmeans(np.zeros((100, 3)), k)
+
+
+def test_palette_of_two_colour_image():
+    img = np.zeros((40, 40, 3))
+    img[:, :10] = [1, 0, 0]
+    img[:, 10:] = [0, 0, 1]
+    colours, share = palette(img, 2)
+    np.testing.assert_allclose(share, [0.75, 0.25], atol=0.03)
+    np.testing.assert_allclose(colours[0], [0, 0, 1], atol=0.02)
+    np.testing.assert_allclose(colours[1], [1, 0, 0], atol=0.02)
+
+
+def test_palette_is_repeatable_with_a_seed():
+    img = SCENES["neon"]()
+    a, _ = palette(img, 6, seed=3)
+    b, _ = palette(img, 6, seed=3)
+    np.testing.assert_array_equal(a, b)
+
+
+def test_palette_rejects_non_rgb_input():
+    with pytest.raises(ValueError):
+        palette(np.zeros((10, 10)), 2)
+
+
+def test_more_colours_less_error():
+    img = SCENES["forest"]()
+    errs = [delta_e(posterise(img, palette(img, k)[0]), img) for k in (2, 4, 8)]
+    assert errs == sorted(errs, reverse=True)
+
+
+def test_lab_beats_rgb_clustering():
+    img = SCENES["forest"]()
+    lab = delta_e(posterise(img, palette(img, 6, "lab")[0]), img)
+    rgb = delta_e(posterise(img, palette(img, 6, "rgb")[0]), img)
+    assert lab < rgb
+
+
+def test_transfer_keeps_size_and_takes_on_new_colours():
+    src, tgt = SCENES["sunset"](), SCENES["forest"]()
+    colours, _ = palette(src, 6)
+    out = transfer(tgt, colours)
+    assert out.shape == tgt.shape
+    assert out.min() >= 0 and out.max() <= 1
+    assert delta_e(posterise(out, colours), out) < delta_e(posterise(tgt, colours), tgt)
+
+
+def test_chunked_processing_matches_one_pass(monkeypatch):
+    src, tgt = SCENES["sunset"](), SCENES["neon"]()
+    colours, _ = palette(src, 5)
+    whole_t, whole_p = transfer(tgt, colours), posterise(tgt, colours)
+    monkeypatch.setattr(core, "_CHUNK", 997)
+    np.testing.assert_allclose(transfer(tgt, colours), whole_t)
+    np.testing.assert_array_equal(posterise(tgt, colours), whole_p)
