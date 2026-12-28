@@ -1,0 +1,18 @@
+// Reads a JSON job from stdin, runs docs/palette.js on it, prints JSON. Used by tests/test_web.py.
+import { readFileSync } from "node:fs";
+import * as P from "../../docs/palette.js";
+
+const job = JSON.parse(readFileSync(0, "utf8"));
+const arr = (a) => Float64Array.from(a.flat(Infinity));
+const out = {};
+out.lab = Array.from(P.rgbToLab(arr(job.rgb)));
+out.back = Array.from(P.labToRgb(P.rgbToLab(arr(job.rgb))));
+out.box = Array.from(P.boxMean(arr(job.box.a), job.box.h, job.box.w, job.box.ch, job.box.r));
+out.exports = Object.fromEntries(Object.keys(P.FORMATS).map((f) => [f, P.exportPalette(job.colours, job.shares, f, "test")]));
+const { h, w } = job.image;
+const img = arr(job.image.rgb);
+out.posterise = Array.from(P.posterise(img, job.colours));
+out.palette = P.palette(img, job.k);
+out.transfer = Array.from(P.transfer(img, h, w, job.colours));
+out.transferRaw = Array.from(P.transfer(img, h, w, job.colours, { smooth: false }));
+process.stdout.write(JSON.stringify(out));

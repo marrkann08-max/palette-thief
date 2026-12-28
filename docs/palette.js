@@ -1,0 +1,310 @@
+// Palette Thief in the browser: a port of src/palette_thief/core.py and export.py.
+// Images are Float64Array RGB triples in [0, 1], row by row. Nothing leaves the page.
+
+// ---------- colour spaces (sRGB D65 <-> CIELAB) ----------
+
+const M = [0.4124564, 0.3575761, 0.1804375, 0.2126729, 0.7151522, 0.072175, 0.0193339, 0.119192, 0.9503041];
+const WHITE = [0.95047, 1.0, 1.08883];
+const M_INV = invert3(M);
+const EPS = 216 / 24389, KAPPA = 24389 / 27;
+
+function invert3(m) {
+  const [a, b, c, d, e, f, g, h, i] = m;
+  const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
+  const det = a * A + b * B + c * C;
+  return [A, -(b * i - c * h), b * f - c * e, B, a * i - c * g, -(a * f - c * d), C, -(a * h - b * g), a * e - b * d]
+    .map((v) => v / det);
+}
+
+const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const fLab = (t) => (t > EPS ? Math.cbrt(t) : (KAPPA * t + 16) / 116);
+
+export function rgbToLab(rgb) {
+  const out = new Float64Array(rgb.length);
+  for (let i = 0; i < rgb.length; i += 3) {
+    const r = lin(rgb[i]), g = lin(rgb[i + 1]), b = lin(rgb[i + 2]);
+    const fx = fLab((M[0] * r + M[1] * g + M[2] * b) / WHITE[0]);
+    const fy = fLab((M[3] * r + M[4] * g + M[5] * b) / WHITE[1]);
+    const fz = fLab((M[6] * r + M[7] * g + M[8] * b) / WHITE[2]);
+    out[i] = 116 * fy - 16; out[i + 1] = 500 * (fx - fy); out[i + 2] = 200 * (fy - fz);
+  }
+  return out;
+}
+
+const finv = (f) => (f ** 3 > EPS ? f ** 3 : (116 * f - 16) / KAPPA);
+const gam = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.max(c, 0) ** (1 / 2.4) - 0.055);
+const clip01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+export function labToRgb(lab) {
+  const out = new Float64Array(lab.length);
+  for (let i = 0; i < lab.length; i += 3) {
+    const fy = (lab[i] + 16) / 116;
+    const x = finv(fy + lab[i + 1] / 500) * WHITE[0], y = finv(fy) * WHITE[1], z = finv(fy - lab[i + 2] / 200) * WHITE[2];
+    out[i] = clip01(gam(M_INV[0] * x + M_INV[1] * y + M_INV[2] * z));
+    out[i + 1] = clip01(gam(M_INV[3] * x + M_INV[4] * y + M_INV[5] * z));
+    out[i + 2] = clip01(gam(M_INV[6] * x + M_INV[7] * y + M_INV[8] * z));
+  }
+  return out;
+}
+
+// ---------- random numbers (seeded, so a picture always gives the same palette) ----------
+
+export function rng(seed = 0) {
+  let a = (seed + 0x9e3779b9) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---------- k-means ----------
+
+function sqDist(x, i, c, j) {
+  const a = x[i] - c[j], b = x[i + 1] - c[j + 1], d = x[i + 2] - c[j + 2];
+  return a * a + b * b + d * d;
+}
+
+function nearest(x, i, centres, k) {
+  let best = 0, bd = Infinity;
+  for (let j = 0; j < k; j++) {
+    const d = sqDist(x, i, centres, 3 * j);
+    if (d < bd) { bd = d; best = j; }
+  }
+  return [best, bd];
+}
+
+/** k-means++ then Lloyd iterations on n points in 3-D. Returns {centres, labels, inertia}. */
+export function kmeans(x, k, { iters = 30, seed = 0 } = {}) {
+  const n = x.length / 3;
+  if (k < 1) throw new Error("k must be at least 1");
+  if (k > n) throw new Error(`k=${k} is more than the ${n} points to cluster`);
+  const rand = rng(seed);
+  const centres = new Float64Array(3 * k);
+  let first = Math.floor(rand() * n);
+  centres.set(x.subarray(3 * first, 3 * first + 3), 0);
+  const d2 = new Float64Array(n);
+  for (let i = 0; i < n; i++) d2[i] = sqDist(x, 3 * i, centres, 0);
+  for (let j = 1; j < k; j++) {
+    let total = 0;
+    for (let i = 0; i < n; i++) total += d2[i];
+    let idx = Math.floor(rand() * n);
+    if (total > 0) {
+      let r = rand() * total;
+      for (idx = 0; idx < n - 1; idx++) { r -= d2[idx]; if (r <= 0) break; }
+    }
+    centres.set(x.subarray(3 * idx, 3 * idx + 3), 3 * j);
+    for (let i = 0; i < n; i++) d2[i] = Math.min(d2[i], sqDist(x, 3 * i, centres, 3 * j));
+  }
+  const labels = new Int32Array(n);
+  for (let it = 0; it < iters; it++) {
+    const sum = new Float64Array(3 * k), count = new Float64Array(k);
+    for (let i = 0; i < n; i++) {
+      const j = nearest(x, 3 * i, centres, k)[0];
+      labels[i] = j; count[j]++;
+      sum[3 * j] += x[3 * i]; sum[3 * j + 1] += x[3 * i + 1]; sum[3 * j + 2] += x[3 * i + 2];
+    }
+    let moved = false;
+    for (let j = 0; j < k; j++) {
+      if (!count[j]) continue;
+      for (let c = 0; c < 3; c++) {
+        const v = sum[3 * j + c] / count[j];
+        if (Math.abs(v - centres[3 * j + c]) > 1e-4) moved = true;
+        centres[3 * j + c] = v;
+      }
+    }
+    if (!moved) break;
+  }
+  let inertia = 0;
+  for (let i = 0; i < n; i++) {
+    const [j, d] = nearest(x, 3 * i, centres, k);
+    labels[i] = j; inertia += d;
+  }
+  return { centres, labels, inertia };
+}
+
+/** Up to n random pixels of an RGB image, without repeats. */
+export function samplePixels(rgb, n = 6000, seed = 0) {
+  const total = rgb.length / 3, m = Math.min(n, total), rand = rng(seed + 1);
+  const idx = new Int32Array(total);
+  for (let i = 0; i < total; i++) idx[i] = i;
+  const out = new Float64Array(3 * m);
+  for (let i = 0; i < m; i++) {
+    const j = i + Math.floor(rand() * (total - i));
+    const t = idx[i]; idx[i] = idx[j]; idx[j] = t;
+    out.set(rgb.subarray(3 * idx[i], 3 * idx[i] + 3), 3 * i);
+  }
+  return out;
+}
+
+// ---------- palettes ----------
+
+/** Dominant colours: {colours: [[r,g,b], ...], shares: [...]}, most common first. */
+export function palette(rgb, k = 6, seed = 0) {
+  const px = samplePixels(rgb, 6000, seed);
+  const { centres, labels } = kmeans(rgbToLab(px), k, { seed });
+  const count = new Float64Array(k);
+  for (const l of labels) count[l]++;
+  const colours = labToRgb(centres);
+  const order = [...Array(k).keys()].sort((a, b) => count[b] - count[a] || a - b);
+  return {
+    colours: order.map((j) => [colours[3 * j], colours[3 * j + 1], colours[3 * j + 2]]),
+    shares: order.map((j) => count[j] / labels.length),
+  };
+}
+
+/** Repaint every pixel with its nearest palette colour (measured in Lab). */
+export function posterise(rgb, colours) {
+  const pal = rgbToLab(Float64Array.from(colours.flat()));
+  const lab = rgbToLab(rgb), out = new Float64Array(rgb.length), k = colours.length;
+  for (let i = 0; i < rgb.length; i += 3) {
+    const c = colours[nearest(lab, i, pal, k)[0]];
+    out[i] = c[0]; out[i + 1] = c[1]; out[i + 2] = c[2];
+  }
+  return out;
+}
+
+// ---------- edge-aware smoothing (guided filter) ----------
+
+/** Mean over a (2r+1)^2 window of a (h, w, ch) array, from a summed-area table; borders average what they cover. */
+export function boxMean(a, h, w, ch, r) {
+  const W1 = w + 1, s = new Float64Array((h + 1) * W1 * ch), out = new Float64Array(h * w * ch);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      for (let c = 0; c < ch; c++) {
+        s[((y + 1) * W1 + x + 1) * ch + c] = a[(y * w + x) * ch + c]
+          + s[(y * W1 + x + 1) * ch + c] + s[((y + 1) * W1 + x) * ch + c] - s[(y * W1 + x) * ch + c];
+      }
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1), n = (y1 - y0) * (x1 - x0);
+      for (let c = 0; c < ch; c++) {
+        out[(y * w + x) * ch + c] = (s[(y1 * W1 + x1) * ch + c] - s[(y0 * W1 + x1) * ch + c]
+          - s[(y1 * W1 + x0) * ch + c] + s[(y0 * W1 + x0) * ch + c]) / n;
+      }
+    }
+  }
+  return out;
+}
+
+function guidedCoeffs(g, p, h, w, r, eps) {
+  const n = h * w, gp = new Float64Array(3 * n), gg = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    gg[i] = g[i] * g[i];
+    for (let c = 0; c < 3; c++) gp[3 * i + c] = g[i] * p[3 * i + c];
+  }
+  const mg = boxMean(g, h, w, 1, r), mp = boxMean(p, h, w, 3, r), mgg = boxMean(gg, h, w, 1, r), mgp = boxMean(gp, h, w, 3, r);
+  const a = new Float64Array(3 * n), b = new Float64Array(3 * n);
+  for (let i = 0; i < n; i++) {
+    const v = mgg[i] - mg[i] * mg[i];
+    for (let c = 0; c < 3; c++) {
+      a[3 * i + c] = (mgp[3 * i + c] - mg[i] * mp[3 * i + c]) / (v + eps);
+      b[3 * i + c] = mp[3 * i + c] - a[3 * i + c] * mg[i];
+    }
+  }
+  return [boxMean(a, h, w, 3, r), boxMean(b, h, w, 3, r)];
+}
+
+function shrink(rgb, h, w, s) {
+  const hs = Math.ceil(h / s), ws = Math.ceil(w / s), out = new Float64Array(3 * hs * ws), cnt = new Float64Array(hs * ws);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = Math.floor(y / s) * ws + Math.floor(x / s);
+      cnt[o]++;
+      for (let c = 0; c < 3; c++) out[3 * o + c] += rgb[3 * (y * w + x) + c];
+    }
+  }
+  for (let o = 0; o < hs * ws; o++) for (let c = 0; c < 3; c++) out[3 * o + c] /= cnt[o];
+  return [out, hs, ws];
+}
+
+function axis(nOut, nIn) {
+  const lo = new Int32Array(nOut), hi = new Int32Array(nOut), f = new Float64Array(nOut);
+  for (let i = 0; i < nOut; i++) {
+    const pos = Math.min(Math.max((i + 0.5) * nIn / nOut - 0.5, 0), nIn - 1);
+    lo[i] = Math.floor(pos); hi[i] = Math.min(lo[i] + 1, nIn - 1); f[i] = pos - lo[i];
+  }
+  return [lo, hi, f];
+}
+
+// ---------- transfer ----------
+
+const GUIDE_EPS = 3e-3, GUIDE_SIDE = 512;
+
+function blendedShift(lab, i, centres, shift, k, out, o) {
+  let dmin = Infinity;
+  const d = new Float64Array(k);
+  for (let j = 0; j < k; j++) { d[j] = sqDist(lab, i, centres, 3 * j); if (d[j] < dmin) dmin = d[j]; }
+  let wsum = 0;
+  out[o] = out[o + 1] = out[o + 2] = 0;
+  for (let j = 0; j < k; j++) {
+    const wj = Math.exp(-(d[j] - dmin) / 60);
+    wsum += wj;
+    out[o] += wj * shift[3 * j]; out[o + 1] += wj * shift[3 * j + 1]; out[o + 2] += wj * shift[3 * j + 2];
+  }
+  out[o] /= wsum; out[o + 1] /= wsum; out[o + 2] /= wsum;
+}
+
+/** Repaint an (h, w) image with another picture's colours, keeping its shading. */
+export function transfer(rgb, h, w, colours, { smooth = true, seed = 0 } = {}) {
+  const k = colours.length;
+  const { centres } = kmeans(rgbToLab(samplePixels(rgb, 6000, seed)), k, { seed });
+  const src = rgbToLab(Float64Array.from(colours.flat()));
+  const byL = (arr) => [...Array(k).keys()].sort((a, b) => arr[3 * a] - arr[3 * b]);
+  const tOrder = byL(centres), sOrder = byL(src), shift = new Float64Array(3 * k);
+  tOrder.forEach((tj, n) => { for (let c = 0; c < 3; c++) shift[3 * tj + c] = src[3 * sOrder[n] + c] - centres[3 * tj + c]; });
+  const lab = rgbToLab(rgb), off = new Float64Array(rgb.length);
+
+  if (!smooth || Math.min(h, w) < 8) {
+    for (let i = 0; i < rgb.length; i += 3) blendedShift(lab, i, centres, shift, k, off, i);
+  } else {
+    const s = Math.max(1, Math.ceil(Math.max(h, w) / GUIDE_SIDE));
+    const [smallRgb, hs, ws] = shrink(rgb, h, w, s);
+    const small = rgbToLab(smallRgb), n = hs * ws, offSmall = new Float64Array(3 * n), guide = new Float64Array(n);
+    for (let i = 0; i < n; i++) { blendedShift(small, 3 * i, centres, shift, k, offSmall, 3 * i); guide[i] = small[3 * i] / 100; }
+    const [a, b] = guidedCoeffs(guide, offSmall, hs, ws, Math.max(2, Math.round(Math.min(hs, ws) / 100)), GUIDE_EPS);
+    const [ylo, yhi, fy] = axis(h, hs), [xlo, xhi, fx] = axis(w, ws);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = 3 * (y * w + x), g = lab[i] / 100;
+        const p00 = 3 * (ylo[y] * ws + xlo[x]), p01 = 3 * (ylo[y] * ws + xhi[x]);
+        const p10 = 3 * (yhi[y] * ws + xlo[x]), p11 = 3 * (yhi[y] * ws + xhi[x]);
+        const w00 = (1 - fy[y]) * (1 - fx[x]), w01 = (1 - fy[y]) * fx[x], w10 = fy[y] * (1 - fx[x]), w11 = fy[y] * fx[x];
+        for (let c = 0; c < 3; c++) {
+          const A = w00 * a[p00 + c] + w01 * a[p01 + c] + w10 * a[p10 + c] + w11 * a[p11 + c];
+          const B = w00 * b[p00 + c] + w01 * b[p01 + c] + w10 * b[p10 + c] + w11 * b[p11 + c];
+          off[i + c] = A * g + B;
+        }
+      }
+    }
+  }
+  for (let i = 0; i < lab.length; i++) lab[i] += off[i];
+  return labToRgb(lab);
+}
+
+// ---------- export (same text as export.py) ----------
+
+const to255 = (v) => Math.round(clip01(v) * 255);
+export const toHex = (c) => "#" + c.map((v) => to255(v).toString(16).padStart(2, "0")).join("");
+
+export const FORMATS = {
+  hex: (cs) => cs.map(toHex).join("\n") + "\n",
+  css: (cs, sh, name) => ":root {\n" + cs.map((c, i) => `  --${name}-${i + 1}: ${toHex(c)};`).join("\n") + "\n}\n",
+  scss: (cs, sh, name) => cs.map((c, i) => `$${name}-${i + 1}: ${toHex(c)};\n`).join(""),
+  tailwind: (cs, sh, name) => JSON.stringify({ [name]: Object.fromEntries(cs.map((c, i) => [String(i + 1), toHex(c)])) }, null, 2) + "\n",
+  json: (cs, sh, name) => JSON.stringify({
+    name, colours: cs.map((c, i) => ({ hex: toHex(c), rgb: c.map(to255), share: Math.round(sh[i] * 1e4) / 1e4 })),
+  }, null, 2) + "\n",
+  gpl: (cs, sh, name) => ["GIMP Palette", `Name: ${name}`, "Columns: 0", "#",
+    ...cs.map((c) => c.map((v) => String(to255(v)).padStart(3)).join(" ") + "\t" + toHex(c))].join("\n") + "\n",
+};
+
+export function exportPalette(colours, shares, fmt = "hex", name = "palette") {
+  if (!FORMATS[fmt]) throw new Error(`unknown format ${fmt}`);
+  return FORMATS[fmt](colours, shares, name);
+}
