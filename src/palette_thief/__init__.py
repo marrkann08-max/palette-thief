@@ -5,7 +5,7 @@
 """
 from importlib.metadata import PackageNotFoundError, version
 
-from .core import delta_e, kmeans, lab_to_rgb, palette, posterise, rgb_to_lab, transfer
+from .core import ciede2000, delta_e, guided_filter, kmeans, lab_to_rgb, palette, posterise, rgb_to_lab, transfer
 from .export import FORMATS, export, to_hex
 from .imageio import load_image, save_image
 
@@ -17,8 +17,10 @@ except PackageNotFoundError:  # running from a source checkout without installin
 __all__ = [
     "FORMATS",
     "__version__",
+    "ciede2000",
     "delta_e",
     "export",
+    "guided_filter",
     "kmeans",
     "lab_to_rgb",
     "load_image",
