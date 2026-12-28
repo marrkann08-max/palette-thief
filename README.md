@@ -7,6 +7,8 @@
 
 **Steal the colours of one picture and repaint another with them.**
 
+**[Try it in your browser →](https://marrkann08-max.github.io/palette-thief/)** Drop in two pictures, copy the palette as CSS or Tailwind, and drag to compare before and after. It runs on your machine; nothing is uploaded.
+
 Palette Thief finds an image's main colours with k-means clustering in CIELAB, a colour space where equal distances *look* equally different. It exports the palette for CSS, SCSS, Tailwind, GIMP/Inkscape or SVG, and it can repaint a second picture in those colours while keeping that picture's shading.
 
 ![Each row: a scene's palette, two other scenes repainted with it, and the scene posterised to its 6 colours. All scenes are drawn in code.](https://raw.githubusercontent.com/marrkann08-max/palette-thief/main/assets/preview.png)
@@ -78,7 +80,7 @@ forest = load_image("forest.jpg")
 save_image(transfer(forest, colours), "forest-at-dusk.png")
 ```
 
-Images are NumPy float arrays of shape `(height, width, 3)` with values in `[0, 1]`. The building blocks are public too: `rgb_to_lab`, `lab_to_rgb`, `kmeans`, `posterise` and `delta_e`.
+Images are NumPy float arrays of shape `(height, width, 3)` with values in `[0, 1]`. The building blocks are public too: `rgb_to_lab`, `lab_to_rgb`, `kmeans`, `posterise`, `guided_filter`, `ciede2000` and `delta_e` (`delta_e(a, b, "ciede2000")` for the newer formula).
 
 ## How it works
 
@@ -87,21 +89,24 @@ Images are NumPy float arrays of shape `(height, width, 3)` with values in `[0, 
 3. **k-means**, from scratch. It starts from *k* centres chosen by **k-means++**: the first at random, each next one with probability proportional to its squared distance from the nearest centre so far, so the starts spread out over the colours. Then it repeats: assign each pixel to its nearest centre, and move each centre to the mean of its pixels.
 4. **Palette.** The centres, sorted by how many pixels they cover.
 5. **Transfer.** Cluster the *target* picture into the same number of colours, and pair its clusters with the palette by lightness: darkest with darkest, brightest with brightest. Each pixel then moves by its cluster's offset in Lab, blended softly between nearby clusters. The colours change, but the texture and shading stay.
+6. **Smoothing.** On a noisy pixel the blend between clusters flickers, and a high-contrast palette turns that flicker into speckle. So the field of offsets goes through a **guided filter** (He, Sun and Tang, 2010) steered by the picture's own lightness: the offsets stay smooth across flat areas and grain, and change only at the picture's real edges. It runs on a copy at most 512 pixels across and is scaled back up (the *fast* guided filter, He and Sun, 2015), so a 10-megapixel photo takes about one second longer and no extra memory. `--no-smooth` turns it off.
 
 Whole-image steps run in chunks, so large photos don't need large amounts of memory.
 
+The [browser demo](https://marrkann08-max.github.io/palette-thief/) is a JavaScript port of the same steps ([`docs/palette.js`](https://github.com/marrkann08-max/palette-thief/blob/main/docs/palette.js)). The tests run it under Node and check it against the Python package: Lab conversion, posterise and every export format match exactly, and its repaints differ from Python's by about 0.5 ΔE₀₀, well under what anyone can see. Only the random numbers differ.
+
 ## Results
 
-These numbers come from repainting each demo scene with only its own *k* colours, then measuring how different it looks from the original. The measure is mean ΔE, where about 2.3 is the smallest difference most people notice. Lower is better. To reproduce them, run `python benchmarks/benchmark.py`.
+These numbers come from repainting each demo scene with only its own *k* colours, then measuring how different it looks from the original. Lower is better. The difference is measured two ways: CIE76, the plain distance in Lab (about 2.3 is the smallest difference most people notice), and CIEDE2000, the CIE's newer formula, which matches human judgement more closely. It is written here from Sharma, Wu and Dalal (2005) and checked against their 34 reference pairs. Using two measures matters: Lab clustering is judged partly by a distance in Lab, so a second, independent formula guards against marking its own homework. To reproduce them, run `python benchmarks/benchmark.py`.
 
-| Colours | Clustered in RGB | Clustered in Lab |
-| --- | --- | --- |
-| 4 | 7.88 | **7.42** |
-| 6 | 6.49 | **5.65** |
-| 8 | 5.86 | **5.01** |
-| 12 | 4.77 | **4.38** |
+| Colours | RGB, CIE76 | Lab, CIE76 | RGB, CIEDE2000 | Lab, CIEDE2000 |
+| --- | --- | --- | --- | --- |
+| 4 | 7.88 | **7.42** | 5.26 | **5.13** |
+| 6 | 6.49 | **5.65** | 4.30 | **3.83** |
+| 8 | 5.86 | **5.01** | 3.89 | **3.34** |
+| 12 | 4.77 | **4.38** | 3.19 | **2.91** |
 
-At every size, Lab palettes look 6–15% closer to the original than RGB ones, for the same amount of work. The gap is biggest in the forest and neon scenes, where RGB wastes clusters on dark shades that look the same and merges greens that look different.
+At every size, Lab palettes look closer to the original than RGB ones, for the same amount of work: 6–15% closer by CIE76 and 2–14% by CIEDE2000. The advantage is smallest at 4 colours, where both have to merge very different shades. The gap is biggest in the forest and neon scenes, where RGB wastes clusters on dark shades that look the same and merges greens that look different.
 
 **k-means++ against random starts** (6 colours, 20 runs per scene, each run compared with the best result found):
 
@@ -112,7 +117,20 @@ At every size, Lab palettes look 6–15% closer to the original than RGB ones, f
 
 k-means only finds a *local* best, so where it starts matters. Spreading the starts out with k-means++ cuts the average gap by almost two thirds.
 
-**Limitations.** Transfer moves every pixel by its cluster's offset, so noise moves with it. Going from a muted palette to a high-contrast one (the neon row) also exaggerates grain, which you can see in the preview. ΔE here is CIE76, the simplest perceptual distance. Newer formulas such as CIEDE2000 match human judgement more closely.
+**Grain after transfer.** Fine detail in the result's lightness (each pixel minus its 3×3 neighbourhood), as a multiple of the original picture's. 1.0 means the texture is kept as it was. Every scene repainted with every other scene's 6 colours:
+
+| Transfer | Average | Worst |
+| --- | --- | --- |
+| shifts not smoothed (0.1.0) | 1.61× | 3.01× |
+| with guided-filter smoothing | **0.96×** | **1.26×** |
+
+Without smoothing, going from a muted palette to a high-contrast one tripled the grain. With it, the texture stays close to the original's.
+
+**Limitations.**
+
+- Clusters are paired by lightness alone, so a hue can land somewhere unexpected: in the neon row the sunset's sun becomes mint, because mint is the neon palette's colour of matching brightness.
+- Smoothing follows edges in lightness. Two neighbouring areas of equal lightness but different colour can blend slightly at their border.
+- The benchmark scenes are drawn in code, so they are simpler than photographs. The browser demo is the quickest way to try it on your own pictures.
 
 ## Development
 
