@@ -59,9 +59,10 @@ def test_palette_is_repeatable_with_a_seed():
     np.testing.assert_array_equal(a, b)
 
 
-def test_palette_rejects_non_rgb_input():
-    with pytest.raises(ValueError):
-        palette(np.zeros((10, 10)), 2)
+def test_palette_rejects_shapes_that_are_not_images():
+    for bad in (np.zeros((10, 10, 5)), np.zeros(10), np.zeros((0, 4, 3))):
+        with pytest.raises(ValueError):
+            palette(bad, 2)
 
 
 def test_more_colours_less_error():

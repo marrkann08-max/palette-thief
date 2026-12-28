@@ -110,18 +110,64 @@ def kmeans(x: np.ndarray, k: int, iters: int = 30, seed: int = 0, init: str = "+
 
 # --- palettes ----------------------------------------------------------------
 
+def _as_image(img) -> tuple[np.ndarray, np.ndarray | None]:
+    """Split an image into float RGB (h, w, 3) and alpha (h, w), or ``None`` if it has no alpha.
+
+    Accepts grey (h, w), grey + alpha (h, w, 2), RGB (h, w, 3) and RGBA (h, w, 4).
+    Integer arrays (8- or 16-bit) are scaled to [0, 1]; float arrays must already be in [0, 1].
+    """
+    arr = np.asarray(img)
+    if arr.size == 0:
+        raise ValueError("the image is empty")
+    if arr.ndim == 2:
+        arr = arr[..., None]
+    if arr.ndim != 3 or arr.shape[-1] not in (1, 2, 3, 4):
+        raise ValueError(f"expected an image of shape (height, width), (height, width, 3) or (height, width, 4), got {arr.shape}")
+    if arr.dtype == bool:
+        arr = arr.astype(float)
+    elif np.issubdtype(arr.dtype, np.integer):
+        arr = arr / float(np.iinfo(arr.dtype).max)
+    else:
+        arr = arr.astype(float)
+        if not np.isfinite(arr).all():
+            raise ValueError("the image contains NaN or infinite values")
+        if arr.min() < -1e-6 or arr.max() > 1 + 1e-6:
+            raise ValueError("float images must have values in [0, 1]; pass 0-255 images as uint8")
+        arr = np.clip(arr, 0, 1)
+    colour = arr[..., :-1] if arr.shape[-1] in (2, 4) else arr
+    alpha = arr[..., -1] if arr.shape[-1] in (2, 4) else None
+    if colour.shape[-1] == 1:
+        colour = np.repeat(colour, 3, -1)
+    return colour, alpha
+
+
+def _with_alpha(rgb: np.ndarray, alpha: np.ndarray | None) -> np.ndarray:
+    return rgb if alpha is None else np.concatenate([rgb, alpha[..., None]], -1)
+
+
 def _check_image(img: np.ndarray) -> np.ndarray:
-    img = np.asarray(img, dtype=float)
-    if img.ndim != 3 or img.shape[-1] != 3:
-        raise ValueError(f"expected an RGB image of shape (height, width, 3), got {img.shape}")
-    return img
+    return _as_image(img)[0]
 
 
 def sample_pixels(img: np.ndarray, n: int = 6000, seed: int = 0) -> np.ndarray:
-    """Up to ``n`` random pixels of an image, as (n, 3)."""
-    px = _check_image(img).reshape(-1, 3)
+    """Up to ``n`` random pixels of an image, as (n, 3). Mostly transparent pixels (alpha < 0.5) are skipped."""
+    rgb, alpha = _as_image(img)
+    px = rgb.reshape(-1, 3)
+    if alpha is not None:
+        px = px[alpha.reshape(-1) >= 0.5]
+        if len(px) == 0:
+            raise ValueError("the image has no opaque pixels to take colours from")
     rng = np.random.default_rng(seed)
     return px[rng.choice(len(px), min(n, len(px)), replace=False)]
+
+
+def _distinct(px: np.ndarray):
+    """Distinct 8-bit colours among pixels: their mean colours and pixel counts."""
+    _, inverse, counts = np.unique(np.round(px * 255).astype(np.int16), axis=0, return_inverse=True, return_counts=True)
+    inverse = inverse.reshape(-1)
+    means = np.zeros((len(counts), 3))
+    np.add.at(means, inverse, px)
+    return means / counts[:, None], counts
 
 
 def palette(img: np.ndarray, k: int = 6, space: str = "lab", seed: int = 0, sample: int = 6000):
@@ -130,28 +176,47 @@ def palette(img: np.ndarray, k: int = 6, space: str = "lab", seed: int = 0, samp
     Returns ``(colours, shares)``: ``colours`` is (k, 3) RGB in [0, 1] and ``shares``
     is the fraction of pixels each covers, sorted from most to least common.
     ``space`` is ``"lab"`` (perceptual, the default) or ``"rgb"``.
+
+    Mostly transparent pixels are ignored. A picture with ``k`` or fewer distinct
+    colours (pixel art, a logo, a tiny image) gets exactly those colours back,
+    so the result can have fewer than ``k`` rows.
     """
     if space not in ("lab", "rgb"):
         raise ValueError("space must be 'lab' or 'rgb'")
+    if k < 1:
+        raise ValueError("k must be at least 1")
     px = sample_pixels(img, n=sample, seed=seed)
-    x = rgb_to_lab(px) if space == "lab" else px
-    centres, labels, _ = kmeans(x, k, seed=seed)
-    share = np.bincount(labels, minlength=k) / len(labels)
-    colours = lab_to_rgb(centres) if space == "lab" else centres
+    means, counts = _distinct(px)
+    if len(counts) <= k:
+        colours, share = means, counts / counts.sum()
+    else:
+        x = rgb_to_lab(px) if space == "lab" else px
+        centres, labels, _ = kmeans(x, k, seed=seed)
+        share = np.bincount(labels, minlength=k) / len(labels)
+        colours = lab_to_rgb(centres) if space == "lab" else centres
     order = np.argsort(-share, kind="stable")
     return colours[order], share[order]
 
 
 def posterise(img: np.ndarray, colours: np.ndarray) -> np.ndarray:
-    """Repaint every pixel with its nearest palette colour (measured in Lab)."""
-    img = _check_image(img)
-    colours = np.asarray(colours, dtype=float)
+    """Repaint every pixel with its nearest palette colour (measured in Lab). Alpha, if any, is kept."""
+    rgb, alpha = _as_image(img)
+    colours = _check_colours(colours)
     pal = rgb_to_lab(colours)
-    flat = img.reshape(-1, 3)
+    flat = rgb.reshape(-1, 3)
     idx = np.empty(len(flat), dtype=np.intp)
     for i in range(0, len(flat), _CHUNK):
         idx[i:i + _CHUNK] = _sq_dists(rgb_to_lab(flat[i:i + _CHUNK]), pal).argmin(1)
-    return colours[idx].reshape(img.shape)
+    return _with_alpha(colours[idx].reshape(rgb.shape), alpha)
+
+
+def _check_colours(colours) -> np.ndarray:
+    colours = np.asarray(colours, dtype=float)
+    if colours.ndim != 2 or colours.shape[1] != 3 or len(colours) == 0:
+        raise ValueError(f"expected palette colours of shape (n, 3), got {colours.shape}")
+    if not np.isfinite(colours).all() or colours.min() < 0 or colours.max() > 1:
+        raise ValueError("palette colours must be RGB floats in [0, 1]")
+    return colours
 
 
 def _box(a: np.ndarray, r: int) -> np.ndarray:
@@ -250,15 +315,24 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     most about 512 pixels across and is scaled back up (He and Sun's fast
     guided filter, 2015), so memory stays small for large photos.
     """
-    target = _check_image(target)
-    source_colours = np.asarray(source_colours, dtype=float)
+    sample = sample_pixels(target, seed=seed)
+    target, alpha = _as_image(target)
+    source_colours = _check_colours(source_colours)
     k = k or len(source_colours)
     if k != len(source_colours):
         raise ValueError("k must match the number of source colours")
-    centres, _, _ = kmeans(rgb_to_lab(sample_pixels(target, seed=seed)), k, seed=seed)
+    # A target with fewer distinct colours than the palette gets fewer clusters,
+    # each paired with the palette colour at the same rank of lightness.
+    kt = min(k, len(_distinct(sample)[1]))
+    centres, _, _ = kmeans(rgb_to_lab(sample), kt, seed=seed)
     src = rgb_to_lab(source_colours)
-    pairs = dict(zip(np.argsort(centres[:, 0]), np.argsort(src[:, 0])))
-    shift = np.array([src[pairs[j]] - centres[j] for j in range(k)])
+    t_order, s_order = np.argsort(centres[:, 0]), np.argsort(src[:, 0])
+    if kt == 1:
+        shift = src[:1] - centres   # a one-colour target takes the palette's most common colour
+    else:
+        ranks = np.round(np.arange(kt) * (k - 1) / (kt - 1)).astype(int)
+        shift = np.empty((kt, 3))
+        shift[t_order] = src[s_order[ranks]] - centres[t_order]
     h, w = target.shape[:2]
     out = np.empty_like(target)
 
@@ -267,7 +341,7 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
         for i in range(0, len(flat), _CHUNK):
             lab = rgb_to_lab(flat[i:i + _CHUNK])
             res[i:i + _CHUNK] = lab_to_rgb(lab + _blended_shift(lab, centres, shift))
-        return out
+        return _with_alpha(out, alpha)
 
     s = max(1, -(-max(h, w) // _GUIDE_SIDE))
     small = rgb_to_lab(_shrink(target, s))
@@ -280,7 +354,7 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
         lab = rgb_to_lab(target[y:y1])
         res = _bilinear_rows(a, h, w, y, y1) * (lab[..., :1] / 100) + _bilinear_rows(b, h, w, y, y1)
         out[y:y1] = lab_to_rgb(lab + res)
-    return out
+    return _with_alpha(out, alpha)
 
 
 def ciede2000(lab1: np.ndarray, lab2: np.ndarray) -> np.ndarray:
