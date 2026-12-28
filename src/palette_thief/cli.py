@@ -77,7 +77,7 @@ def _repaint(args, mode: str) -> int:
     source = load_image(args.source, max_side=ANALYSIS_SIDE)
     target = load_image(args.target, max_side=args.max_size)
     colours, shares = palette(source, args.colours, seed=args.seed)
-    result = transfer(target, colours, seed=args.seed) if mode == "transfer" else posterise(target, colours)
+    result = transfer(target, colours, seed=args.seed, smooth=not args.no_smooth) if mode == "transfer" else posterise(target, colours)
     save_image(result, args.output)
     print(_swatches(colours, shares))
     print(f"Saved {args.output}", file=sys.stderr)
@@ -123,6 +123,11 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("-o", "--output", default=f"{name}.png", metavar="FILE", help=f"result image (default: {name}.png)")
         sp.add_argument("--max-size", type=int, default=None, metavar="PX",
                         help="shrink TARGET so its longest side is at most PX pixels")
+        if mode == "transfer":
+            sp.add_argument("--no-smooth", action="store_true",
+                            help="skip the edge-aware smoothing of colour shifts (faster, but grainier)")
+        else:
+            sp.set_defaults(no_smooth=False)
         common(sp)
         sp.set_defaults(func=lambda a, m=mode: _repaint(a, m))
 

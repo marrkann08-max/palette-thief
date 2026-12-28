@@ -65,3 +65,9 @@ def test_unknown_scene(capsys):
 def test_bad_colour_count(capsys):
     with pytest.raises(SystemExit):
         main(["extract", "scene:neon", "-k", "0"])
+
+
+def test_transfer_no_smooth_flag(tmp_path):
+    out = tmp_path / "raw.png"
+    assert main(["transfer", "scene:neon", "scene:sunset", "-o", str(out), "--no-smooth", "-k", "4"]) == 0
+    assert out.exists()
