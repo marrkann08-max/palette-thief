@@ -128,12 +128,14 @@ def _as_image(img) -> tuple[np.ndarray, np.ndarray | None]:
     elif np.issubdtype(arr.dtype, np.integer):
         arr = arr / float(np.iinfo(arr.dtype).max)
     else:
-        arr = arr.astype(float)
-        if not np.isfinite(arr).all():
+        arr = arr.astype(float, copy=False)   # float64 input is used as it is, not copied
+        lo, hi = arr.min(), arr.max()
+        if not (np.isfinite(lo) and np.isfinite(hi)):
             raise ValueError("the image contains NaN or infinite values")
-        if arr.min() < -1e-6 or arr.max() > 1 + 1e-6:
+        if lo < -1e-6 or hi > 1 + 1e-6:
             raise ValueError("float images must have values in [0, 1]; pass 0-255 images as uint8")
-        arr = np.clip(arr, 0, 1)
+        if lo < 0 or hi > 1:
+            arr = np.clip(arr, 0, 1)
     colour = arr[..., :-1] if arr.shape[-1] in (2, 4) else arr
     alpha = arr[..., -1] if arr.shape[-1] in (2, 4) else None
     if colour.shape[-1] == 1:
