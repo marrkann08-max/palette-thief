@@ -10,11 +10,18 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - `ciede2000` and `delta_e(..., formula="ciede2000")`, checked against Sharma, Wu and Dalal's 34 reference pairs.
 - `guided_filter`, an edge-preserving smoother, in the public API.
 - `transfer --no-smooth` (and `transfer(..., smooth=False)`) for the unsmoothed result.
+- Transparency: transparent pixels are left out of palettes, and `posterise` and `transfer` keep the alpha channel. `load_image(..., alpha=True)` keeps it on load; the command line uses it, and JPEG output is flattened onto white.
+- Grey, grey + alpha and 8- or 16-bit integer images are accepted.
+- A benchmark on five public-domain and CC0 photographs against Pillow, colorthief, scikit-learn, Reinhard colour transfer and histogram matching, with speed and peak memory up to 12 megapixels (`benchmarks/photos.py`).
 
 ### Changed
 
 - `transfer` smooths its colour shifts with a fast guided filter, so it no longer amplifies grain: 0.96× the original's on average instead of 1.61× (worst case 1.26× instead of 3.01×).
 - The benchmark scores palettes with CIEDE2000 as well as CIE76, and measures grain after transfer.
+- A picture with *k* or fewer distinct colours (pixel art, logos, tiny images) gets exactly those colours instead of an error; `extract` says so.
+- NaN, out-of-range and empty images, and malformed palettes, raise a clear `ValueError`.
+- Float images are no longer copied while they are checked, so `palette` needs about 2 MiB beyond the image at any size.
+- The browser demo handles transparency and few-colour pictures the same way, and releases each uploaded file's object URL.
 
 ## [0.1.0] - 2026-12-25
 
