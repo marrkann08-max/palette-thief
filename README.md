@@ -193,7 +193,7 @@ pytest
 ruff check .
 ```
 
-Continuous integration runs the tests on Windows, macOS and Linux for Python 3.10 to 3.14. Pushing a `v*` tag builds the package, creates a GitHub release and publishes to PyPI. See [CHANGELOG.md](CHANGELOG.md) for each release's changes.
+Continuous integration runs the tests on Linux and Windows for Python 3.10 to 3.14, and on macOS for 3.10 and 3.14. Pushing a `v*` tag builds the package, creates a GitHub release and publishes to PyPI. See [CHANGELOG.md](CHANGELOG.md) for each release's changes.
 
 Palette Thief began as Day 020 of my [30 Days, 30 Projects](https://github.com/marrkann08-max/100-days-ai-ml) series.
 
