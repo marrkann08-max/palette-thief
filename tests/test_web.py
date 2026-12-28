@@ -15,6 +15,15 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None or not (ROOT / "doc
                                 reason="needs Node.js and the docs/ folder of a source checkout")
 
 
+# A 12 x 12 picture with three opaque colours and a transparent corner hiding a fourth.
+FEW = np.zeros((12, 12, 4))
+FEW[..., 3] = 1
+FEW[:6, :, :3] = [0.9, 0.2, 0.1]
+FEW[6:, :6, :3] = [0.1, 0.3, 0.8]
+FEW[6:, 6:, :3] = [0.95, 0.9, 0.3]
+FEW[:3, :3] = [0.0, 1.0, 0.0, 0.0]
+
+
 @pytest.fixture(scope="module")
 def run():
     rng = np.random.default_rng(0)
@@ -27,6 +36,7 @@ def run():
         "box": {"a": box.tolist(), "h": 9, "w": 11, "ch": 3, "r": 2},
         "colours": colours.tolist(), "shares": shares.tolist(), "k": 5,
         "image": {"rgb": image.tolist(), "h": image.shape[0], "w": image.shape[1]},
+        "few": {"rgb": FEW[..., :3].tolist(), "alpha": FEW[..., 3].tolist(), "h": 12, "w": 12},
     }
     res = subprocess.run(["node", str(ROOT / "tests" / "web" / "run.mjs")], input=json.dumps(job),
                          capture_output=True, text=True, encoding="utf-8", check=True)
@@ -70,3 +80,15 @@ def test_transfer_looks_the_same(run, smooth, key):
     _, out, _, _, image, colours, _ = run
     js = np.reshape(out[key], image.shape)
     assert core.delta_e(js, transfer(image, colours, smooth=smooth), "ciede2000") < 1.0
+
+
+def test_few_colours_and_transparency_match(run):
+    _, out, *_, colours, _ = run
+    py_colours, py_shares = palette(FEW, 6)
+    np.testing.assert_allclose(out["fewPalette"]["colours"], py_colours, atol=1e-9)
+    np.testing.assert_allclose(out["fewPalette"]["shares"], py_shares, atol=1e-9)
+    assert len(py_colours) == 3   # the hidden green under the transparent corner is ignored
+    js = np.reshape(out["fewTransfer"], (12, 12, 3))
+    py = transfer(FEW, colours)
+    np.testing.assert_allclose(js, py[..., :3], atol=1e-6)
+    assert "no opaque pixels" in out["allTransparent"]

@@ -125,11 +125,13 @@ export function kmeans(x, k, { iters = 30, seed = 0 } = {}) {
   return { centres, labels, inertia };
 }
 
-/** Up to n random pixels of an RGB image, without repeats. */
-export function samplePixels(rgb, n = 6000, seed = 0) {
-  const total = rgb.length / 3, m = Math.min(n, total), rand = rng(seed + 1);
-  const idx = new Int32Array(total);
-  for (let i = 0; i < total; i++) idx[i] = i;
+/** Up to n random pixels of an RGB image, without repeats. With alpha, mostly transparent pixels (< 0.5) are skipped. */
+export function samplePixels(rgb, n = 6000, seed = 0, alpha = null) {
+  const all = rgb.length / 3, rand = rng(seed + 1);
+  const keep = [];
+  for (let i = 0; i < all; i++) if (!alpha || alpha[i] >= 0.5) keep.push(i);
+  if (!keep.length) throw new Error("The picture has no opaque pixels to take colours from.");
+  const idx = Int32Array.from(keep), total = idx.length, m = Math.min(n, total);
   const out = new Float64Array(3 * m);
   for (let i = 0; i < m; i++) {
     const j = i + Math.floor(rand() * (total - i));
@@ -141,18 +143,38 @@ export function samplePixels(rgb, n = 6000, seed = 0) {
 
 // ---------- palettes ----------
 
-/** Dominant colours: {colours: [[r,g,b], ...], shares: [...]}, most common first. */
-export function palette(rgb, k = 6, seed = 0) {
-  const px = samplePixels(rgb, 6000, seed);
-  const { centres, labels } = kmeans(rgbToLab(px), k, { seed });
-  const count = new Float64Array(k);
-  for (const l of labels) count[l]++;
-  const colours = labToRgb(centres);
-  const order = [...Array(k).keys()].sort((a, b) => count[b] - count[a] || a - b);
-  return {
-    colours: order.map((j) => [colours[3 * j], colours[3 * j + 1], colours[3 * j + 2]]),
-    shares: order.map((j) => count[j] / labels.length),
-  };
+/** Distinct 8-bit colours among sampled pixels: their mean colours (flat) and counts. */
+function distinct(px) {
+  const groups = new Map();
+  for (let i = 0; i < px.length; i += 3) {
+    const key = Math.round(px[i] * 255) * 65536 + Math.round(px[i + 1] * 255) * 256 + Math.round(px[i + 2] * 255);
+    let g = groups.get(key);
+    if (!g) groups.set(key, (g = [0, 0, 0, 0]));
+    g[0] += px[i]; g[1] += px[i + 1]; g[2] += px[i + 2]; g[3]++;
+  }
+  // Ordered by 8-bit colour value, as NumPy's unique() orders them, so ties break the same way.
+  return [...groups.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+}
+
+/** Dominant colours: {colours: [[r,g,b], ...], shares: [...]}, most common first.
+ *  A picture with k or fewer distinct colours gets exactly those, so there can be fewer than k. */
+export function palette(rgb, k = 6, seed = 0, alpha = null) {
+  const px = samplePixels(rgb, 6000, seed, alpha);
+  const groups = distinct(px);
+  let colours, count;
+  if (groups.length <= k) {
+    colours = groups.map((g) => [g[0] / g[3], g[1] / g[3], g[2] / g[3]]);
+    count = groups.map((g) => g[3]);
+  } else {
+    const { centres, labels } = kmeans(rgbToLab(px), k, { seed });
+    const flat = labToRgb(centres);
+    colours = [...Array(k).keys()].map((j) => [flat[3 * j], flat[3 * j + 1], flat[3 * j + 2]]);
+    count = new Array(k).fill(0);
+    for (const l of labels) count[l]++;
+  }
+  const total = count.reduce((a, b) => a + b, 0);
+  const order = [...colours.keys()].sort((a, b) => count[b] - count[a] || a - b);
+  return { colours: order.map((j) => colours[j]), shares: order.map((j) => count[j] / total) };
 }
 
 /** Repaint every pixel with its nearest palette colour (measured in Lab). */
@@ -251,22 +273,28 @@ function blendedShift(lab, i, centres, shift, k, out, o) {
 }
 
 /** Repaint an (h, w) image with another picture's colours, keeping its shading. */
-export function transfer(rgb, h, w, colours, { smooth = true, seed = 0 } = {}) {
-  const k = colours.length;
-  const { centres } = kmeans(rgbToLab(samplePixels(rgb, 6000, seed)), k, { seed });
+export function transfer(rgb, h, w, colours, { smooth = true, seed = 0, alpha = null } = {}) {
+  const k = colours.length, sample = samplePixels(rgb, 6000, seed, alpha);
+  // A target with fewer distinct colours than the palette gets fewer clusters,
+  // each paired with the palette colour at the same rank of lightness.
+  const kt = Math.min(k, distinct(sample).length);
+  const { centres } = kmeans(rgbToLab(sample), kt, { seed });
   const src = rgbToLab(Float64Array.from(colours.flat()));
-  const byL = (arr) => [...Array(k).keys()].sort((a, b) => arr[3 * a] - arr[3 * b]);
-  const tOrder = byL(centres), sOrder = byL(src), shift = new Float64Array(3 * k);
-  tOrder.forEach((tj, n) => { for (let c = 0; c < 3; c++) shift[3 * tj + c] = src[3 * sOrder[n] + c] - centres[3 * tj + c]; });
+  const byL = (arr, n) => [...Array(n).keys()].sort((a, b) => arr[3 * a] - arr[3 * b]);
+  const tOrder = byL(centres, kt), sOrder = byL(src, k), shift = new Float64Array(3 * kt);
+  tOrder.forEach((tj, n) => {
+    const sj = kt === 1 ? 0 : sOrder[Math.round(n * (k - 1) / (kt - 1))];   // one colour: the palette's most common
+    for (let c = 0; c < 3; c++) shift[3 * tj + c] = src[3 * sj + c] - centres[3 * tj + c];
+  });
   const lab = rgbToLab(rgb), off = new Float64Array(rgb.length);
 
   if (!smooth || Math.min(h, w) < 8) {
-    for (let i = 0; i < rgb.length; i += 3) blendedShift(lab, i, centres, shift, k, off, i);
+    for (let i = 0; i < rgb.length; i += 3) blendedShift(lab, i, centres, shift, kt, off, i);
   } else {
     const s = Math.max(1, Math.ceil(Math.max(h, w) / GUIDE_SIDE));
     const [smallRgb, hs, ws] = shrink(rgb, h, w, s);
     const small = rgbToLab(smallRgb), n = hs * ws, offSmall = new Float64Array(3 * n), guide = new Float64Array(n);
-    for (let i = 0; i < n; i++) { blendedShift(small, 3 * i, centres, shift, k, offSmall, 3 * i); guide[i] = small[3 * i] / 100; }
+    for (let i = 0; i < n; i++) { blendedShift(small, 3 * i, centres, shift, kt, offSmall, 3 * i); guide[i] = small[3 * i] / 100; }
     const [a, b] = guidedCoeffs(guide, offSmall, hs, ws, Math.max(2, Math.round(Math.min(hs, ws) / 100)), GUIDE_EPS);
     const [ylo, yhi, fy] = axis(h, hs), [xlo, xhi, fx] = axis(w, ws);
     for (let y = 0; y < h; y++) {

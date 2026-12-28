@@ -15,4 +15,10 @@ out.posterise = Array.from(P.posterise(img, job.colours));
 out.palette = P.palette(img, job.k);
 out.transfer = Array.from(P.transfer(img, h, w, job.colours));
 out.transferRaw = Array.from(P.transfer(img, h, w, job.colours, { smooth: false }));
+const few = job.few;
+out.fewPalette = P.palette(arr(few.rgb), 6, 0, few.alpha ? Float64Array.from(few.alpha.flat()) : null);
+out.fewTransfer = Array.from(P.transfer(arr(few.rgb), few.h, few.w, job.colours,
+  { alpha: few.alpha ? Float64Array.from(few.alpha.flat()) : null }));
+try { P.palette(arr(few.rgb), 3, 0, new Float64Array(few.h * few.w)); out.allTransparent = "no error"; }
+catch (e) { out.allTransparent = e.message; }
 process.stdout.write(JSON.stringify(out));
