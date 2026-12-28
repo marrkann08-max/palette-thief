@@ -20,11 +20,18 @@ __all__ = [
     "palette",
     "posterise",
     "transfer",
+    "guided_filter",
     "delta_e",
 ]
 
 # Pixels processed at once in whole-image steps, so big photos don't need gigabytes of memory.
 _CHUNK = 1 << 18
+
+# Guided-filter edge threshold for transfer, in (lightness / 100) squared: a
+# lightness step of about 5 or more is treated as an edge, smaller wobbles as grain.
+_GUIDE_EPS = 3e-3
+# transfer() smooths its colour shifts on a copy at most this many pixels across.
+_GUIDE_SIDE = 512
 
 # --- colour spaces (sRGB D65 <-> CIELAB) ---------------------------------
 
@@ -146,13 +153,101 @@ def posterise(img: np.ndarray, colours: np.ndarray) -> np.ndarray:
     return colours[idx].reshape(img.shape)
 
 
-def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = None, seed: int = 0) -> np.ndarray:
+def _box(a: np.ndarray, r: int) -> np.ndarray:
+    """Mean over a (2r+1) x (2r+1) window, from summed-area tables, so the cost doesn't grow with r.
+
+    Windows are cut off at the borders and averaged over the pixels they still cover.
+    """
+    h, w = a.shape[:2]
+    extra = a.shape[2:]
+
+    def window_sum(x: np.ndarray) -> np.ndarray:
+        s = np.zeros((h + 1, w + 1) + x.shape[2:])
+        s[1:, 1:] = x.cumsum(0).cumsum(1)
+        y0, y1 = np.clip(np.arange(h) - r, 0, h), np.clip(np.arange(h) + r + 1, 0, h)
+        x0, x1 = np.clip(np.arange(w) - r, 0, w), np.clip(np.arange(w) + r + 1, 0, w)
+        return s[y1][:, x1] - s[y0][:, x1] - s[y1][:, x0] + s[y0][:, x0]
+
+    count = window_sum(np.ones((h, w)))
+    return window_sum(a) / count.reshape((h, w) + (1,) * len(extra))
+
+
+def _guided_coeffs(guide: np.ndarray, p: np.ndarray, r: int, eps: float):
+    """The guided filter's per-pixel line ``a * guide + b``, already window-averaged."""
+    gx = guide[..., None] if p.ndim == 3 else guide
+    mean_g, mean_p = _box(gx, r), _box(p, r)
+    var_g = _box(gx * gx, r) - mean_g ** 2
+    a = (_box(gx * p, r) - mean_g * mean_p) / (var_g + eps)
+    b = mean_p - a * mean_g
+    return _box(a, r), _box(b, r)
+
+
+def guided_filter(guide: np.ndarray, p: np.ndarray, r: int, eps: float) -> np.ndarray:
+    """Edge-preserving smoothing of ``p`` (h, w[, c]) that follows the edges of ``guide`` (h, w).
+
+    He, Sun and Tang's guided filter (2010): within each window the output is a
+    linear function of the guide, so it is smooth where the guide is flat and
+    keeps the guide's edges. ``eps`` sets how strong an edge must be to be kept,
+    in the guide's units squared.
+    """
+    g = np.asarray(guide, dtype=float)
+    p = np.asarray(p, dtype=float)
+    a, b = _guided_coeffs(g, p, r, eps)
+    return a * (g[..., None] if p.ndim == 3 else g) + b
+
+
+def _shrink(img: np.ndarray, s: int) -> np.ndarray:
+    """Average ``s`` x ``s`` blocks; edge blocks average the pixels they have. No full-size copy is made."""
+    if s == 1:
+        return img
+    h, w = img.shape[:2]
+    ys, xs = np.arange(0, h, s), np.arange(0, w, s)
+    total = np.add.reduceat(np.add.reduceat(img, ys, axis=0), xs, axis=1)
+    count = np.outer(np.diff(np.append(ys, h)), np.diff(np.append(xs, w)))
+    return total / count.reshape(count.shape + (1,) * (img.ndim - 2))
+
+
+def _bilinear_rows(a: np.ndarray, h: int, w: int, y0: int, y1: int) -> np.ndarray:
+    """Rows ``y0:y1`` of ``a`` (hs, ws, c) stretched to (h, w), sampling at pixel centres."""
+    hs, ws = a.shape[:2]
+
+    def axis(n_out, n_in, idx):
+        pos = np.clip((idx + 0.5) * n_in / n_out - 0.5, 0, n_in - 1)
+        lo = np.floor(pos).astype(int)
+        return lo, np.minimum(lo + 1, n_in - 1), pos - lo
+
+    ty0, ty1, fy = axis(h, hs, np.arange(y0, y1))
+    tx0, tx1, fx = axis(w, ws, np.arange(w))
+    fy, fx = fy[:, None, None], fx[None, :, None]
+    top = a[ty0][:, tx0] * (1 - fx) + a[ty0][:, tx1] * fx
+    bottom = a[ty1][:, tx0] * (1 - fx) + a[ty1][:, tx1] * fx
+    return top * (1 - fy) + bottom * fy
+
+
+def _blended_shift(lab: np.ndarray, centres: np.ndarray, shift: np.ndarray) -> np.ndarray:
+    # A soft blend between nearby clusters avoids hard edges.
+    d = _sq_dists(lab, centres)
+    w = np.exp(-(d - d.min(1, keepdims=True)) / 60.0)
+    w /= w.sum(1, keepdims=True)
+    return w @ shift
+
+
+def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = None, seed: int = 0,
+             smooth: bool = True) -> np.ndarray:
     """Repaint ``target`` with another picture's palette, keeping its shading.
 
     Cluster the target into the same number of colours, then pair its clusters
     with the source colours by lightness (darkest with darkest, and so on),
     and shift every pixel by its cluster's offset in Lab, so texture and
     shading survive.
+
+    Each pixel's shift blends the shifts of its nearest clusters. On a noisy
+    pixel that blend flickers, and a high-contrast palette turns the flicker
+    into speckle. With ``smooth`` (the default) the shift field goes through a
+    guided filter steered by the picture's own lightness, so shifts change at
+    the picture's edges but not on its grain. The filter runs on a copy at
+    most about 512 pixels across and is scaled back up (He and Sun's fast
+    guided filter, 2015), so memory stays small for large photos.
     """
     target = _check_image(target)
     source_colours = np.asarray(source_colours, dtype=float)
@@ -163,16 +258,28 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     src = rgb_to_lab(source_colours)
     pairs = dict(zip(np.argsort(centres[:, 0]), np.argsort(src[:, 0])))
     shift = np.array([src[pairs[j]] - centres[j] for j in range(k)])
-    flat = target.reshape(-1, 3)
-    out = np.empty_like(flat)
-    for i in range(0, len(flat), _CHUNK):
-        lab = rgb_to_lab(flat[i:i + _CHUNK])
-        # A soft blend between nearby clusters avoids hard edges.
-        d = _sq_dists(lab, centres)
-        w = np.exp(-(d - d.min(1, keepdims=True)) / 60.0)
-        w /= w.sum(1, keepdims=True)
-        out[i:i + _CHUNK] = lab_to_rgb(lab + w @ shift)
-    return out.reshape(target.shape)
+    h, w = target.shape[:2]
+    out = np.empty_like(target)
+
+    if not smooth or min(h, w) < 8:
+        flat, res = target.reshape(-1, 3), out.reshape(-1, 3)
+        for i in range(0, len(flat), _CHUNK):
+            lab = rgb_to_lab(flat[i:i + _CHUNK])
+            res[i:i + _CHUNK] = lab_to_rgb(lab + _blended_shift(lab, centres, shift))
+        return out
+
+    s = max(1, -(-max(h, w) // _GUIDE_SIDE))
+    small = rgb_to_lab(_shrink(target, s))
+    hs, ws = small.shape[:2]
+    offset = _blended_shift(small.reshape(-1, 3), centres, shift).reshape(hs, ws, 3)
+    a, b = _guided_coeffs(small[..., 0] / 100, offset, max(2, round(min(hs, ws) / 100)), _GUIDE_EPS)
+    band = max(1, _CHUNK // w)
+    for y in range(0, h, band):
+        y1 = min(h, y + band)
+        lab = rgb_to_lab(target[y:y1])
+        res = _bilinear_rows(a, h, w, y, y1) * (lab[..., :1] / 100) + _bilinear_rows(b, h, w, y, y1)
+        out[y:y1] = lab_to_rgb(lab + res)
+    return out
 
 
 def delta_e(a: np.ndarray, b: np.ndarray) -> float:
