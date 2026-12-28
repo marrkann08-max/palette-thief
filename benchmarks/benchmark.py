@@ -84,6 +84,9 @@ def preview(imgs):
         out.paste(Image.fromarray((img * 255).astype(np.uint8)).resize((tw, th)), (tw * 3, y))
         d.text((tw * 3 + 4, y + th + 24), f"{src}, 6 colours only", fill=(180, 190, 210), font=font)
     out.save(ROOT / "assets" / "preview.png")
+    # The browser demo offers the same scenes.
+    for name, img in imgs.items():
+        Image.fromarray((img * 255).astype(np.uint8)).save(ROOT / "docs" / "scenes" / f"{name}.jpg", quality=90)
 
 
 if __name__ == "__main__":

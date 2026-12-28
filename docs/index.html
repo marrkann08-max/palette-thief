@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Palette Thief: steal the colours of one picture, repaint another</title>
+<meta name="description" content="Find a picture's main colours with k-means in CIELAB, copy them as CSS or Tailwind, and repaint another picture in them. Runs in your browser; nothing is uploaded.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='8' height='32' fill='%23342c5c'/%3E%3Crect x='8' width='8' height='32' fill='%23623d53'/%3E%3Crect x='16' width='8' height='32' fill='%2397594f'/%3E%3Crect x='24' width='8' height='32' fill='%23f9d98a'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0f1014; --panel: #17181e; --panel-2: #1e1f27; --line: #2a2c36;
+    --text: #ececf1; --muted: #9a9cab; --accent: #f9d98a; --focus: #8ab4ff;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  a { color: var(--text); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 32px 20px 56px; }
+
+  header { display: grid; gap: 10px; margin-bottom: 24px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-strip { display: flex; width: 44px; height: 44px; border-radius: 10px; overflow: hidden; flex: none; box-shadow: 0 0 0 1px var(--line); }
+  .brand-strip span { flex: 1; transition: background .4s; }
+  h1 { font-size: 28px; line-height: 1.15; margin: 0; letter-spacing: -0.01em; }
+  .tagline { margin: 0; color: var(--muted); max-width: 720px; }
+  .links { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 14px; }
+  .links a { color: var(--muted); }
+  .links a:hover { color: var(--text); }
+  code.pip { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; font-size: 13px; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 14px; }
+  .panel h2 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 10px; }
+  .step { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--panel-2); border: 1px solid var(--line); font-size: 13px; }
+
+  .drop { position: relative; border: 1.5px dashed var(--line); border-radius: 12px; background: var(--panel-2); aspect-ratio: 3 / 2;
+          display: grid; place-items: center; overflow: hidden; cursor: pointer; transition: border-color .15s; }
+  .drop:hover, .drop:focus-visible, .drop.over { border-color: var(--muted); outline: none; }
+  .drop img, .drop canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .drop .hint { text-align: center; color: var(--muted); font-size: 14px; padding: 16px; }
+  .drop .hint b { color: var(--text); font-weight: 600; }
+  .drop.has-image .hint { display: none; }
+  input[type=file] { display: none; }
+
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .row .label { color: var(--muted); font-size: 13px; margin-right: 2px; }
+  button, .chip { font: inherit; font-size: 13px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
+                  border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  button[aria-pressed=true] { background: var(--text); color: var(--bg); border-color: var(--text); }
+  button.primary { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+
+  .slider { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; font-size: 13px; color: var(--muted); }
+  .slider output { color: var(--text); font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; font-weight: 600; }
+  input[type=range] { width: 100%; accent-color: var(--text); }
+
+  .strip { display: flex; height: 44px; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+  .strip span { min-width: 4px; }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .swatch { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 6px; border-radius: 10px; background: var(--panel-2);
+            border: 1px solid var(--line); cursor: pointer; text-align: left; font-variant-numeric: tabular-nums; }
+  .swatch i { width: 30px; height: 30px; border-radius: 7px; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+  .swatch b { display: block; font-size: 13px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 500; }
+  .swatch small { color: var(--muted); font-size: 12px; }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  pre { margin: 0; background: #0b0c10; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow: auto;
+        max-height: 230px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #d6d7e0; }
+
+  .compare { position: relative; border-radius: 12px; overflow: hidden; background: var(--panel-2); aspect-ratio: 3 / 2; border: 1px solid var(--line); }
+  .compare canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .compare .after { clip-path: inset(0 0 0 var(--cut, 50%)); }
+  .compare .divider { position: absolute; top: 0; bottom: 0; left: var(--cut, 50%); width: 2px; background: #fff; box-shadow: 0 0 6px rgba(0,0,0,.6);
+                      pointer-events: none; transform: translateX(-1px); }
+  .compare .tag { position: absolute; top: 8px; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; pointer-events: none; }
+  .compare .tag.l { left: 8px; } .compare .tag.r { right: 8px; }
+  .compare input[type=range] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; margin: 0; }
+  .compare .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 14px; text-align: center; padding: 16px; }
+  .compare.ready .empty { display: none; }
+  .compare:not(.ready) .divider, .compare:not(.ready) .tag, .compare:not(.ready) input { display: none; }
+
+  .status { font-size: 13px; color: var(--muted); min-height: 1.5em; }
+  .toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
+  .toggle input { accent-color: var(--text); width: 16px; height: 16px; }
+
+  .how { margin-top: 24px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 860px) { .how { grid-template-columns: 1fr; } }
+  .how div { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .how h3 { margin: 0 0 6px; font-size: 14px; }
+  .how p { margin: 0; color: var(--muted); font-size: 14px; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); background: var(--text); color: var(--bg);
+           padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; opacity: 0; transition: .2s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  @media (max-width: 560px) { .wrap { padding: 22px 14px 40px; } h1 { font-size: 23px; } .panel { padding: 14px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="brand-strip" id="brand" aria-hidden="true"><span style="background:#342c5c"></span><span style="background:#623d53"></span><span style="background:#97594f"></span><span style="background:#f9d98a"></span></div>
+      <h1>Palette Thief</h1>
+    </div>
+    <p class="tagline">Steal the colours of one picture and repaint another with them. The palette comes from k-means clustering in CIELAB, a colour space where equal distances look equally different.</p>
+    <div class="links">
+      <a href="https://github.com/marrkann08-max/palette-thief">Code on GitHub</a>
+      <a href="https://pypi.org/project/palette-thief/">PyPI</a>
+      <code class="pip">pip install palette-thief</code>
+    </div>
+  </header>
+
+  <div class="grid">
+    <section class="panel" aria-labelledby="h-source">
+      <h2 id="h-source"><span class="step">1</span>Take the colours from</h2>
+      <label class="drop" id="drop-source" tabindex="0" aria-label="Choose or drop the picture to take colours from">
+        <input type="file" accept="image/*" id="file-source">
+        <span class="hint"><b>Drop a picture</b> or click to choose one</span>
+      </label>
+      <div class="row"><span class="label">Or try</span>
+        <button data-scene="sunset" data-for="source">Sunset</button><button data-scene="forest" data-for="source">Forest</button><button data-scene="neon" data-for="source">Neon city</button>
+      </div>
+      <div class="slider"><label for="k">Colours</label><input type="range" id="k" min="2" max="12" value="6"><output id="k-out" for="k">6</output></div>
+      <div class="strip" id="strip" aria-hidden="true"></div>
+      <div class="swatches" id="swatches" aria-label="Palette colours, with each one's share of the picture; click one to copy its hex code"></div>
+      <div class="tabs" role="tablist" aria-label="Export format" id="tabs"></div>
+      <pre id="code" aria-live="polite"></pre>
+      <div class="row"><button class="primary" id="copy">Copy</button><button id="download-code">Download</button></div>
+    </section>
+
+    <section class="panel" aria-labelledby="h-target">
+      <h2 id="h-target"><span class="step">2</span>Repaint this picture</h2>
+      <label class="drop" id="drop-target" tabindex="0" aria-label="Choose or drop the picture to repaint">
+        <input type="file" accept="image/*" id="file-target">
+        <span class="hint"><b>Drop a picture</b> or click to choose one</span>
+      </label>
+      <div class="row"><span class="label">Or try</span>
+        <button data-scene="sunset" data-for="target">Sunset</button><button data-scene="forest" data-for="target">Forest</button><button data-scene="neon" data-for="target">Neon city</button>
+      </div>
+      <div class="row" role="group" aria-label="How to repaint">
+        <button id="mode-transfer" aria-pressed="true">Transfer: keep the shading</button>
+        <button id="mode-posterise" aria-pressed="false">Posterise: palette colours only</button>
+      </div>
+      <label class="toggle" id="smooth-wrap"><input type="checkbox" id="smooth" checked> Smooth grain (edge-aware guided filter)</label>
+      <div class="compare" id="compare">
+        <canvas class="before" id="before"></canvas><canvas class="after" id="after"></canvas>
+        <div class="divider"></div><span class="tag l">Before</span><span class="tag r">After</span>
+        <input type="range" min="0" max="100" value="50" id="cut" aria-label="Drag to compare before and after">
+        <div class="empty">Choose both pictures to see the result</div>
+      </div>
+      <div class="row"><button class="primary" id="download-image" disabled>Download PNG</button><span class="status" id="status" role="status"></span></div>
+    </section>
+  </div>
+
+  <section class="how" aria-label="How it works">
+    <div><h3>Why Lab, not RGB</h3><p>Two greens can be far apart in RGB and look the same, while a small RGB step in the blues is very visible. Clustering in CIELAB gives palettes 2–11% closer to the picture by CIEDE2000.</p></div>
+    <div><h3>k-means++</h3><p>Each starting centre is picked far from the ones already chosen, so the clusters spread over the picture's colours. Written from scratch, with no machine-learning library.</p></div>
+    <div><h3>Transfer without grain</h3><p>Every pixel moves by its cluster's shift in Lab. A guided filter, steered by the picture's own lightness, smooths those shifts except at real edges, so noise isn't turned into speckle.</p></div>
+  </section>
+
+  <footer>Your pictures never leave this page: everything runs in your browser. Large pictures are repainted at up to 1600 pixels across; the Python package works at full size.</footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
