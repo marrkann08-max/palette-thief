@@ -37,7 +37,9 @@
   .drop { position: relative; border: 1.5px dashed var(--line); border-radius: 12px; background: var(--panel-2); aspect-ratio: 3 / 2;
           display: grid; place-items: center; overflow: hidden; cursor: pointer; transition: border-color .15s; }
   .drop:hover, .drop:focus-visible, .drop.over { border-color: var(--muted); outline: none; }
-  .drop img, .drop canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .drop canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .drop, .compare { background-color: var(--panel-2);
+    background-image: conic-gradient(#24252e 25%, transparent 0 50%, #24252e 0 75%, transparent 0); background-size: 16px 16px; }
   .drop .hint { text-align: center; color: var(--muted); font-size: 14px; padding: 16px; }
   .drop .hint b { color: var(--text); font-weight: 600; }
   .drop.has-image .hint { display: none; }
@@ -124,6 +126,7 @@
         <button data-scene="sunset" data-for="source">Sunset</button><button data-scene="forest" data-for="source">Forest</button><button data-scene="neon" data-for="source">Neon city</button>
       </div>
       <div class="slider"><label for="k">Colours</label><input type="range" id="k" min="2" max="12" value="6"><output id="k-out" for="k">6</output></div>
+      <div class="status" id="k-note" role="status"></div>
       <div class="strip" id="strip" aria-hidden="true"></div>
       <div class="swatches" id="swatches" aria-label="Palette colours, with each one's share of the picture; click one to copy its hex code"></div>
       <div class="tabs" role="tablist" aria-label="Export format" id="tabs"></div>

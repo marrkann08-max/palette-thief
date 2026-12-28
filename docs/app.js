@@ -34,19 +34,22 @@ function toPixels(img, maxSide) {
   const ctx = c.getContext("2d");
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, 0, 0, w, h);
-  const data = ctx.getImageData(0, 0, w, h).data, rgb = new Float64Array(w * h * 3);
-  for (let i = 0, j = 0; i < data.length; i += 4, j += 3) {
+  const data = ctx.getImageData(0, 0, w, h).data, rgb = new Float64Array(w * h * 3), alpha = new Float64Array(w * h);
+  let transparent = false;
+  for (let i = 0, j = 0, p = 0; i < data.length; i += 4, j += 3, p++) {
     rgb[j] = data[i] / 255; rgb[j + 1] = data[i + 1] / 255; rgb[j + 2] = data[i + 2] / 255;
+    alpha[p] = data[i + 3] / 255;
+    if (data[i + 3] < 255) transparent = true;
   }
-  return { rgb, w, h };
+  return { rgb, w, h, alpha: transparent ? alpha : null };
 }
 
-function draw(canvas, rgb, w, h) {
+function draw(canvas, rgb, w, h, alpha = null) {
   canvas.width = w; canvas.height = h;
   const ctx = canvas.getContext("2d"), im = ctx.createImageData(w, h);
-  for (let i = 0, j = 0; j < rgb.length; i += 4, j += 3) {
+  for (let i = 0, j = 0, p = 0; j < rgb.length; i += 4, j += 3, p++) {
     im.data[i] = Math.round(rgb[j] * 255); im.data[i + 1] = Math.round(rgb[j + 1] * 255);
-    im.data[i + 2] = Math.round(rgb[j + 2] * 255); im.data[i + 3] = 255;
+    im.data[i + 2] = Math.round(rgb[j + 2] * 255); im.data[i + 3] = alpha ? Math.round(alpha[p] * 255) : 255;
   }
   ctx.putImageData(im, 0, 0);
 }
@@ -61,12 +64,16 @@ function loadImage(url) {
 }
 
 async function setImage(which, url, name, scene = null) {
-  const img = await loadImage(url);
+  let img;
+  try { img = await loadImage(url); } finally { if (url.startsWith("blob:")) URL.revokeObjectURL(url); }
   document.querySelectorAll(`[data-for="${which}"]`).forEach((b) => b.setAttribute("aria-pressed", b.dataset.scene === scene));
   const drop = $(`drop-${which}`);
-  drop.querySelector("img")?.remove();
-  const shown = img.cloneNode();
-  shown.alt = which === "source" ? "Picture the colours come from" : "Picture to repaint";
+  drop.querySelector("canvas")?.remove();
+  const shown = document.createElement("canvas");
+  shown.width = img.naturalWidth; shown.height = img.naturalHeight;
+  shown.getContext("2d").drawImage(img, 0, 0);
+  shown.setAttribute("role", "img");
+  shown.setAttribute("aria-label", which === "source" ? "Picture the colours come from" : "Picture to repaint");
   drop.prepend(shown);
   drop.classList.add("has-image");
   if (which === "source") {
@@ -75,7 +82,7 @@ async function setImage(which, url, name, scene = null) {
     await updatePalette();
   } else {
     state.target = toPixels(img, TARGET_SIDE);
-    draw($("before"), state.target.rgb, state.target.w, state.target.h);
+    draw($("before"), state.target.rgb, state.target.w, state.target.h, state.target.alpha);
     await repaint();
   }
 }
@@ -85,7 +92,9 @@ const slug = (name) => (name || "palette").replace(/\.[^.]+$/, "").toLowerCase()
 // ---------- palette ----------
 async function updatePalette() {
   if (!state.source) return;
-  state.pal = await run({ kind: "palette", k: +$("k").value }, state.source.rgb);
+  state.pal = await run({ kind: "palette", k: +$("k").value, alpha: state.source.alpha }, state.source.rgb);
+  const asked = +$("k").value, got = state.pal.colours.length;
+  $("k-note").textContent = got < asked ? `This picture has only ${got} distinct colour${got === 1 ? "" : "s"}.` : "";
   renderPalette();
   await repaint();
 }
@@ -112,12 +121,12 @@ let repaintToken = 0;
 async function repaint() {
   if (!state.pal || !state.target) return;
   const token = ++repaintToken, t0 = performance.now();
-  const { rgb, w, h } = state.target;
+  const { rgb, w, h, alpha } = state.target;
   $("status").textContent = "Repainting…";
-  const job = { kind: state.mode, h, w, colours: state.pal.colours, smooth: $("smooth").checked };
+  const job = { kind: state.mode, h, w, colours: state.pal.colours, smooth: $("smooth").checked, alpha };
   const out = new Float64Array(await run(job, rgb));
   if (token !== repaintToken) return;   // a newer request has started
-  draw($("after"), out, w, h);
+  draw($("after"), out, w, h, alpha);
   $("compare").classList.add("ready");
   $("download-image").disabled = false;
   $("status").textContent = `${w} × ${h} px in ${((performance.now() - t0) / 1000).toFixed(1)} s`;

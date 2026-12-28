@@ -4,13 +4,13 @@ import { palette, posterise, transfer } from "./palette.js";
 self.onmessage = ({ data }) => {
   const { id, job } = data;
   try {
-    const rgb = new Float64Array(data.rgb);
+    const rgb = new Float64Array(data.rgb), alpha = job.alpha || null;
     if (job.kind === "palette") {
-      self.postMessage({ id, result: palette(rgb, job.k) });
+      self.postMessage({ id, result: palette(rgb, job.k, 0, alpha) });
     } else {
       const out = job.kind === "posterise"
         ? posterise(rgb, job.colours)
-        : transfer(rgb, job.h, job.w, job.colours, { smooth: job.smooth });
+        : transfer(rgb, job.h, job.w, job.colours, { smooth: job.smooth, alpha });
       self.postMessage({ id, result: out.buffer }, [out.buffer]);
     }
   } catch (err) {
