@@ -57,8 +57,11 @@ def _fmt_for(path: str | None, fmt: str | None) -> str | None:
 
 
 def cmd_extract(args) -> int:
-    img = load_image(args.image, max_side=ANALYSIS_SIDE)
+    img = load_image(args.image, max_side=ANALYSIS_SIDE, alpha=True)
     colours, shares = palette(img, args.colours, space=args.space, seed=args.seed)
+    if len(colours) < args.colours:
+        n = len(colours)
+        print(f"The picture has only {n} distinct colour{'s' if n != 1 else ''}, so the palette has {n}.", file=sys.stderr)
     fmt = _fmt_for(args.output, args.format)
     if fmt is None:
         print(_swatches(colours, shares))
@@ -74,8 +77,8 @@ def cmd_extract(args) -> int:
 
 
 def _repaint(args, mode: str) -> int:
-    source = load_image(args.source, max_side=ANALYSIS_SIDE)
-    target = load_image(args.target, max_side=args.max_size)
+    source = load_image(args.source, max_side=ANALYSIS_SIDE, alpha=True)
+    target = load_image(args.target, max_side=args.max_size, alpha=True)
     colours, shares = palette(source, args.colours, seed=args.seed)
     result = transfer(target, colours, seed=args.seed, smooth=not args.no_smooth) if mode == "transfer" else posterise(target, colours)
     save_image(result, args.output)
