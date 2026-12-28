@@ -11,7 +11,9 @@
 
 Palette Thief finds an image's main colours with k-means clustering in CIELAB, a colour space where equal distances *look* equally different. It exports the palette for CSS, SCSS, Tailwind, GIMP/Inkscape or SVG, and it can repaint a second picture in those colours while keeping that picture's shading.
 
-![Each row: a scene's palette, two other scenes repainted with it, and the scene posterised to its 6 colours. All scenes are drawn in code.](https://raw.githubusercontent.com/marrkann08-max/palette-thief/main/assets/preview.png)
+![Each row: a photo and its 6 colours, a second photo, that photo repainted in the first one's colours, and redrawn with only those 6 colours.](https://raw.githubusercontent.com/marrkann08-max/palette-thief/main/assets/photos.jpg)
+
+<sub>Photos: coffee by Rachel Michetti (CC0); Eileen Collins, NASA (public domain); Chelsea the cat by Stefan van der Walt (CC0); Hubble eXtreme Deep Field, NASA (public domain); DSCOVR launch, SpaceX (public domain). All via scikit-image.</sub>
 
 ## Install
 
@@ -80,7 +82,7 @@ forest = load_image("forest.jpg")
 save_image(transfer(forest, colours), "forest-at-dusk.png")
 ```
 
-Images are NumPy float arrays of shape `(height, width, 3)` with values in `[0, 1]`. The building blocks are public too: `rgb_to_lab`, `lab_to_rgb`, `kmeans`, `posterise`, `guided_filter`, `ciede2000` and `delta_e` (`delta_e(a, b, "ciede2000")` for the newer formula).
+Images are NumPy arrays of shape `(height, width, 3)`: floats in `[0, 1]`, or 8- or 16-bit integers, which are scaled. Grey `(height, width)` and RGBA `(height, width, 4)` work too. Transparent pixels are left out of the palette, and `posterise` and `transfer` keep the alpha channel (load with `load_image(path, alpha=True)`; the command line does this for you). A picture with *k* or fewer distinct colours, such as pixel art or a logo, gets exactly those colours back. Bad input (NaN, values outside `[0, 1]`, an empty array) raises a `ValueError` that says what is wrong. The building blocks are public too: `rgb_to_lab`, `lab_to_rgb`, `kmeans`, `posterise`, `guided_filter`, `ciede2000` and `delta_e` (`delta_e(a, b, "ciede2000")` for the newer formula).
 
 ## How it works
 
@@ -96,6 +98,51 @@ Whole-image steps run in chunks, so large photos don't need large amounts of mem
 The [browser demo](https://marrkann08-max.github.io/palette-thief/) is a JavaScript port of the same steps ([`docs/palette.js`](https://github.com/marrkann08-max/palette-thief/blob/main/docs/palette.js)). The tests run it under Node and check it against the Python package: Lab conversion, posterise and every export format match exactly, and its repaints differ from Python's by about 0.5 ΔE₀₀, well under what anyone can see. Only the random numbers differ.
 
 ## Results
+
+### Real photographs
+
+Five public-domain and CC0 photos (the ones above, plus the rocket), each scored at most 512 pixels across, against the tools people usually reach for. Full tables, per photo: [benchmarks/photos.md](https://github.com/marrkann08-max/palette-thief/blob/main/benchmarks/photos.md). To reproduce: `pip install colorthief scikit-learn`, then `python benchmarks/photos.py`.
+
+**Palettes.** Each method's palette redraws the photo (every pixel takes its closest palette colour) and the score is the mean CIEDE2000 left over. Lower is better.
+
+| Method | 6 colours | 10 colours | Time, 5 photos |
+| --- | --- | --- | --- |
+| **Palette Thief** (k-means++ in Lab) | **4.97** | **3.85** | 0.27 s |
+| scikit-learn KMeans in RGB | 5.00 | 3.93 | 0.06 s |
+| scikit-learn KMeans in Lab | 5.05 | 3.93 | 0.06 s |
+| Pillow fast octree | 5.49 | 4.25 | 0.05 s |
+| Pillow median cut | 5.61 | 4.59 | 0.44 s |
+| colorthief | 6.36 | 5.14 | 1.68 s |
+| Pillow maximum coverage | 10.37 | 8.50 | 0.24 s |
+
+Palette Thief's palettes are the closest on average. Pillow's octree and median-cut palettes leave 10–19% more error, colorthief's 28–34% more, and Pillow's maximum coverage more than twice as much. Against scikit-learn's k-means the lead is small, 1–2%, and scikit-learn is about five times faster because its loops are compiled. On real photos, clustering in Lab instead of RGB helps by only 1–2%, much less than on the drawn scenes below.
+
+**Recolouring.** Every photo repainted in every other photo's colours (20 pairs), against the two classic methods: Reinhard's colour transfer (2001), which matches each Lab channel's mean and spread, and per-channel histogram matching.
+
+| Method | Colour distance to the source ↓ | Structure kept (SSIM) ↑ | Grain |
+| --- | --- | --- | --- |
+| (photo left as it is) | 21.1 | 1.000 | 1.00× |
+| **Palette Thief transfer** | 13.2 | **0.868** | 1.03× |
+| Palette Thief, not smoothed | 13.2 | 0.833 | 1.15× |
+| Reinhard colour transfer | 5.3 | 0.586 | 1.03× |
+| Lab histogram matching | **2.4** | 0.488 | 1.68× |
+
+This is a trade-off, not a win. Palette Thief keeps a photo's shading and edges far better than either classic method, but it moves the colours less of the way toward the source photo: histogram matching copies the source's colours most faithfully and damages the picture most. Palette Thief is the choice when the result should still look like the original photo in a new palette; Reinhard or histogram matching when it should look like the source.
+
+**Speed and memory**, on the CPU of a mid-range laptop (Ryzen 7 5825U). Memory is the peak above the input image, including the result.
+
+| Image | `palette` | `posterise` | `transfer` |
+| --- | --- | --- | --- |
+| 600 × 400 | 0.08 s, 2 MiB | 0.12 s, 73 MiB | 0.42 s, 63 MiB |
+| 1200 × 800 | 0.08 s, 2 MiB | 0.46 s, 85 MiB | 1.25 s, 89 MiB |
+| 2400 × 1600 | 0.05 s, 2 MiB | 2.31 s, 117 MiB | 4.15 s, 159 MiB |
+| 4200 × 2800 (12 MP) | 0.09 s, 2 MiB | 5.75 s, 359 MiB | 11.32 s, 339 MiB |
+
+`palette` samples 6,000 pixels, so its cost doesn't grow with the picture. `posterise` and `transfer` touch every pixel, in chunks; a 12-megapixel result is itself 269 MiB.
+
+### Drawn scenes
+
+![Each row: a drawn scene's palette, the two other scenes repainted with it, and the scene redrawn with only its 6 colours.](https://raw.githubusercontent.com/marrkann08-max/palette-thief/main/assets/preview.png)
 
 These numbers come from repainting each demo scene with only its own *k* colours, then measuring how different it looks from the original. Lower is better. The difference is measured two ways: CIE76, the plain distance in Lab (about 2.3 is the smallest difference most people notice), and CIEDE2000, the CIE's newer formula, which matches human judgement more closely. It is written here from Sharma, Wu and Dalal (2005) and checked against their 34 reference pairs. Using two measures matters: Lab clustering is judged partly by a distance in Lab, so a second, independent formula guards against marking its own homework. To reproduce them, run `python benchmarks/benchmark.py`.
 
@@ -130,7 +177,9 @@ Without smoothing, going from a muted palette to a high-contrast one tripled the
 
 - Clusters are paired by lightness alone, so a hue can land somewhere unexpected: in the neon row the sunset's sun becomes mint, because mint is the neon palette's colour of matching brightness.
 - Smoothing follows edges in lightness. Two neighbouring areas of equal lightness but different colour can blend slightly at their border.
-- The benchmark scenes are drawn in code, so they are simpler than photographs. The browser demo is the quickest way to try it on your own pictures.
+- Transfer moves colours only part of the way toward the source photo (see the recolouring table): it is built to keep the picture's shading, not to copy the source's look.
+- Everything is NumPy, with no compiled code. k-means is about five times slower than scikit-learn's, and a 12-megapixel transfer takes about 11 seconds.
+- Scores are on five photos. More photos, and judgements from people rather than formulas, would make the comparison stronger.
 
 ## Development
 
