@@ -10,7 +10,7 @@ self.onmessage = ({ data }) => {
     } else {
       const out = job.kind === "posterise"
         ? posterise(rgb, job.colours)
-        : transfer(rgb, job.h, job.w, job.colours, { smooth: job.smooth, alpha });
+        : transfer(rgb, job.h, job.w, job.colours, { smooth: job.smooth, alpha, strength: job.strength });
       self.postMessage({ id, result: out.buffer }, [out.buffer]);
     }
   } catch (err) {

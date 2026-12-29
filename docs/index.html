@@ -84,6 +84,8 @@
   .compare.ready .empty { display: none; }
   .compare:not(.ready) .divider, .compare:not(.ready) .tag, .compare:not(.ready) input { display: none; }
 
+  .options { display: grid; gap: 10px; }
+  .options[hidden] { display: none; }
   .status { font-size: 13px; color: var(--muted); min-height: 1.5em; }
   .toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
   .toggle input { accent-color: var(--text); width: 16px; height: 16px; }
@@ -147,7 +149,10 @@
         <button id="mode-transfer" aria-pressed="true">Transfer: keep the shading</button>
         <button id="mode-posterise" aria-pressed="false">Posterise: palette colours only</button>
       </div>
-      <label class="toggle" id="smooth-wrap"><input type="checkbox" id="smooth" checked> Smooth grain (edge-aware guided filter)</label>
+      <div id="transfer-options" class="options">
+        <div class="slider"><label for="strength">Strength</label><input type="range" id="strength" min="0" max="100" value="100" step="5"><output id="strength-out" for="strength">100%</output></div>
+        <label class="toggle"><input type="checkbox" id="smooth" checked> Smooth grain (edge-aware guided filter)</label>
+      </div>
       <div class="compare" id="compare">
         <canvas class="before" id="before"></canvas><canvas class="after" id="after"></canvas>
         <div class="divider"></div><span class="tag l">Before</span><span class="tag r">After</span>

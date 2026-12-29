@@ -15,6 +15,7 @@ out.posterise = Array.from(P.posterise(img, job.colours));
 out.palette = P.palette(img, job.k);
 out.transfer = Array.from(P.transfer(img, h, w, job.colours));
 out.transferRaw = Array.from(P.transfer(img, h, w, job.colours, { smooth: false }));
+out.transferHalf = Array.from(P.transfer(img, h, w, job.colours, { strength: 0.5 }));
 const few = job.few;
 out.fewPalette = P.palette(arr(few.rgb), 6, 0, few.alpha ? Float64Array.from(few.alpha.flat()) : null);
 out.fewTransfer = Array.from(P.transfer(arr(few.rgb), few.h, few.w, job.colours,

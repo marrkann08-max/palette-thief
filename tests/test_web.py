@@ -75,11 +75,11 @@ def test_palette_finds_the_same_colours(run):
     assert abs(sum(out["palette"]["shares"]) - 1) < 1e-9
 
 
-@pytest.mark.parametrize("smooth, key", [(True, "transfer"), (False, "transferRaw")])
-def test_transfer_looks_the_same(run, smooth, key):
+@pytest.mark.parametrize("smooth, strength, key", [(True, 1, "transfer"), (False, 1, "transferRaw"), (True, 0.5, "transferHalf")])
+def test_transfer_looks_the_same(run, smooth, strength, key):
     _, out, _, _, image, colours, _ = run
     js = np.reshape(out[key], image.shape)
-    assert core.delta_e(js, transfer(image, colours, smooth=smooth), "ciede2000") < 1.0
+    assert core.delta_e(js, transfer(image, colours, smooth=smooth, strength=strength), "ciede2000") < 1.0
 
 
 def test_few_colours_and_transparency_match(run):

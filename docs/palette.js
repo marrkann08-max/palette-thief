@@ -273,7 +273,8 @@ function blendedShift(lab, i, centres, shift, k, out, o) {
 }
 
 /** Repaint an (h, w) image with another picture's colours, keeping its shading. */
-export function transfer(rgb, h, w, colours, { smooth = true, seed = 0, alpha = null } = {}) {
+export function transfer(rgb, h, w, colours, { smooth = true, seed = 0, alpha = null, strength = 1 } = {}) {
+  if (!(strength >= 0 && strength <= 1)) throw new Error("strength must be between 0 and 1");
   const k = colours.length, sample = samplePixels(rgb, 6000, seed, alpha);
   // A target with fewer distinct colours than the palette gets fewer clusters,
   // each paired with the palette colour at the same rank of lightness.
@@ -284,7 +285,7 @@ export function transfer(rgb, h, w, colours, { smooth = true, seed = 0, alpha = 
   const tOrder = byL(centres, kt), sOrder = byL(src, k), shift = new Float64Array(3 * kt);
   tOrder.forEach((tj, n) => {
     const sj = kt === 1 ? 0 : sOrder[Math.round(n * (k - 1) / (kt - 1))];   // one colour: the palette's most common
-    for (let c = 0; c < 3; c++) shift[3 * tj + c] = src[3 * sj + c] - centres[3 * tj + c];
+    for (let c = 0; c < 3; c++) shift[3 * tj + c] = (src[3 * sj + c] - centres[3 * tj + c]) * strength;
   });
   const lab = rgbToLab(rgb), off = new Float64Array(rgb.length);
 
