@@ -195,3 +195,15 @@ def test_white_and_greys_are_exactly_neutral():
     lab = rgb_to_lab(np.array([[1.0, 1.0, 1.0], [0.5, 0.5, 0.5], [0.2, 0.2, 0.2]]))
     assert lab[0, 0] == pytest.approx(100, abs=1e-12)
     np.testing.assert_allclose(lab[:, 1:], 0, atol=1e-12)
+
+
+@FAST
+@given(st.floats(-10, 110), st.floats(-200, 200), st.floats(-200, 200))
+def test_gamut_mapping_lands_on_screen_and_keeps_lightness(L, a, b):
+    from palette_thief.core import _lab_to_linear, _linear_to_oklab, rgb_to_oklab
+    lab = np.array([[L, a, b]])
+    out = lab_to_rgb(lab, gamut="map")
+    assert out.min() >= 0 and out.max() <= 1
+    want = _linear_to_oklab(_lab_to_linear(lab))[0, 0]
+    if 0 < want < 1:   # beyond white or black there is no colour of that lightness to keep
+        assert abs(rgb_to_oklab(out)[0, 0] - want) < 0.021

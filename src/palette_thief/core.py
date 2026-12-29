@@ -73,9 +73,8 @@ def rgb_to_lab(rgb: np.ndarray) -> np.ndarray:
     return lab
 
 
-def lab_to_rgb(lab: np.ndarray) -> np.ndarray:
-    """CIELAB, shape (..., 3) -> sRGB floats clipped to [0, 1]. float32 stays float32, as in rgb_to_lab."""
-    lab = _float(lab)
+def _lab_to_linear(lab: np.ndarray) -> np.ndarray:
+    """CIELAB -> linear-light sRGB, not clipped: values outside [0, 1] are colours a screen can't show."""
     t = lab.dtype.type
     f = np.empty_like(lab)
     f[..., 1] = (lab[..., 0] + 16) / 116
@@ -84,14 +83,43 @@ def lab_to_rgb(lab: np.ndarray) -> np.ndarray:
     cube = f * f * f
     xyz = (116 * f - 16) / t(24389 / 27)
     np.copyto(xyz, cube, where=cube > 216 / 24389)
-    lin = xyz @ (_M_INV * _WHITE).T.astype(lab.dtype)
+    return xyz @ (_M_INV * _WHITE).T.astype(lab.dtype)
+
+
+def _encode(lin: np.ndarray) -> np.ndarray:
+    """Linear-light sRGB -> sRGB, clipped to [0, 1]."""
+    t = lin.dtype.type
+    lin = np.clip(lin, 0, 1)
     rgb = t(12.92) * lin
     curve = lin > 0.0031308
     np.power(lin, t(1 / 2.4), out=lin, where=curve)
     lin *= t(1.055)
     lin -= t(0.055)
     np.copyto(rgb, lin, where=curve)
-    return np.clip(rgb, 0, 1, out=rgb)
+    return rgb
+
+
+def _sq_dists_rows(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    return ((a - b) ** 2).sum(-1)
+
+
+def lab_to_rgb(lab: np.ndarray, gamut: str = "clip") -> np.ndarray:
+    """CIELAB, shape (..., 3) -> sRGB floats in [0, 1]. float32 stays float32, as in rgb_to_lab.
+
+    ``gamut`` says what to do with colours a screen can't show: ``"clip"`` (the default) clips
+    each channel, which can shift hue and lightness; ``"map"`` keeps lightness and hue and
+    reduces only colourfulness until the colour fits (CSS Color 4's gamut mapping, in OKLCh).
+    """
+    if gamut not in ("clip", "map"):
+        raise ValueError("gamut must be 'clip' or 'map'")
+    lab = _float(lab)
+    lin = _lab_to_linear(lab)
+    if gamut == "map":
+        flat = lin.reshape(-1, 3)
+        outside = np.flatnonzero(np.any((flat < -1e-7) | (flat > 1 + 1e-7), 1))
+        if len(outside):
+            flat[outside] = _map_into_gamut(flat[outside])
+    return _encode(lin)
 
 
 # --- OKLab (Ottosson, 2020) ------------------------------------------------------
@@ -105,16 +133,62 @@ _OK_M2 = np.array([[0.2104542553, 0.7936177850, -0.0040720468],
 _OK_M1_INV, _OK_M2_INV = np.linalg.inv(_OK_M1), np.linalg.inv(_OK_M2)
 
 
+_GAMUT_JND = 0.02     # OKLab distance below which clipping is as good as reducing chroma (CSS Color 4's value)
+_GAMUT_STEPS = 14     # binary-search steps: chroma to within 2^-14 of the edge
+
+
+def _linear_to_oklab(lin: np.ndarray) -> np.ndarray:
+    return np.cbrt(lin @ _OK_M1.T) @ _OK_M2.T
+
+
+def _oklab_to_linear(ok: np.ndarray) -> np.ndarray:
+    return (ok @ _OK_M2_INV.T) ** 3 @ _OK_M1_INV.T
+
+
+def _map_into_gamut(lin: np.ndarray) -> np.ndarray:
+    """Linear sRGB colours (n, 3) a screen can't show -> the nearest it can, keeping lightness and hue.
+
+    This is CSS Color 4's gamut mapping: in OKLCh, chroma is binary-searched down towards the
+    edge of the sRGB gamut, but as soon as clipping the current candidate lands within a
+    just-noticeable difference of it, the clipped colour is used, so colours only slightly
+    out of gamut keep most of their colourfulness. Lighter than white is white; darker than
+    black is black.
+    """
+    ok = _linear_to_oklab(lin.astype(np.float64))
+    out = np.clip(_oklab_to_linear(ok), 0, 1)
+    done = ok[:, 0] >= 1
+    out[done] = 1
+    dark = ok[:, 0] <= 0
+    out[dark] = 0
+    done |= dark | (_sq_dists_rows(_linear_to_oklab(out), ok) < _GAMUT_JND ** 2)   # clipping is already indistinguishable
+    lo, hi = np.zeros(len(ok)), np.ones(len(ok))
+    for _ in range(_GAMUT_STEPS):
+        todo = np.flatnonzero(~done)
+        if not len(todo):
+            break
+        mid = (lo[todo] + hi[todo]) / 2
+        cand = ok[todo] * np.stack([np.ones_like(mid), mid, mid], 1)
+        lin_c = _oklab_to_linear(cand)
+        clipped = np.clip(lin_c, 0, 1)
+        inside = np.all(lin_c == clipped, 1)
+        near = _sq_dists_rows(_linear_to_oklab(clipped), cand) < _GAMUT_JND ** 2
+        out[todo[inside | near]] = clipped[inside | near]
+        done[todo[near & ~inside]] = True   # clipping here is indistinguishable: stop
+        lo[todo[inside]] = mid[inside]
+        hi[todo[~inside]] = mid[~inside]
+    return out.astype(lin.dtype)
+
+
 def rgb_to_oklab(rgb: np.ndarray) -> np.ndarray:
     """sRGB floats in [0, 1], shape (..., 3) -> OKLab (L in 0..1), a newer perceptual space than CIELAB."""
     rgb = np.asarray(rgb, dtype=float)
     lin = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
-    return np.cbrt(lin @ _OK_M1.T) @ _OK_M2.T
+    return _linear_to_oklab(lin)
 
 
 def oklab_to_rgb(lab: np.ndarray) -> np.ndarray:
     """OKLab, shape (..., 3) -> sRGB floats clipped to [0, 1]."""
-    lin = (np.asarray(lab, dtype=float) @ _OK_M2_INV.T) ** 3 @ _OK_M1_INV.T
+    lin = _oklab_to_linear(np.asarray(lab, dtype=float))
     rgb = np.where(lin <= 0.0031308, 12.92 * lin, 1.055 * np.clip(lin, 0, None) ** (1 / 2.4) - 0.055)
     return np.clip(rgb, 0, 1)
 
@@ -490,7 +564,7 @@ def _cluster_shifts(centres: np.ndarray, labels: np.ndarray, src: np.ndarray, sh
 
 def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = None, seed: int = 0,
              smooth: bool = True, strength: float = 1.0, source_shares: np.ndarray | None = None,
-             match: str = "transport", lightness: float = 0.5) -> np.ndarray:
+             match: str = "transport", lightness: float = 0.5, gamut: str = "map") -> np.ndarray:
     """Repaint ``target`` with another picture's palette, keeping its shading.
 
     Cluster the target into the same number of colours, decide which palette
@@ -527,7 +601,15 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     ``strength`` scales every shift: 0 leaves the picture as it is, 1 moves each
     cluster all the way. Values between trade colour fidelity for the
     picture's own look (see benchmarks/photos.md).
+
+    Some shifted colours fall outside what a screen can show. ``gamut="map"``
+    (the default) brings them back keeping their hue and lightness, giving up
+    only colourfulness (CSS Color 4's gamut mapping); ``"clip"`` clips each
+    channel, as 0.1 did, which keeps the colour error lowest on average but
+    can turn hues (see the README's numbers).
     """
+    if gamut not in ("clip", "map"):
+        raise ValueError("gamut must be 'clip' or 'map'")
     if not 0 <= strength <= 1:
         raise ValueError("strength must be between 0 (unchanged) and 1 (full transfer)")
     if match not in _MATCHES:
@@ -562,7 +644,7 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
         flat, res = target.reshape(-1, 3), out.reshape(-1, 3)
         for i in range(0, len(flat), _CHUNK):
             lab = rgb_to_lab(flat[i:i + _CHUNK])
-            res[i:i + _CHUNK] = lab_to_rgb(lab + shift_of(lab))
+            res[i:i + _CHUNK] = lab_to_rgb(lab + shift_of(lab), gamut)
         return _with_alpha(out, alpha)
 
     s = max(1, -(-max(h, w) // _GUIDE_SIDE))
@@ -579,7 +661,7 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
         lab = rgb_to_lab(target[y:y1].astype(np.float32))
         ab = _stretch_rows(wide, h, y, y1)
         lab += ab[..., :3] * (lab[..., :1] / 100) + ab[..., 3:]
-        out[y:y1] = lab_to_rgb(lab)
+        out[y:y1] = lab_to_rgb(lab, gamut)
     return _with_alpha(out, alpha)
 
 
