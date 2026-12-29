@@ -2,7 +2,7 @@
 
     python benchmarks/gamut.py
 
-Repaints the same 100 photo pairs as benchmarks/photos.py, catches each repaint's colours just
+Repaints 100 pairs of the development photos (the pairs photos.py used before the test split), catches each repaint's colours just
 before they are turned back into RGB, and keeps those a screen can't show. Each is then brought
 into range twice, by clipping each channel and by CSS Color 4's gamut mapping, and compared with
 the colour that was asked for: how far its hue moved (CIELAB's ΔH*, which weighs a turn by how
@@ -66,9 +66,9 @@ def scores(lab):
 
 
 def main():
-    photos_ = [photos.read(path) for _, path in load_set()]
+    photos_ = [photos.read(path) for _, path in load_set("dev")]
     n = len(photos_)
-    pairs, rng = [], np.random.default_rng(0)   # the same pairs as photos.py
+    pairs, rng = [], np.random.default_rng(0)   # the pairs photos.py used on the 100 development photos
     while len(pairs) < 100:
         s, t = (int(x) for x in rng.choice(n, 2, replace=False))
         if (s, t) not in pairs:

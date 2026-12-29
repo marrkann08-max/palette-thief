@@ -35,7 +35,7 @@ def main():
     out = photos.ROOT / "docs" / "study"
     out.mkdir(parents=True, exist_ok=True)
     photos.SIDE = SIDE
-    entries = load_set()
+    entries = load_set("dev")
     imgs = [photos.read(path) for _, path in entries]
     rng = np.random.default_rng(2027)
     pairs = []

@@ -42,7 +42,7 @@ def ci(v, reps=2000):
 
 def main():
     photos.SIDE = 512
-    entries = load_set()
+    entries = load_set("dev")
     imgs = [photos.read(path) for _, path in entries]
     imgs = [im for im in imgs if im.shape[1] >= W + STEP * FRAMES and im.shape[0] >= H][:CLIPS * 2]
     rng = np.random.default_rng(0)
