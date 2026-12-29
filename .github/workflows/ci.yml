@@ -84,7 +84,10 @@ jobs:
           base="${{ github.event.pull_request.base.sha || github.event.before }}"
           if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then base=$(git rev-parse HEAD^); fi
           git worktree add /tmp/base "$base"
-          python benchmarks/perf_compare.py --base /tmp/base/src --head src --runs 5 --markdown /tmp/perf.md
+          # "Accept-Slowdown: palette, palette_auto (why)" trailers in the commits under test waive those time limits
+          accept=$(git log --format=%B "$base..HEAD" | sed -n 's/^Accept-Slowdown:[[:space:]]*//Ip' | sed 's/(.*//' | tr '\n' ',')
+          echo "accepted slowdowns: ${accept:-none}"
+          python benchmarks/perf_compare.py --base /tmp/base/src --head src --runs 5 --markdown /tmp/perf.md --accept "$accept"
         env:
           PYTHONIOENCODING: utf-8
       - if: always()

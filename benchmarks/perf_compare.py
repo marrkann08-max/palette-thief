@@ -11,6 +11,11 @@ doesn't depend on the machine, so its limit can be tight.
 
 Exit status 1 when any workload is slower than ``--max-slowdown`` times the base (median of the runs) and the
 difference is more than the spread between runs, or uses more than ``--max-memory`` times the base's memory.
+
+A slowdown that buys something (better results for more work) is accepted by naming the workloads in a commit
+message trailer, ``Accept-Slowdown: palette, palette_auto (why)``. CI collects the trailers of the commits being
+tested and passes the names with ``--accept``; accepted workloads are still measured and shown, marked as
+accepted, but don't fail the run. Memory limits can't be waived this way.
 """
 from __future__ import annotations
 
@@ -80,7 +85,12 @@ def main() -> int:
     ap.add_argument("--max-slowdown", type=float, default=1.25)
     ap.add_argument("--max-memory", type=float, default=1.10)
     ap.add_argument("--markdown", type=Path)
+    ap.add_argument("--accept", default="", help="comma-separated workloads whose slowdown is accepted (see above)")
     args = ap.parse_args()
+    accepted = {a.strip() for a in args.accept.split(",") if a.strip()}
+    unknown = accepted - set(WORKLOADS)
+    if unknown:
+        ap.error(f"unknown workloads in --accept: {', '.join(sorted(unknown))}")
     if args.worker:
         worker()
         return 0
@@ -103,9 +113,9 @@ def main() -> int:
         ratio, mratio = hm / bm, (mem_h + 0.5) / (mem_b + 0.5)   # half a MiB of slack for tiny workloads
         slow = ratio > args.max_slowdown and hm - bm > 2 * spread
         heavy = mratio > args.max_memory
-        if slow or heavy:
+        if heavy or (slow and name not in accepted):
             failed.append(name)
-        flag = " ⚠" if slow or heavy else ""
+        flag = " (slowdown accepted)" if slow and name in accepted and not heavy else " ⚠" if slow or heavy else ""
         rows.append(f"| {name}{flag} | {bm * 1000:.0f} ms | {hm * 1000:.0f} ms | {ratio:.2f}× "
                     f"| {mem_b:.1f} MiB | {mem_h:.1f} MiB | {mratio:.2f}× |")
     table = ["| Workload (1 megapixel) | Base | This change | Time | Base memory | This change | Memory |",
