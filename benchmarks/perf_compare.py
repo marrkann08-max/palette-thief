@@ -106,7 +106,8 @@ def main() -> int:
         if slow or heavy:
             failed.append(name)
         flag = " ⚠" if slow or heavy else ""
-        rows.append(f"| {name}{flag} | {bm * 1000:.0f} ms | {hm * 1000:.0f} ms | {ratio:.2f}× | {mem_b:.1f} MiB | {mem_h:.1f} MiB | {mratio:.2f}× |")
+        rows.append(f"| {name}{flag} | {bm * 1000:.0f} ms | {hm * 1000:.0f} ms | {ratio:.2f}× "
+                    f"| {mem_b:.1f} MiB | {mem_h:.1f} MiB | {mratio:.2f}× |")
     table = ["| Workload (1 megapixel) | Base | This change | Time | Base memory | This change | Memory |",
              "| --- | --- | --- | --- | --- | --- | --- |", *rows]
     text = "\n".join(["## Performance against the base", "", f"Median of {args.runs} alternating runs each, same machine. "
