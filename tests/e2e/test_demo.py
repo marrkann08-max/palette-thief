@@ -3,65 +3,13 @@
     pip install --group e2e && playwright install chromium
     pytest -m e2e
 """
-import functools
-import http.server
 import json
-import threading
 from pathlib import Path
 
 import pytest
+from conftest import SCENE, ready, swatch_hexes
 
-playwright = pytest.importorskip("playwright.sync_api")
 pytestmark = pytest.mark.e2e
-
-DOCS = Path(__file__).resolve().parents[2] / "docs"
-SCENE = DOCS / "scenes" / "neon.jpg"
-
-
-class Quiet(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
-
-
-@pytest.fixture(scope="module")
-def site():
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(DOCS)))
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    yield f"http://127.0.0.1:{server.server_address[1]}/"
-    server.shutdown()
-
-
-@pytest.fixture(scope="module")
-def browser():
-    with playwright.sync_playwright() as p:
-        b = p.chromium.launch()
-        yield b
-        b.close()
-
-
-@pytest.fixture
-def page(browser, site):
-    context = browser.new_context(viewport={"width": 1280, "height": 900}, accept_downloads=True)
-    pg = context.new_page()
-    errors = []
-    pg.on("pageerror", lambda e: errors.append(str(e)))
-    pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-    pg.goto(site)
-    ready(pg)
-    yield pg
-    context.close()
-    assert not errors, errors
-
-
-def ready(pg):
-    """Wait until the starting pictures are repainted."""
-    pg.wait_for_selector("#compare.ready", timeout=30000)
-    pg.wait_for_function("document.querySelector('#status').textContent.includes('px in')", timeout=30000)
-
-
-def swatch_hexes(pg):
-    return pg.eval_on_selector_all("#swatches .hexbtn", "els => els.map(e => e.dataset.hex)")
 
 
 def test_starts_with_a_palette_a_repaint_and_the_tools(page):
