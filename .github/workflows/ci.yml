@@ -20,6 +20,8 @@ jobs:
           python-version: "3.13"
       - run: pip install ruff pyright pdoc -e ".[app]"
       - run: ruff check .
+      - name: pyproject.toml, js/package.json, its lock file and CITATION.cff name the same version
+        run: python tools/check_versions.py
       - name: Type-check with Pyright
         run: pyright
       - name: Build the API reference from the docstrings
