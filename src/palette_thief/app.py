@@ -11,14 +11,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 from PIL import Image
 
-try:
+if TYPE_CHECKING:
     import pygame
-except ImportError:  # pragma: no cover - depends on the optional extra
-    pygame = None
+else:
+    try:
+        import pygame
+    except ImportError:  # pragma: no cover - depends on the optional extra
+        pygame = None
 
 from .core import palette, posterise, transfer
 from .imageio import load_image, save_image, to_uint8

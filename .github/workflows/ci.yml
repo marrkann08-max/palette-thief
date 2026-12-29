@@ -9,16 +9,19 @@ on:
 permissions:
   contents: read
 
+# Actions are pinned to commit SHAs (Dependabot keeps them current), so a moved tag can't change what runs.
 jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
-      - run: pip install ruff
+      - run: pip install ruff pyright -e ".[app]"
       - run: ruff check .
+      - name: Type-check with Pyright
+        run: pyright
 
   test:
     name: test (${{ matrix.os }}, Python ${{ matrix.python }})
@@ -27,17 +30,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS has its own workflow (macos.yml): its machines are often not available within the
+        # job's time limit, and a job that never started shouldn't mark a change as failing.
+        os: [ubuntu-latest, windows-latest]
         python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
-        # Free accounts get few macOS machines at once, and queued jobs were being cancelled.
-        # macOS runs the oldest and newest Python; Linux and Windows run them all.
-        exclude:
-          - { os: macos-latest, python: "3.11" }
-          - { os: macos-latest, python: "3.12" }
-          - { os: macos-latest, python: "3.13" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ matrix.python }}
           allow-prereleases: true
@@ -49,13 +48,53 @@ jobs:
           palette-thief extract scene:sunset -k 4 -f hex
           palette-thief transfer scene:sunset scene:forest -o out.png
 
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[app]" pytest pytest-cov hypothesis
+      - name: Run the tests with coverage (fails under 90%, set in pyproject.toml)
+        run: pytest --cov --cov-report=term --cov-report=markdown-append:$GITHUB_STEP_SUMMARY
+
+  performance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e . pytest
+      - name: Time and peak memory at 1 megapixel
+        run: pytest -m perf -s
+
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
       - run: pip install build twine
       - run: python -m build
       - run: twine check --strict dist/*
+      - name: Install the built wheel in a clean environment and run the tests against it
+        run: |
+          python -m venv /tmp/wheel-env
+          /tmp/wheel-env/bin/pip install dist/*.whl pytest hypothesis
+          /tmp/wheel-env/bin/python -c "import palette_thief, sys; assert 'site-packages' in palette_thief.__file__, palette_thief.__file__; print(palette_thief.__file__)"
+          /tmp/wheel-env/bin/python -m pytest -p no:cacheprovider
+          /tmp/wheel-env/bin/palette-thief extract scene:neon -k 3 -f hex
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --upgrade pip && pip install pip-audit -e ".[app]"
+      - name: Check installed dependencies for known vulnerabilities
+        run: pip-audit --skip-editable

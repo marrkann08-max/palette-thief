@@ -24,7 +24,7 @@ def sunset(seed=0):
     d.ellipse([300, 150, 380, 230], fill=(255, 220, 140))
     x = np.arange(W)
     ridge = 200 + 30 * np.sin(x / 50) + 15 * np.sin(x / 13 + 1)
-    d.polygon([(0, H)] + list(zip(x, ridge)) + [(W, H)], fill=(70, 40, 80))
+    d.polygon([(0.0, float(H)), *((float(a), float(b)) for a, b in zip(x, ridge)), (float(W), float(H))], fill=(70, 40, 80))
     d.rectangle([0, 250, W, H], fill=(30, 50, 100))
     for y in range(255, H, 6):
         d.line([(320 + rng.normal(0, 10), y), (360 + rng.normal(0, 10), y)], fill=(250, 180, 110), width=2)
