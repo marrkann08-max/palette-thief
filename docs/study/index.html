@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which repaint looks better? A short study</title>
+<link rel="icon" href="../icons/logo.svg" type="image/svg+xml">
+<style>
+  :root { --bg: #0f1014; --panel: #17181e; --panel-2: #1e1f27; --line: #2a2c36; --text: #ececf1; --muted: #9a9cab; --focus: #8ab4ff; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 18px 48px; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  p { color: var(--muted); margin: 6px 0; }
+  .refs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0 8px; }
+  .refs figure, .pair figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
+  figure img { width: 100%; height: auto; display: block; border-radius: 8px; aspect-ratio: 3 / 2; object-fit: contain; background: #000; }
+  figcaption { font-size: 13px; color: var(--muted); padding: 6px 2px 0; }
+  .refs img { max-height: 180px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 700px) { .pair, .refs { grid-template-columns: 1fr; } }
+  .choices { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+  button { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 10px 18px; cursor: pointer; min-height: 44px; }
+  button:hover { border-color: var(--muted); }
+  button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  button.primary { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+  .progress { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; margin: 12px 0; }
+  .progress span { display: block; height: 100%; background: var(--text); width: 0; transition: width .2s; }
+  pre { background: #0b0c10; border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow: auto; max-height: 200px; font-size: 12px; }
+  .small { font-size: 13px; }
+  a { color: var(--text); }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <section id="intro">
+    <h1>Which repaint looks better?</h1>
+    <p>Each screen shows a photo repainted in the colours of another photo, by two different methods. Pick the one that looks better to you: closer to the colours of the first photo while still looking like a good picture of the second. There are no right answers.</p>
+    <p>It takes about 5 minutes (24 comparisons). Your answers stay in this browser until you choose to download them, and contain no personal information.</p>
+    <p class="small">The keyboard works too: <b>1</b> left, <b>2</b> right, <b>3</b> no preference.</p>
+    <button class="primary" id="start">Start</button>
+  </section>
+
+  <section id="trial" hidden>
+    <div class="progress" aria-hidden="true"><span id="bar"></span></div>
+    <p id="count" class="small" role="status"></p>
+    <div class="refs">
+      <figure><img id="source" alt="The photo whose colours are used"><figcaption>Colours from this photo</figcaption></figure>
+      <figure><img id="target" alt="The photo being repainted, as it was"><figcaption>This photo, as it was</figcaption></figure>
+    </div>
+    <div class="pair">
+      <figure><img id="left" alt="Repaint A"><figcaption>A</figcaption></figure>
+      <figure><img id="right" alt="Repaint B"><figcaption>B</figcaption></figure>
+    </div>
+    <div class="choices" role="group" aria-label="Which looks better?">
+      <button data-choice="left">A looks better</button>
+      <button data-choice="right">B looks better</button>
+      <button data-choice="same">No preference</button>
+    </div>
+  </section>
+
+  <section id="done" hidden>
+    <h1>Thank you!</h1>
+    <p>Please send your answers to the study's organiser: download the file and attach it, or copy the text. The file lists which method made each repaint, now that you've answered.</p>
+    <div class="choices"><button class="primary" id="download">Download answers</button><button id="copy">Copy answers</button><button id="again">Start again</button></div>
+    <pre id="answers"></pre>
+  </section>
+
+  <p class="small" id="credits"></p>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const COMPARISONS = 24;
+const data = await (await fetch("study.json")).json();
+const ours = data.methods[0], others = data.methods.slice(1);
+
+// A fresh random order each time: each comparison is one photo pair, Palette Thief against one
+// other method, on a random side. Every (pair, method) appears at most once.
+function plan() {
+  const all = data.items.flatMap((item) => others.map((other) => ({ item, other })));
+  for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+  return all.slice(0, COMPARISONS).map(({ item, other }) => ({ item, pair: Math.random() < 0.5 ? [ours, other] : [other, ours] }));
+}
+
+let trials = [], answers = [], shownAt = 0;
+const session = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2);
+
+function show(i) {
+  const { item, pair } = trials[i];
+  $("source").src = item.source; $("target").src = item.target;
+  $("left").src = item.results[pair[0]]; $("right").src = item.results[pair[1]];
+  $("count").textContent = `Comparison ${i + 1} of ${trials.length}`;
+  $("bar").style.width = `${(100 * i) / trials.length}%`;
+  $("credits").innerHTML = `Photos: ${item.credits.map((c, k) => `<a href="${item.pages[k]}">${c}</a>`).join("; ")}.`;
+  shownAt = performance.now();
+  const next = trials[i + 1];   // load the next comparison's pictures early, so it appears at once
+  if (next) for (const f of [next.item.source, next.item.target, ...next.pair.map((m) => next.item.results[m])]) new Image().src = f;
+}
+
+function answer(choice) {
+  const i = answers.length, { item, pair } = trials[i];
+  answers.push({ item: item.id, left: pair[0], right: pair[1], choice, seconds: +((performance.now() - shownAt) / 1000).toFixed(1) });
+  localStorage.setItem("palette-thief-study", JSON.stringify({ session, answers }));
+  if (answers.length < trials.length) show(answers.length); else finish();
+}
+
+function finish() {
+  $("trial").hidden = true; $("done").hidden = false;
+  const text = JSON.stringify({ study: "palette-thief", version: data.version, session, finished: new Date().toISOString(), answers }, null, 1);
+  $("answers").textContent = text;
+  $("download").onclick = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    a.download = `palette-thief-study-${session.slice(0, 8)}.json`; a.click();
+  };
+  $("copy").onclick = () => navigator.clipboard.writeText(text);
+}
+
+$("start").onclick = () => { trials = plan(); answers = []; $("intro").hidden = true; $("trial").hidden = false; show(0); };
+$("again").onclick = () => { $("done").hidden = true; $("intro").hidden = false; };
+document.querySelectorAll("[data-choice]").forEach((b) => b.addEventListener("click", () => answer(b.dataset.choice)));
+document.addEventListener("keydown", (e) => {
+  if ($("trial").hidden) return;
+  const choice = { 1: "left", 2: "right", 3: "same" }[e.key];
+  if (choice) answer(choice);
+});
+</script>
+</body>
+</html>

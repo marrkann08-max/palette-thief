@@ -1,0 +1,315 @@
+{
+ "version": 1,
+ "methods": [
+  "palette-thief",
+  "reinhard-50",
+  "histogram-50",
+  "mkl-50"
+ ],
+ "items": [
+  {
+   "id": 0,
+   "source": "00-source.jpg",
+   "target": "00-target.jpg",
+   "results": {
+    "palette-thief": "00-palette-thief.jpg",
+    "reinhard-50": "00-reinhard-50.jpg",
+    "histogram-50": "00-histogram-50.jpg",
+    "mkl-50": "00-mkl-50.jpg"
+   },
+   "credits": [
+    "(Albi) Sous-Bois (Le Huelgoate) - Paul S\u00e9rusier (1892) MTL.inv.392 by Didier Descouens (Public domain)",
+    "Mountain laurel flowers, Capen Hill 2026-06-21 by Peter Cooper Jr. (CC0)"
+   ],
+   "pages": [
+    "https://commons.wikimedia.org/wiki/File:(Albi)_Sous-Bois_(Le_Huelgoate)_-_Paul_S%C3%A9rusier_(1892)_MTL.inv.392.jpg",
+    "https://commons.wikimedia.org/wiki/File:Mountain_laurel_flowers,_Capen_Hill_2026-06-21.jpg"
+   ]
+  },
+  {
+   "id": 1,
+   "source": "01-source.jpg",
+   "target": "01-target.jpg",
+   "results": {
+    "palette-thief": "01-palette-thief.jpg",
+    "reinhard-50": "01-reinhard-50.jpg",
+    "histogram-50": "01-histogram-50.jpg",
+    "mkl-50": "01-mkl-50.jpg"
+   },
+   "credits": [
+    "GPIB Kabel by Harke (Public domain)",
+    "Hadrian's Wall west of Housesteads 3 by Steven Fruitsmaak (Public domain)"
+   ],
+   "pages": [
+    "https://commons.wikimedia.org/wiki/File:GPIB_Kabel.jpg",
+    "https://commons.wikimedia.org/wiki/File:Hadrian%27s_Wall_west_of_Housesteads_3.jpg"
+   ]
+  },
+  {
+   "id": 2,
+   "source": "02-source.jpg",
+   "target": "02-target.jpg",
+   "results": {
+    "palette-thief": "02-palette-thief.jpg",
+    "reinhard-50": "02-reinhard-50.jpg",
+    "histogram-50": "02-histogram-50.jpg",
+    "mkl-50": "02-mkl-50.jpg"
+   },
+   "credits": [
+    "Konstanzer Kirche Grabplatte (1) by Harke (Public domain)",
+    "Lacerta agilis (Vatekov, 2001-07-07) by Tlus\u0165a (Public domain)"
+   ],
+   "pages": [
+    "https://commons.wikimedia.org/wiki/File:Konstanzer_Kirche_Grabplatte_(1).jpg",
+    "https://commons.wikimedia.org/wiki/File:Lacerta_agilis_(Vatekov,_2001-07-07).jpg"
+   ]
+  },
+  {
+   "id": 3,
+   "source": "03-source.jpg",
+   "target": "03-target.jpg",
+   "results": {
+    "palette-thief": "03-palette-thief.jpg",
+    "reinhard-50": "03-reinhard-50.jpg",
+    "histogram-50": "03-histogram-50.jpg",
+    "mkl-50": "03-mkl-50.jpg"
+   },
+   "credits": [
+    "Japanese buddhist monk by Arashiyama cut by Marubatsu (Public domain)",
+    "Paris 1er - Place du Ch\u00e2telet - Fontaine du Palmier - Victoire (Louis-Simon Boizot) 01 by Romainbehar (CC0)"
+   ],
+   "pages": [
+    "https://commons.wikimedia.org/wiki/File:Japanese_buddhist_monk_by_Arashiyama_cut.jpg",
+    "https://commons.wikimedia.org/wiki/File:Paris_1er_-_Place_du_Ch%C3%A2telet_-_Fontaine_du_Palmier_-_Victoire_(Louis-Simon_Boizot)_01.jpg"
+   ]
+  },
+  {
+   "id": 4,
+   "source": "04-source.jpg",
+   "target": "04-target.jpg",
+   "results": {
+    "palette-thief": "04-palette-thief.jpg",
+    "reinhard-50": "04-reinhard-50.jpg",
+    "histogram-50": "04-histogram-50.jpg",
+    "mkl-50": "04-mkl-50.jpg"
+   },
+   "credits": [
+    "Galba aureus Gallica 9436 avers by Unknown author Unknown author (Public domain)",
+    "Napoli - Maschio Angioino 5820 by Phyrexian (Public domain)"
+   ],
+   "pages": [
+    "https://commons.wikimedia.org/wiki/File:Galba_aureus_Gallica_9436_avers.jpg",
+    "https://commons.wikimedia.org/wiki/File:Napoli_-_Maschio_Angioino_5820.jpg"
+   ]
+  },
+  {
+   "id": 5,
+   "source": "05-source.jpg",
+   "target": "05-target.jpg",
+   "results": {
+    "palette-thief": "05-palette-thief.jpg",
+    "reinhard-50": "05-reinhard-50.jpg",
+    "histogram-50": "05-histogram-50.jpg",
+    "mkl-50": "05-mkl-50.jpg"
+   },
+   "credits": [
+    "Mount Vesuvius from Torre del Greco by Jebulon (CC0)",
+    "Landshark Premium Island Style Lager, Canada (French side), 2026-02-13 by Chris Woodrich (Public domain)"
+   ],
+   "pages": [
+    "https://commons.wikimedia.org/wiki/File:Mount_Vesuvius_from_Torre_del_Greco.jpg",
+    "https://commons.wikimedia.org/wiki/File:Landshark_Premium_Island_Style_Lager,_Canada_(French_side),_2026-02-13.jpg"
+   ]
+  },
+  {
+   "id": 6,
+   "source": "06-source.jpg",
+   "target": "06-target.jpg",
+   "results": {
+    "palette-thief": "06-palette-thief.jpg",
+    "reinhard-50": "06-reinhard-50.jpg",
+    "histogram-50": "06-histogram-50.jpg",
+    "mkl-50": "06-mkl-50.jpg"
+   },
+   "credits": [
+    "2024 O\u0142drzychowice K\u0142odzkie, zniszczenia po powodzi (02) by Jacek Halicki (CC0)",
+    "20180512 F-16 Demonstration Dyess AFB Air Show 2018 34 by Balon Greyjoy (CC0)"
+   ],
+   "pages": [
+    "https://commons.wikimedia.org/wiki/File:2024_O%C5%82drzychowice_K%C5%82odzkie,_zniszczenia_po_powodzi_(02).jpg",
+    "https://commons.wikimedia.org/wiki/File:20180512_F-16_Demonstration_Dyess_AFB_Air_Show_2018_34.jpg"
+   ]
+  },
+  {
+   "id": 7,
+   "source": "07-source.jpg",
+   "target": "07-target.jpg",
+   "results": {
+    "palette-thief": "07-palette-thief.jpg",
+    "reinhard-50": "07-reinhard-50.jpg",
+    "histogram-50": "07-histogram-50.jpg",
+    "mkl-50": "07-mkl-50.jpg"
+   },
+   "credits": [
+    "Living Statue 2016 G01 by George Chernilevsky (Public domain)",
+    "(Albi) Sous-Bois (Le Huelgoate) - Paul S\u00e9rusier (1892) MTL.inv.392 by Didier Descouens (Public domain)"
+   ],
+   "pages": [
+    "https://commons.wikimedia.org/wiki/File:Living_Statue_2016_G01.jpg",
+    "https://commons.wikimedia.org/wiki/File:(Albi)_Sous-Bois_(Le_Huelgoate)_-_Paul_S%C3%A9rusier_(1892)_MTL.inv.392.jpg"
+   ]
+  },
+  {
+   "id": 8,
+   "source": "08-source.jpg",
+   "target": "08-target.jpg",
+   "results": {
+    "palette-thief": "08-palette-thief.jpg",
+    "reinhard-50": "08-reinhard-50.jpg",
+    "histogram-50": "08-histogram-50.jpg",
+    "mkl-50": "08-mkl-50.jpg"
+   },
+   "credits": [
+    "1978 Triumph Spitfire 1500 TC pic1 by Alf van Beem (CC0)",
+    "St Albans, Golders Green-1 by This image was produced by me, David Castor ( user:dcastor ). The pictures I submit to the Wikipedia Project are release (Public domain)"
+   ],
+   "pages": [
+    "https://commons.wikimedia.org/wiki/File:1978_Triumph_Spitfire_1500_TC_pic1.JPG",
+    "https://commons.wikimedia.org/wiki/File:St_Albans,_Golders_Green-1.jpg"
+   ]
+  },
+  {
+   "id": 9,
+   "source": "09-source.jpg",
+   "target": "09-target.jpg",
+   "results": {
+    "palette-thief": "09-palette-thief.jpg",
+    "reinhard-50": "09-reinhard-50.jpg",
+    "histogram-50": "09-histogram-50.jpg",
+    "mkl-50": "09-mkl-50.jpg"
+   },
+   "credits": [
+    "Real and mythical animals, stemless kylix, Greek-Corinthian, c. 590-580 BC, terracotta - Blanton Museum of Art - Austin, Texas - DSC07661 by Daderot (Public domain)",
+    "St. Alexis Cathedral, Samarkand 01 by Bgag (CC0)"
+   ],
+   "pages": [
+    "https://commons.wikimedia.org/wiki/File:Real_and_mythical_animals,_stemless_kylix,_Greek-Corinthian,_c._590-580_BC,_terracotta_-_Blanton_Museum_of_Art_-_Austin,_Texas_-_DSC07661.jpg",
+    "https://commons.wikimedia.org/wiki/File:St._Alexis_Cathedral,_Samarkand_01.jpg"
+   ]
+  },
+  {
+   "id": 10,
+   "source": "10-source.jpg",
+   "target": "10-target.jpg",
+   "results": {
+    "palette-thief": "10-palette-thief.jpg",
+    "reinhard-50": "10-reinhard-50.jpg",
+    "histogram-50": "10-histogram-50.jpg",
+    "mkl-50": "10-mkl-50.jpg"
+   },
+   "credits": [
+    "Linie 66 Reumannplatz 1 by Tokfo (CC0)",
+    "Pikisaari 20060402 by Estormiz (Public domain)"
+   ],
+   "pages": [
+    "https://commons.wikimedia.org/wiki/File:Linie_66_Reumannplatz_1.JPG",
+    "https://commons.wikimedia.org/wiki/File:Pikisaari_20060402.JPG"
+   ]
+  },
+  {
+   "id": 11,
+   "source": "11-source.jpg",
+   "target": "11-target.jpg",
+   "results": {
+    "palette-thief": "11-palette-thief.jpg",
+    "reinhard-50": "11-reinhard-50.jpg",
+    "histogram-50": "11-histogram-50.jpg",
+    "mkl-50": "11-mkl-50.jpg"
+   },
+   "credits": [
+    "Chim\u00fa gold head and ear dress by WMrapids (CC0)",
+    "Moscow 2026-07-22 31 by Perituss (CC0)"
+   ],
+   "pages": [
+    "https://commons.wikimedia.org/wiki/File:Chim%C3%BA_gold_head_and_ear_dress.jpg",
+    "https://commons.wikimedia.org/wiki/File:Moscow_2026-07-22_31.jpg"
+   ]
+  },
+  {
+   "id": 12,
+   "source": "12-source.jpg",
+   "target": "12-target.jpg",
+   "results": {
+    "palette-thief": "12-palette-thief.jpg",
+    "reinhard-50": "12-reinhard-50.jpg",
+    "histogram-50": "12-histogram-50.jpg",
+    "mkl-50": "12-mkl-50.jpg"
+   },
+   "credits": [
+    "Paris Peynot Petit Palais by \u00c9mile Peynot (French, 1850\u20131932) (Public domain)",
+    "St. Alexis Cathedral, Samarkand 01 by Bgag (CC0)"
+   ],
+   "pages": [
+    "https://commons.wikimedia.org/wiki/File:Paris_Peynot_Petit_Palais.jpg",
+    "https://commons.wikimedia.org/wiki/File:St._Alexis_Cathedral,_Samarkand_01.jpg"
+   ]
+  },
+  {
+   "id": 13,
+   "source": "13-source.jpg",
+   "target": "13-target.jpg",
+   "results": {
+    "palette-thief": "13-palette-thief.jpg",
+    "reinhard-50": "13-reinhard-50.jpg",
+    "histogram-50": "13-histogram-50.jpg",
+    "mkl-50": "13-mkl-50.jpg"
+   },
+   "credits": [
+    "Morgan House Kalimpong Testimonial of famous Actor Nargis and Sunil Dutt by Subhrajyoti07 (CC0)",
+    "2004-2005 Nissan Civilian Jichiro by TTTNIS (CC0)"
+   ],
+   "pages": [
+    "https://commons.wikimedia.org/wiki/File:Morgan_House_Kalimpong_Testimonial_of_famous_Actor_Nargis_and_Sunil_Dutt.jpg",
+    "https://commons.wikimedia.org/wiki/File:2004-2005_Nissan_Civilian_Jichiro.jpg"
+   ]
+  },
+  {
+   "id": 14,
+   "source": "14-source.jpg",
+   "target": "14-target.jpg",
+   "results": {
+    "palette-thief": "14-palette-thief.jpg",
+    "reinhard-50": "14-reinhard-50.jpg",
+    "histogram-50": "14-histogram-50.jpg",
+    "mkl-50": "14-mkl-50.jpg"
+   },
+   "credits": [
+    "2024 O\u0142drzychowice K\u0142odzkie, zniszczenia po powodzi (02) by Jacek Halicki (CC0)",
+    "20180512 C-7 Caribou Dyess AFB Air Show 2018 6 by Balon Greyjoy (CC0)"
+   ],
+   "pages": [
+    "https://commons.wikimedia.org/wiki/File:2024_O%C5%82drzychowice_K%C5%82odzkie,_zniszczenia_po_powodzi_(02).jpg",
+    "https://commons.wikimedia.org/wiki/File:20180512_C-7_Caribou_Dyess_AFB_Air_Show_2018_6.jpg"
+   ]
+  },
+  {
+   "id": 15,
+   "source": "15-source.jpg",
+   "target": "15-target.jpg",
+   "results": {
+    "palette-thief": "15-palette-thief.jpg",
+    "reinhard-50": "15-reinhard-50.jpg",
+    "histogram-50": "15-histogram-50.jpg",
+    "mkl-50": "15-mkl-50.jpg"
+   },
+   "credits": [
+    "Gartenpflanzen 2012-09-01-0296 by Slick (CC0)",
+    "Saint Gabriel Church (Connersville, Indiana) - stained glass, Immaculate Conception by Nheyob (CC0)"
+   ],
+   "pages": [
+    "https://commons.wikimedia.org/wiki/File:Gartenpflanzen_2012-09-01-0296.jpg",
+    "https://commons.wikimedia.org/wiki/File:Saint_Gabriel_Church_(Connersville,_Indiana)_-_stained_glass,_Immaculate_Conception.jpg"
+   ]
+  }
+ ]
+}
