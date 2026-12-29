@@ -43,8 +43,16 @@ export function luminance(c: RGB): number;
 export function contrastRatio(a: RGB, b: RGB): number;
 /** Black or white, whichever reads better on `bg`. */
 export function bestTextColour(bg: RGB): number[];
-/** The colour nearest `colour`, changed only in OKLCh lightness, that reaches `ratio` on `bg`. */
-export function readable(colour: RGB, bg: RGB, ratio?: number): number[];
+/** Each channel rounded to 8 bits, as exported (e.g. by toHex), back in [0, 1]. */
+export function round8(c: RGB): number[];
+/** The highest contrast any colour can reach on `bg` (black's or white's). */
+export function bestContrast(bg: RGB): number;
+/**
+ * The colour nearest `colour`, changed only in OKLCh lightness, that reaches `ratio` on `bg` after rounding to
+ * 8 bits. A colour that already passes is returned unchanged; a found one is returned rounded. If no colour can
+ * reach `ratio`, returns black or white (whichever reads better), or with `strict` throws an Error.
+ */
+export function readable(colour: RGB, bg: RGB, ratio?: number, options?: { strict?: boolean }): number[];
 export const HARMONIES: Record<string, number[]>;
 /** The colour and its partners around the OKLCh hue circle, at the same lightness. */
 export function harmonies(colour: RGB): Record<string, number[][]>;

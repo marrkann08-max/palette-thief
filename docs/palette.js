@@ -532,22 +532,39 @@ function fromOklch(L, C, h) {
   return c.map((v) => gam(clip01(v)));
 }
 
-/** The colour nearest to colour, changed only in OKLCh lightness, that reaches ratio on background. */
-export function readable(colour, bg, ratio = AA) {
-  if (contrastRatio(colour, bg) >= ratio) return colour.slice();
+/** Each channel as it is exported: rounded to 8 bits (what toHex writes), back in [0, 1]. */
+export const round8 = (c) => c.map((v) => to255(v) / 255);
+
+/** The most contrast any colour can have on bg: black's or white's, whichever is higher. */
+export const bestContrast = (bg) => Math.max(contrastRatio([0, 0, 0], bg), contrastRatio([1, 1, 1], bg));
+
+/**
+ * The colour nearest to colour, changed only in OKLCh lightness, that reaches ratio on background once it is
+ * rounded to 8 bits (as exported, e.g. as hex). A colour that already passes is returned as it is; a found one is
+ * returned rounded, so its contrast is exactly what was checked. When no colour can reach ratio on bg, black or white
+ * (whichever reads better) is returned, or with { strict: true } an Error is thrown.
+ */
+export function readable(colour, bg, ratio = AA, { strict = false } = {}) {
+  if (!(ratio >= 1 && ratio <= 21)) throw new Error("ratio must be between 1 and 21");
+  const passes = (x) => contrastRatio(round8(x), bg) >= ratio;
+  if (passes(colour)) return colour.slice();
   const [L, a, b] = rgbToOk(colour), C = Math.hypot(a, b), h = Math.atan2(b, a);
   let best = null;
   for (const end of [0, 1]) {
-    if (contrastRatio(fromOklch(end, C, h), bg) < ratio) continue;
+    if (!passes(fromOklch(end, C, h))) continue;
     let lo = end === 0 ? end : L, hi = end === 0 ? L : end;
     for (let s = 0; s < 30; s++) {
-      const mid = (lo + hi) / 2, passes = contrastRatio(fromOklch(mid, C, h), bg) >= ratio;
-      if (end === 0) { if (passes) lo = mid; else hi = mid; } else if (passes) hi = mid; else lo = mid;
+      const mid = (lo + hi) / 2, ok = passes(fromOklch(mid, C, h));
+      if (end === 0) { if (ok) lo = mid; else hi = mid; } else if (ok) hi = mid; else lo = mid;
     }
     const found = end === 0 ? lo : hi;
     if (best === null || Math.abs(found - L) < Math.abs(best - L)) best = found;
   }
-  return best === null ? bestTextColour(bg) : fromOklch(best, C, h);
+  if (best !== null) return round8(fromOklch(best, C, h));
+  if (strict) {
+    throw new Error(`no colour reaches ${ratio}:1 on this background; the most any can is ${bestContrast(bg).toFixed(2)}:1`);
+  }
+  return bestTextColour(bg);
 }
 
 export const HARMONIES = { complementary: [180], analogous: [-30, 30], triadic: [120, 240], "split-complementary": [150, 210], tetradic: [90, 180, 270] };
