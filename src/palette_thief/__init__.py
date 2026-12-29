@@ -29,7 +29,8 @@ save_image(transfer(forest, colours, source_shares=shares), "forest-at-sunset.pn
 - **Colour science**: `rgb_to_lab`, `lab_to_rgb` (with CSS Color 4 gamut mapping), `rgb_to_oklab`,
   `oklab_to_rgb`, `ciede2000`, `delta_e`, `transport_plan` (exact optimal transport),
   `guided_filter`.
-- **Files**: `load_image`, `save_image`, `load_frames`, `save_frames`, `to_srgb` (colour profiles), `export` and `FORMATS`,
+- **Files**: `load_image`, `save_image`, `load_frames`, `save_frames`, `iter_frames`, `frame_info` and
+  `transfer_animation` (long animations, one frame in memory at a time), `to_srgb` (colour profiles), `export` and `FORMATS`,
   `to_ase` (Adobe Swatch Exchange), `to_hex`.
 
 ## Stability
@@ -66,7 +67,7 @@ from .core import (
 )
 from .design import best_text_colour, contrast_ratio, contrast_table, harmonies, readable, relative_luminance
 from .export import FORMATS, export, to_ase, to_hex
-from .imageio import load_frames, load_image, save_frames, save_image, to_srgb
+from .imageio import frame_info, iter_frames, load_frames, load_image, save_frames, save_image, to_srgb, transfer_animation
 
 try:
     __version__ = version("palette-thief")
@@ -85,8 +86,10 @@ __all__ = [
     "contrast_table",
     "delta_e",
     "export",
+    "frame_info",
     "guided_filter",
     "harmonies",
+    "iter_frames",
     "kmeans",
     "lab_to_rgb",
     "load_frames",
@@ -105,6 +108,7 @@ __all__ = [
     "to_hex",
     "to_srgb",
     "transfer",
+    "transfer_animation",
     "transfer_frames",
     "transport_plan",
 ]

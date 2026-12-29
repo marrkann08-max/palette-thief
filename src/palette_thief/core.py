@@ -808,14 +808,20 @@ def _check_mask(mask, h: int, w: int) -> np.ndarray:
     return m
 
 
-def _pooled_sample(images, n: int, seed: int) -> np.ndarray:
-    """Up to ``n`` pixels drawn equally from each picture of a sequence (or from one picture)."""
+def _pooled_sample(images, n: int, seed: int, count: int | None = None) -> np.ndarray:
+    """Up to ``n`` pixels drawn equally from each picture of a sequence (or from one picture).
+
+    A sequence can be a one-pass iterator (frames read one at a time) if ``count`` says how many pictures it
+    holds; only each picture's sample is kept, so memory doesn't grow with the length of a video.
+    """
     if isinstance(images, np.ndarray) and images.ndim in (2, 3):
         return sample_pixels(images, n=n, seed=seed)
-    images = list(images)
-    if not images:
+    if count is None:
+        images = list(images)
+        count = len(images)
+    if count < 1:
         raise ValueError("expected at least one picture")
-    each = max(1, -(-n // len(images)))
+    each = max(1, -(-n // count))
     rng = np.random.default_rng(seed)
     parts = []
     for i, img in enumerate(images):
@@ -823,15 +829,22 @@ def _pooled_sample(images, n: int, seed: int) -> np.ndarray:
         if len(px) < each:   # a small picture is drawn from again, so every picture counts equally
             px = px[rng.integers(0, len(px), each)]
         parts.append(px)
+    if not parts:
+        raise ValueError("expected at least one picture")
     return np.concatenate(parts)
 
 
 def plan_transfer(target, source_colours: np.ndarray, k: int | None = None, seed: int = 0, strength: float = 1.0,
-                  source_shares: np.ndarray | None = None, match: str = "transport", lightness: float = 0.5) -> TransferPlan:
+                  source_shares: np.ndarray | None = None, match: str = "transport", lightness: float = 0.5,
+                  count: int | None = None) -> TransferPlan:
     """Decide how ``transfer`` will move each of the target's colours, without repainting anything.
 
     ``target`` is a picture, or a sequence of pictures (such as a video's frames) whose colours
     are pooled, so one plan suits them all. The other arguments are ``transfer``'s.
+
+    ``target`` can also be an iterator that yields frames one at a time (``iter_frames``), given
+    ``count``, its number of frames: then only a small sample of each frame is kept, so a long
+    video is planned in little memory. The plan is the same as from a list of the same frames.
     """
     if not 0 <= strength <= 1:
         raise ValueError("strength must be between 0 (unchanged) and 1 (full transfer)")
@@ -839,7 +852,7 @@ def plan_transfer(target, source_colours: np.ndarray, k: int | None = None, seed
         raise ValueError(f"match must be one of {', '.join(_MATCHES)}")
     if not 0 <= lightness <= 1:
         raise ValueError("lightness must be between 0 (keep the target's) and 1 (follow the palette's)")
-    sample = _pooled_sample(target, 6000, seed)
+    sample = _pooled_sample(target, 6000, seed, count)
     source_colours = _check_colours(source_colours)
     k = k or len(source_colours)
     if k != len(source_colours):

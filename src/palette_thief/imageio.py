@@ -4,7 +4,7 @@ from __future__ import annotations
 import io
 import struct
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from functools import wraps
 from pathlib import Path
 from typing import TypeVar
@@ -121,45 +121,130 @@ def save_image(img: np.ndarray, path: str | Path) -> None:
 _FRAME_TYPES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif"}
 
 
+def _frame_files(path: Path) -> list[Path]:
+    files = sorted(p for p in path.iterdir() if p.suffix.lower() in _FRAME_TYPES)
+    if not files:
+        raise ValueError(f"no pictures in {path}")
+    return files
+
+
+def _frames(source: str | Path, max_side: int | None, pixels: bool = True) -> Iterator[tuple[np.ndarray | None, int]]:
+    """(frame, duration in ms) one at a time; frame is None with ``pixels=False``."""
+    path = Path(source)
+    if path.is_dir():
+        for f in _frame_files(path):
+            yield (load_image(f, max_side=max_side) if pixels else None), 100
+        return
+    with Image.open(path) as img:
+        for i in range(getattr(img, "n_frames", 1)):
+            img.seek(i)
+            duration = int(img.info.get("duration", 100)) or 100
+            if not pixels:
+                yield None, duration
+                continue
+            frame = to_srgb(img.copy())
+            if max_side and max(frame.size) > max_side:
+                frame.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+            yield np.asarray(frame, dtype=float) / 255, duration
+
+
+@_readable
+def frame_info(source: str | Path) -> dict:
+    """What ``save_frames`` needs to write an animation back the same way, without keeping its pictures:
+    ``{"count": frames, "duration": [ms per frame], "loop": 0 for forever}``."""
+    path = Path(source)
+    durations = [d for _, d in _frames(path, None, pixels=False)]
+    loop = 0
+    if not path.is_dir():
+        with Image.open(path) as img:
+            loop = int(img.info.get("loop", 0))
+    return {"count": len(durations), "duration": durations, "loop": loop}
+
+
+def iter_frames(source: str | Path, max_side: int | None = None) -> Iterator[np.ndarray]:
+    """The frames of an animated GIF, WebP or PNG, or the pictures in a folder (by name), one at a time, as float RGB.
+
+    Only the current frame is held in memory, so a long animation can be processed in the memory of one frame;
+    ``frame_info`` gives the count and timing. A damaged file raises ``OSError`` when the bad frame is reached.
+    """
+    try:
+        for frame, _ in _frames(source, max_side):
+            assert frame is not None
+            yield frame
+    except _DECODE_ERRORS as e:
+        raise OSError(f"could not read {source}: the file is damaged or not a picture ({type(e).__name__}: {e})") from e
+
+
 @_readable
 def load_frames(source: str | Path, max_side: int | None = None) -> tuple[list[np.ndarray], dict]:
     """Every frame of an animated GIF, WebP or PNG, or every picture in a folder (sorted by name).
 
     Returns the frames as float RGB and a dict of what ``save_frames`` needs to write them back
-    the same way (frame durations and looping).
+    the same way (frame durations and looping). For long animations, ``iter_frames`` reads one
+    frame at a time instead.
     """
     path = Path(source)
-    frames = []
-    if path.is_dir():
-        files = sorted(p for p in path.iterdir() if p.suffix.lower() in _FRAME_TYPES)
-        if not files:
-            raise ValueError(f"no pictures in {path}")
-        frames = [load_image(f, max_side=max_side) for f in files]
-        return frames, {"duration": [100] * len(frames), "loop": 0}
-    durations = []
-    with Image.open(path) as img:
-        n = getattr(img, "n_frames", 1)
-        for i in range(n):
-            img.seek(i)
-            frame = to_srgb(img.copy())
-            if max_side and max(frame.size) > max_side:
-                frame.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
-            frames.append(np.asarray(frame, dtype=float) / 255)
-            durations.append(int(img.info.get("duration", 100)) or 100)
-        loop = int(img.info.get("loop", 0))
+    frames, durations = [], []
+    for frame, duration in _frames(path, max_side):
+        frames.append(frame)
+        durations.append(duration)
+    loop = 0
+    if not path.is_dir():
+        with Image.open(path) as img:
+            loop = int(img.info.get("loop", 0))
     return frames, {"duration": durations, "loop": loop}
 
 
-def save_frames(frames: list[np.ndarray], target: str | Path, info: dict | None = None) -> None:
-    """Write frames as an animation (.gif, .webp or .png, by extension) or, for a folder, as numbered PNGs."""
-    info = info or {"duration": [100] * len(frames), "loop": 0}
+def save_frames(frames: Iterable[np.ndarray], target: str | Path, info: dict | None = None) -> None:
+    """Write frames as an animation (.gif, .webp or .png, by extension) or, for a folder, as numbered PNGs.
+
+    ``frames`` can be a list or an iterator (as ``transfer_frames`` and ``iter_frames`` give): each frame is
+    converted to 8-bit as it arrives, so no float copy of the whole animation is made.
+    """
     path = Path(target)
+    if isinstance(frames, list):
+        info = info or {"duration": [100] * len(frames), "loop": 0}
+        count = len(frames)
+    else:
+        count = (info or {}).get("count") or len((info or {}).get("duration", [])) or 0
+    images = (Image.fromarray(to_uint8(f)) for f in frames)
     if path.suffix.lower() in (".gif", ".webp", ".png"):
-        images = [Image.fromarray(to_uint8(f)) for f in frames]
+        first = next(images, None)
+        if first is None:
+            raise ValueError("no frames to save")
+        durations = (info or {}).get("duration") or 100
         extra: dict = {"lossless": True} if path.suffix.lower() == ".webp" else {}
-        images[0].save(path, save_all=True, append_images=images[1:], duration=info["duration"], loop=info["loop"], **extra)
+        # Pillow's animated-PNG writer reads the frames twice (once to check their modes), so for .png the 8-bit
+        # frames are gathered first: an eighth of the memory of float frames. GIF and WebP take them as they come.
+        rest = list(images) if path.suffix.lower() == ".png" else images
+        first.save(path, save_all=True, append_images=rest, duration=durations, loop=(info or {}).get("loop", 0), **extra)
         return
     path.mkdir(parents=True, exist_ok=True)
-    width = max(4, len(str(len(frames))))
-    for i, f in enumerate(frames, 1):
-        save_image(f, path / f"frame-{i:0{width}d}.png")
+    width = max(4, len(str(count)))
+    for i, img in enumerate(images, 1):
+        img.save(path / f"frame-{i:0{width}d}.png")
+
+
+def transfer_animation(source: str | Path, target: str | Path, source_colours, source_shares=None, max_side: int | None = None,
+                       smooth: bool = True, gamut: str = "map", progress=None, **options) -> int:
+    """Repaint an animation (or a folder of frames) file to file, holding one frame in memory at a time.
+
+    Two passes over ``source``: the first samples every frame's colours for one shared plan (so nothing
+    flickers, as with ``transfer_frames``), the second repaints each frame with it and writes it to
+    ``target`` straight away. The result equals ``transfer_frames`` on the loaded frames. ``options``
+    are ``plan_transfer``'s; ``progress(done, total)`` is called after each frame. Returns the frame count.
+    """
+    from .core import plan_transfer
+
+    info = frame_info(source)
+    plan = plan_transfer(iter_frames(source, max_side), source_colours, source_shares=source_shares, count=info["count"], **options)
+    total = info["count"]
+
+    def repainted():
+        for i, frame in enumerate(iter_frames(source, max_side), 1):
+            yield plan.apply(frame, smooth=smooth, gamut=gamut)
+            if progress:
+                progress(i, total)
+
+    save_frames(repainted(), target, info)
+    return total

@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from . import __version__
-from .core import colour_mask, palette, plan_transfer, posterise, rgb_to_oklab, transfer
+from .core import colour_mask, palette, posterise, rgb_to_oklab, transfer
 from .design import AA, AA_LARGE, AAA, best_text_colour, contrast_table, readable
 from .export import EXTENSIONS, FORMATS, export, to_ase, to_hex
 from .imageio import load_image, save_image
@@ -247,23 +247,23 @@ def cmd_contrast(args) -> int:
 
 
 def cmd_video(args) -> int:
-    """Repaint every frame of an animation, or a folder of frames, with one plan so nothing flickers."""
-    from .imageio import load_frames, save_frames
+    """Repaint every frame of an animation, or a folder of frames, with one plan so nothing flickers.
+
+    Streams: the frames are read twice (once to plan, once to repaint) and written as they are done, so memory
+    stays at about one frame however long the animation is.
+    """
+    from .imageio import transfer_animation
 
     source = load_image(args.source, max_side=ANALYSIS_SIDE, alpha=True)
     colours, shares = palette(source, args.colours, seed=args.seed, vivid=args.vivid)
     print(_swatches(colours, shares))
-    frames, info = load_frames(args.input, max_side=args.max_size)
     _check_output(args.output, args, [args.source, args.input])
-    plan = plan_transfer(frames, colours, source_shares=shares, seed=args.seed, strength=args.strength,
-                         match=args.match, lightness=args.lightness)
-    out = []
-    for i, frame in enumerate(frames, 1):
-        out.append(plan.apply(frame, smooth=not args.no_smooth, gamut=args.gamut))
-        print(f"\rframe {i}/{len(frames)}", end="", file=sys.stderr)
+    count = transfer_animation(args.input, args.output, colours, source_shares=shares, max_side=args.max_size,
+                               smooth=not args.no_smooth, gamut=args.gamut, seed=args.seed, strength=args.strength,
+                               match=args.match, lightness=args.lightness,
+                               progress=lambda i, n: print(f"\rframe {i}/{n}", end="", file=sys.stderr))
     print(file=sys.stderr)
-    save_frames(out, args.output, info)
-    print(f"Saved {len(out)} frames to {args.output}", file=sys.stderr)
+    print(f"Saved {count} frames to {args.output}", file=sys.stderr)
     return 0
 
 

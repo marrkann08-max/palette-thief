@@ -245,6 +245,16 @@
     }
    ]
   },
+  "frame_info": {
+   "type": "function",
+   "params": [
+    {
+     "name": "source",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
   "guided_filter": {
    "type": "function",
    "params": [
@@ -277,6 +287,23 @@
      "name": "colour",
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": null
+    }
+   ]
+  },
+  "iter_frames": {
+   "type": "function",
+   "params": [
+    {
+     "name": "source",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "max_side",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
     }
    ]
   },
@@ -489,6 +516,13 @@
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": {
       "value": "0.5"
+     }
+    },
+    {
+     "name": "count",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
      }
     }
    ]
@@ -716,6 +750,66 @@
      "default": {
       "value": "None"
      }
+    }
+   ]
+  },
+  "transfer_animation": {
+   "type": "function",
+   "params": [
+    {
+     "name": "source",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "target",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "source_colours",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "source_shares",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "max_side",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "smooth",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "True"
+     }
+    },
+    {
+     "name": "gamut",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'map'"
+     }
+    },
+    {
+     "name": "progress",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "options",
+     "kind": "VAR_KEYWORD",
+     "default": null
     }
    ]
   },
