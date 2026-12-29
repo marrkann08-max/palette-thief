@@ -6,6 +6,9 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ### Added
 
+- Optimal-transport colour matching for `transfer`, now the default: target colours are paired with the palette in the amounts each picture uses them (`source_shares`, from `palette`). `transport_plan` solves the transport problem exactly as a min-cost flow, checked against SciPy's linear-programming solver, and the browser demo runs the same solver. `match="rank"` (`--match rank`) keeps 0.1's pairing by lightness rank.
+- `lightness` (`--lightness`, and a slider in the demo): how far lightness follows the palette, from 0 to 1, default 0.5. Hue and colourfulness move all the way.
+- A trade-off chart in the README, drawn by the benchmark: colour distance against structure kept for every method at several settings.
 - A browser demo at https://marrkann08-max.github.io/palette-thief/: a JavaScript port of the palette, posterise and transfer steps, tested against the Python package under Node.
 - `ciede2000` and `delta_e(..., formula="ciede2000")`, checked against Sharma, Wu and Dalal's 34 reference pairs.
 - `guided_filter`, an edge-preserving smoother, in the public API.
@@ -19,6 +22,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ### Changed
 
+- `transfer` moves colours much closer to the source's than 0.1 did while keeping more of the picture's structure (see the README's recolouring results). For 0.1's look, use `match="rank", lightness=1`.
 - `transfer` smooths its colour shifts with a fast guided filter, so it no longer amplifies grain: 0.96× the original's on average instead of 1.61× (worst case 1.26× instead of 3.01×).
 - The benchmark scores palettes with CIEDE2000 as well as CIE76, and measures grain after transfer.
 - A picture with *k* or fewer distinct colours (pixel art, logos, tiny images) gets exactly those colours instead of an error; `extract` says so.
