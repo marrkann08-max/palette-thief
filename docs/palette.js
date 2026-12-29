@@ -623,12 +623,25 @@ export const FORMATS = {
     },
   }, null, 2) + "\n",
   gpl: (cs, sh, name) => ["GIMP Palette", `Name: ${name}`, "Columns: 0", "#",
-    ...cs.map((c) => c.map((v) => String(to255(v)).padStart(3)).join(" ") + "\t" + toHex(c))].join("\n") + "\n",
+    ...cs.map((c) => c.map((v) => String(to255(v)).padStart(3)).join(" ") + "\t" + toHex(c))].join("\n") + "\n",  svg: (cs, sh, name, width = 600, height = 120) => {
+    let x = 0;
+    const rects = cs.map((c, i) => {
+      const w = width * sh[i];
+      const r = `  <rect x="${x.toFixed(2)}" y="0" width="${w.toFixed(2)}" height="${height}" fill="${toHex(c)}"/>`;
+      x += w;
+      return r;
+    });
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">\n`
+      + `  <title>${escapeXml(name)}</title>\n` + rects.join("\n") + "\n</svg>\n";
+  },
 };
+
+// As Python's html.escape: the five characters that can break out of XML text or attributes.
+const escapeXml = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
 
 export function exportPalette(colours, shares, fmt = "hex", name = "palette") {
   if (!FORMATS[fmt]) throw new Error(`unknown format ${fmt}`);
-  return FORMATS[fmt](colours, shares, name);
+  return FORMATS[fmt](colours, shares ?? colours.map(() => 1 / colours.length), name);   // equal shares when not given, as in Python
 }
 
 /** Adobe Swatch Exchange bytes, as export.to_ase. */

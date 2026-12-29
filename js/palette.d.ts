@@ -2,7 +2,7 @@
 
 export type RGB = [number, number, number] | number[];
 export type Palette = { colours: number[][]; shares: number[] };
-export type Format = "hex" | "css" | "scss" | "tailwind" | "json" | "gpl" | "tokens";
+export type Format = "hex" | "css" | "scss" | "tailwind" | "json" | "gpl" | "svg" | "tokens";
 
 /** sRGB (flat triples in [0, 1]) to CIELAB (D65). */
 export function rgbToLab(rgb: Float64Array): Float64Array;
@@ -53,6 +53,6 @@ export function harmonies(colour: RGB): Record<string, number[][]>;
 export function toHex(c: RGB): string;
 export const FORMATS: Record<Format, (colours: number[][], shares: number[], name: string) => string>;
 /** The palette as text in one of FORMATS. */
-export function exportPalette(colours: number[][], shares: number[], fmt?: Format, name?: string): string;
+export function exportPalette(colours: number[][], shares?: number[] | null, fmt?: Format, name?: string): string;
 /** Adobe Swatch Exchange (.ase) bytes. */
 export function toAse(colours: number[][], name?: string): Uint8Array;

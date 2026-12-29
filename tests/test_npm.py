@@ -25,3 +25,10 @@ def test_package_smoke():
     out = subprocess.run(["node", "smoke.mjs"], cwd=ROOT / "js", capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
     assert "ok" in out.stdout
+
+
+def test_javascript_matches_the_shared_fixtures():
+    """js/parity.mjs checks docs/palette.js against tests/fixtures/parity.json, the answers tests/test_fixtures.py checks here."""
+    out = subprocess.run(["node", "parity.mjs"], cwd=ROOT / "js", capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr + out.stdout
+    assert out.stdout.startswith("ok:")

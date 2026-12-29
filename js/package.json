@@ -12,7 +12,7 @@
   "files": ["palette.js", "palette.d.ts", "README.md", "LICENSE"],
   "scripts": {
     "prepack": "node copy.mjs",
-    "test": "node copy.mjs && node smoke.mjs"
+    "test": "node copy.mjs && node smoke.mjs && node parity.mjs"
   },
   "keywords": ["color", "colour", "palette", "color-transfer", "optimal-transport", "cielab", "oklab", "wcag", "contrast", "design-tokens"],
   "author": "Keshav Markan",
