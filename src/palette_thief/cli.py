@@ -79,6 +79,23 @@ def _strength(text: str) -> float:
     return value
 
 
+def _positive(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number") from None
+    if not (np.isfinite(value) and value > 0):
+        raise argparse.ArgumentTypeError("must be a number above 0")
+    return value
+
+
+def _fraction(text: str) -> float:
+    value = _positive(text)
+    if value > 1:
+        raise argparse.ArgumentTypeError("must be above 0 and at most 1")
+    return value
+
+
 def _fmt_for(path: str | None, fmt: str | None) -> str | None:
     if fmt or not path:
         return fmt
@@ -268,6 +285,7 @@ def cmd_video(args) -> int:
     count = transfer_animation(args.input, args.output, colours, source_shares=shares, max_side=args.max_size,
                                smooth=not args.no_smooth, gamut=args.gamut, seed=args.seed, strength=args.strength,
                                match=args.match, lightness=args.lightness, spatial=args.spatial,
+                               strictness=args.strictness, fraction=args.fraction, scenes=args.scenes,
                                progress=lambda i, n: print(f"\rframe {i}/{n}", end="", file=sys.stderr))
     print(file=sys.stderr)
     print(f"Saved {count} frames to {args.output}", file=sys.stderr)
@@ -298,9 +316,10 @@ def _repaint(args, mode: str) -> int:
             mask = None if args.only is None else colour_mask(target, args.only, tolerance=args.tolerance)
             result = transfer(target, colours, seed=args.seed, smooth=not args.no_smooth, strength=args.strength,
                               source_shares=shares, match=args.match, lightness=args.lightness, mask=mask,
-                              gamut="p3" if getattr(args, "wide", False) else args.gamut, spatial=args.spatial)
+                              gamut="p3" if getattr(args, "wide", False) else args.gamut, spatial=args.spatial,
+                              strictness=args.strictness, fraction=args.fraction)
         else:
-            result = posterise(target, colours)
+            result = posterise(target, colours, dither=args.dither)
         save_image(result, path, depth=getattr(args, "depth", 8))
         if len(args.target) == 1:
             print(f"Saved {path}", file=sys.stderr)
@@ -338,10 +357,18 @@ def build_parser() -> argparse.ArgumentParser:
                         help="skip the edge-aware smoothing of colour shifts (faster, but grainier)")
         sp.add_argument("--strength", type=_strength, default=1.0, metavar="S",
                         help="how far to move towards the palette, from 0 (unchanged) to 1 (full, the default)")
-        sp.add_argument("--match", choices=["transport", "sinkhorn", "rank"], default="transport",
+        sp.add_argument("--match", choices=["transport", "sinkhorn", "rank", "unbalanced", "partial"], default="transport",
                         help="how target colours are paired with the palette: transport (optimal transport, weighted by how "
                              "much of each picture a colour covers; the default), sinkhorn (softer: each colour takes a blend "
-                             "of the nearby palette colours) or rank (darkest with darkest, as in 0.1)")
+                             "of the nearby palette colours), rank (darkest with darkest, as in 0.1), unbalanced (like "
+                             "sinkhorn, but the palette's shares are a preference; see --strictness) or partial (only "
+                             "the part of the picture nearest the palette moves; see --fraction)")
+        sp.add_argument("--strictness", type=_positive, default=1.0, metavar="S",
+                        help="with --match unbalanced: how closely the palette's shares are followed, above 0 (default 1); "
+                             "small values send each colour to its nearest palette colours, large ones approach sinkhorn")
+        sp.add_argument("--fraction", type=_fraction, default=0.8, metavar="F",
+                        help="with --match partial: the share of the picture that moves, from above 0 to 1 (default 0.8); "
+                             "colours far from every palette colour keep their colour")
         sp.add_argument("--lightness", type=_strength, default=0.5, metavar="L",
                         help="how far lightness follows the palette, from 0 (keep the picture's shading) to 1; default 0.5")
         sp.add_argument("--spatial", type=_spatial, default=0.0, metavar="P",
@@ -390,7 +417,11 @@ def build_parser() -> argparse.ArgumentParser:
             sp.add_argument("--depth", type=int, choices=[8, 16], default=8,
                             help="bits per channel of the result; 16 writes a 16-bit PNG (default: 8)")
         else:
-            sp.set_defaults(no_smooth=False, strength=1.0, match="transport", lightness=0.5, gamut="map", only=None, spatial=0.0)
+            sp.set_defaults(no_smooth=False, strength=1.0, match="transport", lightness=0.5, gamut="map", only=None, spatial=0.0,
+                            strictness=1.0, fraction=0.8)
+            sp.add_argument("--dither", choices=["floyd-steinberg", "bayer", "blue-noise"], default=None,
+                            help="mix the palette colours in a fine pattern so areas keep their average colour: "
+                                 "floyd-steinberg (error diffusion), bayer (ordered cross-hatch) or blue-noise (ordered, fine grain)")
         common(sp)
         sp.set_defaults(func=lambda a, m=mode: _repaint(a, m))
 
@@ -412,6 +443,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="an animated .gif/.webp/.png, or a folder to write numbered PNG frames into")
     vd.add_argument("--max-size", type=int, default=None, metavar="PX", help="shrink frames so the longest side is at most PX")
     transfer_options(vd)
+    vd.add_argument("--scenes", action="store_true",
+                    help="find the scene cuts and make one plan per scene, instead of one for the whole clip")
     common(vd)
     vd.set_defaults(func=cmd_video)
 
