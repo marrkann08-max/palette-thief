@@ -101,13 +101,19 @@ def test_recolour_only_a_picked_colour(page):
     assert 0.05 < changed < 0.9
 
 
-def test_upload_and_large_download(page):
+def test_upload_and_download_at_preview_and_original_size(page):
     page.set_input_files("#file-target", str(SCENE))
     page.wait_for_function("document.querySelector('#status').textContent.includes('px in')")
+    assert "the original's full size" in page.text_content("#size-note")   # 480 x 320 fits in the preview
     with page.expect_download() as dl:
-        page.click("#download-large")
-    assert dl.value.suggested_filename.startswith("repainted-")
+        page.click("#download-image")
+    assert dl.value.suggested_filename == "repainted-480x320.png"
+    page.select_option("#out-size", "original")
+    with page.expect_download() as dl:
+        page.click("#download-image")
+    assert dl.value.suggested_filename == "repainted-480x320.png"
     assert Path(dl.value.path()).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    page.wait_for_function("document.querySelector('#status').textContent.startsWith('Saved 480')")
 
 
 def test_posterise_mode(page):

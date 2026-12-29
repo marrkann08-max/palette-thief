@@ -1,10 +1,100 @@
-"""The offline cache: the browser app must never serve stale code or touch other apps' caches."""
+"""Races, worker crashes and the offline cache: the browser app must always show the newest result, recover from a
+crashed worker, and never serve stale code or touch other apps' caches."""
+import io
 import shutil
 
+import numpy as np
 import pytest
-from conftest import DOCS, ready, serve
+from conftest import DOCS, SCENE, open_page, ready, serve, swatch_hexes
 
 pytestmark = pytest.mark.e2e
+
+# Delays fetches of URLs containing window.__slow, so an older request can be made to finish last.
+SLOW_FETCH = """(() => {
+  const real = window.fetch;
+  window.fetch = async (input, init) => {
+    const url = String(input && input.url || input);
+    if (window.__slow && url.includes(window.__slow)) await new Promise((r) => setTimeout(r, 1500));
+    return real(input, init);
+  };
+})();"""
+
+MEAN_OF = """async (url) => {
+  const c = document.querySelector('#before');
+  const bmp = await createImageBitmap(await (await fetch(url)).blob());
+  const o = new OffscreenCanvas(c.width, c.height), x = o.getContext('2d');
+  x.drawImage(bmp, 0, 0, c.width, c.height);
+  const mean = (d) => { const m = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) m[k] += d[i + k]; return m.map(v => v / (d.length / 4)); };
+  return [mean(c.getContext('2d').getImageData(0, 0, c.width, c.height).data), mean(x.getImageData(0, 0, c.width, c.height).data)];
+}"""
+
+
+def test_an_older_picture_never_replaces_a_newer_one(browser, site):
+    errors = []
+    context, pg = open_page(browser, site, errors)
+    pg.add_init_script(SLOW_FETCH)
+    pg.goto(site)
+    ready(pg)
+    pg.evaluate("window.__slow = 'scenes/sunset'")
+    pg.click("[data-scene='sunset'][data-for='target']")   # slow: arrives after the next one
+    pg.click("[data-scene='neon'][data-for='target']")
+    pg.wait_for_timeout(2500)
+    pg.wait_for_function("document.querySelector('#status').textContent.includes('px in')")
+    assert pg.get_attribute("[data-scene='neon'][data-for='target']", "aria-pressed") == "true"
+    assert pg.get_attribute("[data-scene='sunset'][data-for='target']", "aria-pressed") == "false"
+    shown, neon = pg.evaluate(MEAN_OF, "scenes/neon.jpg")
+    assert np.abs(np.subtract(shown, neon)).max() < 3
+    context.close()
+    assert not errors, errors
+
+
+def big_noise_jpeg():
+    from PIL import Image
+    rng = np.random.default_rng(0)
+    im = Image.fromarray((rng.random((2000, 6000, 3)) * 255).astype(np.uint8))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=95)
+    return buf.getvalue()
+
+
+def test_a_slow_upload_never_replaces_a_quicker_later_one(page):
+    pytest.importorskip("PIL")
+    page.set_input_files("#file-target", files=[{"name": "big.jpg", "mimeType": "image/jpeg", "buffer": big_noise_jpeg()}])
+    page.set_input_files("#file-target", str(SCENE))
+    page.wait_for_timeout(3000)
+    page.wait_for_function("document.querySelector('#status').textContent.includes('px in')", timeout=30000)
+    w, h = page.evaluate("[document.querySelector('#before').width, document.querySelector('#before').height]")
+    assert abs(w / h - 480 / 320) < 0.01   # the neon scene (3:2), not the 3:1 noise
+
+
+CRASHING_WORKER = "self.onmessage = () => setTimeout(() => { throw new Error('worker blew up'); });"
+BROKEN_WORKER = "this is not JavaScript ("
+
+
+@pytest.mark.parametrize("bad", [CRASHING_WORKER, BROKEN_WORKER], ids=["crashes", "fails-to-load"])
+def test_a_crashed_worker_shows_an_error_and_the_next_request_works(browser, site, bad):
+    errors = []
+    context, pg = open_page(browser, site, errors, allow=("worker blew up", "SyntaxError", "Unexpected identifier"))
+    served = {"bad": 0}
+
+    def worker(route):
+        if served["bad"] < 2:   # the first workers started (one per kind of job) are broken
+            served["bad"] += 1
+            route.fulfill(status=200, content_type="text/javascript", body=bad)
+        else:
+            route.continue_()
+
+    context.route("**/worker.js", worker)
+    pg.goto(site)
+    pg.wait_for_function("/stopped unexpectedly/.test(document.querySelector('#status').textContent)", timeout=15000)
+    assert served["bad"] == 2
+    # The next requests get a new worker and work.
+    pg.click("[data-scene='sunset'][data-for='source']")
+    pg.click("[data-scene='neon'][data-for='target']")
+    ready(pg)
+    assert len(swatch_hexes(pg)) == 6
+    context.close()
+    assert not [e for e in errors if "worker" not in e.lower()], errors
 
 
 def test_cache_clean_up_leaves_other_apps_caches_alone(browser, site):
