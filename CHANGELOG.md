@@ -6,6 +6,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ### Added
 
+- A 68-second video of how it works (`docs/media/palette-thief.mp4`, on the site and linked from the README), made with Remotion in `video/` from data the real algorithm computes (`tools/video_data.py`), with an original soundtrack made in code (`tools/soundtrack.py`).
 - Colour management: pictures with an embedded ICC profile (Display P3 from phones, Adobe RGB and ProPhoto from cameras, CMYK) are converted to sRGB when loaded (`to_srgb`), so their colours are measured as they look instead of coming out dull or shifted. The browser app already gets this from the browser.
 - `palette(img, k="auto")`, `choose_k` and `-k auto`: as many colours as a person would tell apart (cluster into 12, merge colours closer than 0.06 in OKLab, drop those under 1%). On test pictures with a known number of colours it is exactly right 95% of the time, against 35% for the usual knee of the error curve (`benchmarks/auto_k.py`).
 - `palette` accepts a list of pictures for one palette that suits a whole set; `extract --together`.

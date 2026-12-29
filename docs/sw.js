@@ -1,7 +1,7 @@
 // Offline support: the page, its code and the demo scenes are cached on the first visit.
 // Each request is answered from the cache at once and refreshed from the network in the
 // background, so the app works offline and picks up a new version on the next visit.
-const CACHE = "palette-thief-v2";
+const CACHE = "palette-thief-v3";
 const SHELL = ["./", "index.html", "app.js", "palette.js", "worker.js", "manifest.webmanifest",
   "scenes/sunset.jpg", "scenes/forest.jpg", "scenes/neon.jpg", "icons/icon-192.png", "icons/icon-512.png", "icons/logo.svg"];
 
@@ -17,6 +17,8 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
+  // Videos stream in byte ranges, which a cache can't store: leave them to the network.
+  if (e.request.headers.has("range") || url.pathname.includes("/media/")) return;
   e.respondWith(caches.open(CACHE).then(async (cache) => {
     const cached = await cache.match(e.request, { ignoreSearch: true });
     const fresh = fetch(e.request).then((res) => {

@@ -99,6 +99,9 @@
   .toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
   .toggle input { accent-color: var(--text); width: 16px; height: 16px; }
 
+  .film { margin-top: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .film h3 { margin: 0 0 10px; }
+  .film video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 10px; background: #000; }
   .how { margin-top: 24px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
   @media (max-width: 860px) { .how { grid-template-columns: 1fr; } }
   .how div { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
@@ -162,6 +165,7 @@
       <a href="https://pypi.org/project/palette-thief/">PyPI</a>
       <a href="api/palette_thief.html">API reference</a>
       <a href="benchmarks.html">Benchmarks</a>
+      <a href="#h-film">Watch the video</a>
       <a href="study/">Take the 5-minute study</a>
       <code class="pip">pip install palette-thief</code>
     </div>
@@ -245,6 +249,13 @@
       <div class="harmony" id="harmony"></div>
     </section>
   </div>
+
+  <section class="film" aria-labelledby="h-film">
+    <h3 id="h-film">How it works, in 68 seconds</h3>
+    <video controls preload="none" playsinline poster="media/palette-thief.jpg" src="media/palette-thief.mp4">
+      <a href="media/palette-thief.mp4">Watch the video (MP4)</a>
+    </video>
+  </section>
 
   <section class="how" aria-label="How it works">
     <div><h3>Why Lab, not RGB</h3><p>Two greens can be far apart in RGB and look the same, while a small RGB step in the blues is very visible. Clustering in CIELAB gives palettes up to 14% closer to the picture on drawn scenes, and 2–4% closer across 100 real photos (CIEDE2000).</p></div>

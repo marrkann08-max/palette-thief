@@ -7,6 +7,7 @@ Perceptual palettes, optimal-transport colour transfer, contrast checking and de
 
 <p align="center">
 <a href="https://marrkann08-max.github.io/palette-thief/"><b>Try it in your browser →</b></a> ·
+<a href="https://marrkann08-max.github.io/palette-thief/media/palette-thief.mp4">Watch the 68-second video</a> ·
 <a href="https://marrkann08-max.github.io/palette-thief/api/palette_thief.html">API reference</a> ·
 <a href="https://marrkann08-max.github.io/palette-thief/benchmarks.html">Interactive benchmarks</a> ·
 <a href="https://github.com/marrkann08-max/palette-thief/blob/main/CHANGELOG.md">Changelog</a>
