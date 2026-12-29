@@ -317,7 +317,9 @@ export function colourMask(rgb, colour, tolerance = 15, softness = 10) {
 
 // ---------- contrast and harmony (as design.py) ----------
 
-export const AA = 4.5, AA_LARGE = 3, AAA = 7;
+export const AA = 4.5;
+export const AA_LARGE = 3;
+export const AAA = 7;
 export const luminance = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
 export function contrastRatio(a, b) {
   const la = luminance(a), lb = luminance(b);
