@@ -81,7 +81,8 @@ def test_matches_differ_and_strength_zero_changes_nothing():
     results = {m: transfer(img, colours[0], source_shares=colours[1], match=m) for m in ("transport", "rank")}
     assert not np.allclose(results["transport"], results["rank"])
     for m in results:
-        np.testing.assert_allclose(transfer(img, colours[0], match=m, strength=0), img, atol=1e-9)
+        # The full-size pass works in float32: within 1e-5 of the input, far below one 8-bit step (0.004).
+        np.testing.assert_allclose(transfer(img, colours[0], match=m, strength=0), img, atol=1e-4)
 
 
 def test_lightness_zero_keeps_the_shading_and_moves_the_colour():

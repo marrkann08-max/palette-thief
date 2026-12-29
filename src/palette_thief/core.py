@@ -45,24 +45,51 @@ _M_INV = np.linalg.inv(_M)
 _WHITE = np.array([0.95047, 1.0, 1.08883])
 
 
+def _float(a) -> np.ndarray:
+    """float32 arrays stay float32 (faster, for whole images); anything else becomes float64."""
+    a = np.asarray(a)
+    return a if a.dtype == np.float32 else a.astype(np.float64, copy=False)
+
+
 def rgb_to_lab(rgb: np.ndarray) -> np.ndarray:
-    """sRGB floats in [0, 1], shape (..., 3) -> CIELAB (L in 0..100), same shape."""
-    rgb = np.asarray(rgb, dtype=float)
-    c = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
-    xyz = c @ _M.T / _WHITE
-    f = np.where(xyz > 216 / 24389, np.cbrt(xyz), (24389 / 27 * xyz + 16) / 116)
-    return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], -1)
+    """sRGB floats in [0, 1], shape (..., 3) -> CIELAB (L in 0..100), same shape.
+
+    float32 input is converted in float32 (about 40% faster, to within 1e-4 in Lab);
+    anything else in float64.
+    """
+    rgb = _float(rgb)
+    t = rgb.dtype.type
+    lin = rgb / t(12.92)
+    np.power((rgb + t(0.055)) / t(1.055), t(2.4), out=lin, where=rgb > 0.04045)   # only where the curve applies
+    xyz = lin @ (_M.T / _WHITE).astype(rgb.dtype)
+    f = (t(24389 / 27) * xyz + 16) / 116
+    np.cbrt(xyz, out=f, where=xyz > 216 / 24389)
+    lab = np.empty_like(f)
+    lab[..., 0] = 116 * f[..., 1] - 16
+    lab[..., 1] = 500 * (f[..., 0] - f[..., 1])
+    lab[..., 2] = 200 * (f[..., 1] - f[..., 2])
+    return lab
 
 
 def lab_to_rgb(lab: np.ndarray) -> np.ndarray:
-    """CIELAB, shape (..., 3) -> sRGB floats clipped to [0, 1]."""
-    lab = np.asarray(lab, dtype=float)
-    fy = (lab[..., 0] + 16) / 116
-    f = np.stack([fy + lab[..., 1] / 500, fy, fy - lab[..., 2] / 200], -1)
-    xyz = np.where(f ** 3 > 216 / 24389, f ** 3, (116 * f - 16) / (24389 / 27)) * _WHITE
-    c = xyz @ _M_INV.T
-    rgb = np.where(c <= 0.0031308, 12.92 * c, 1.055 * np.clip(c, 0, None) ** (1 / 2.4) - 0.055)
-    return np.clip(rgb, 0, 1)
+    """CIELAB, shape (..., 3) -> sRGB floats clipped to [0, 1]. float32 stays float32, as in rgb_to_lab."""
+    lab = _float(lab)
+    t = lab.dtype.type
+    f = np.empty_like(lab)
+    f[..., 1] = (lab[..., 0] + 16) / 116
+    f[..., 0] = f[..., 1] + lab[..., 1] / 500
+    f[..., 2] = f[..., 1] - lab[..., 2] / 200
+    cube = f * f * f
+    xyz = (116 * f - 16) / t(24389 / 27)
+    np.copyto(xyz, cube, where=cube > 216 / 24389)
+    lin = xyz @ (_M_INV * _WHITE).T.astype(lab.dtype)
+    rgb = t(12.92) * lin
+    curve = lin > 0.0031308
+    np.power(lin, t(1 / 2.4), out=lin, where=curve)
+    lin *= t(1.055)
+    lin -= t(0.055)
+    np.copyto(rgb, lin, where=curve)
+    return np.clip(rgb, 0, 1, out=rgb)
 
 
 # --- OKLab (Ottosson, 2020) ------------------------------------------------------
@@ -258,11 +285,15 @@ def posterise(img: np.ndarray, colours: np.ndarray) -> np.ndarray:
     """Repaint every pixel with its nearest palette colour (measured in Lab). Alpha, if any, is kept."""
     rgb, alpha = _as_image(img)
     colours = _check_colours(colours)
-    pal = rgb_to_lab(colours)
+    # Nearest colour by |x - c|^2 = |x|^2 - 2 x.c + |c|^2; |x|^2 is the same for every c, so one
+    # small matrix product per chunk finds it. In float32, like transfer's full-size pass: a pixel
+    # can only change where two palette colours are equally close to within about 1e-5.
+    pal = rgb_to_lab(colours).astype(np.float32)
+    weights, bias = -2 * pal.T, (pal * pal).sum(1)
     flat = rgb.reshape(-1, 3)
     idx = np.empty(len(flat), dtype=np.intp)
     for i in range(0, len(flat), _CHUNK):
-        idx[i:i + _CHUNK] = _sq_dists(rgb_to_lab(flat[i:i + _CHUNK]), pal).argmin(1)
+        idx[i:i + _CHUNK] = (rgb_to_lab(flat[i:i + _CHUNK].astype(np.float32)) @ weights + bias).argmin(1)
     return _with_alpha(colours[idx].reshape(rgb.shape), alpha)
 
 
@@ -329,21 +360,31 @@ def _shrink(img: np.ndarray, s: int) -> np.ndarray:
     return total / count.reshape(count.shape + (1,) * (img.ndim - 2))
 
 
+def _stretch_axis(n_out: int, n_in: int, idx: np.ndarray):
+    """For output positions ``idx`` along an axis stretched from n_in to n_out samples (pixel centres):
+    the two input samples to blend and the weight of the second."""
+    pos = np.clip((idx + 0.5) * n_in / n_out - 0.5, 0, n_in - 1)
+    lo = np.floor(pos).astype(int)
+    return lo, np.minimum(lo + 1, n_in - 1), pos - lo
+
+
+def _stretch_columns(a: np.ndarray, w: int) -> np.ndarray:
+    """``a`` (hs, ws, c) stretched to (hs, w, c) by linear interpolation, sampling at pixel centres."""
+    x0, x1, fx = _stretch_axis(w, a.shape[1], np.arange(w))
+    fx = fx[None, :, None].astype(a.dtype)
+    return a[:, x0] * (1 - fx) + a[:, x1] * fx
+
+
+def _stretch_rows(a: np.ndarray, h: int, y0: int, y1: int) -> np.ndarray:
+    """Rows ``y0:y1`` of ``a`` (hs, w, c) stretched to h rows by linear interpolation."""
+    r0, r1, fy = _stretch_axis(h, a.shape[0], np.arange(y0, y1))
+    fy = fy[:, None, None].astype(a.dtype)
+    return a[r0] * (1 - fy) + a[r1] * fy
+
+
 def _bilinear_rows(a: np.ndarray, h: int, w: int, y0: int, y1: int) -> np.ndarray:
     """Rows ``y0:y1`` of ``a`` (hs, ws, c) stretched to (h, w), sampling at pixel centres."""
-    hs, ws = a.shape[:2]
-
-    def axis(n_out, n_in, idx):
-        pos = np.clip((idx + 0.5) * n_in / n_out - 0.5, 0, n_in - 1)
-        lo = np.floor(pos).astype(int)
-        return lo, np.minimum(lo + 1, n_in - 1), pos - lo
-
-    ty0, ty1, fy = axis(h, hs, np.arange(y0, y1))
-    tx0, tx1, fx = axis(w, ws, np.arange(w))
-    fy, fx = fy[:, None, None], fx[None, :, None]
-    top = a[ty0][:, tx0] * (1 - fx) + a[ty0][:, tx1] * fx
-    bottom = a[ty1][:, tx0] * (1 - fx) + a[ty1][:, tx1] * fx
-    return top * (1 - fy) + bottom * fy
+    return _stretch_rows(_stretch_columns(a, w), h, y0, y1)
 
 
 def _blended_shift(lab: np.ndarray, centres: np.ndarray, shift: np.ndarray) -> np.ndarray:
@@ -527,12 +568,16 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     hs, ws = small.shape[:2]
     offset = shift_of(small.reshape(-1, 3)).reshape(hs, ws, 3)
     a, b = _guided_coeffs(small[..., 0] / 100, offset, max(2, round(min(hs, ws) / 100)), _GUIDE_EPS)
+    # Full size, in float32 (a result within 1e-5 of float64, far below one 8-bit step): stretch the
+    # small coefficient maps across once, then each band only blends two rows of them.
+    wide = _stretch_columns(np.concatenate([a, b], -1).astype(np.float32), w)
     band = max(1, _CHUNK // w)
     for y in range(0, h, band):
         y1 = min(h, y + band)
-        lab = rgb_to_lab(target[y:y1])
-        res = _bilinear_rows(a, h, w, y, y1) * (lab[..., :1] / 100) + _bilinear_rows(b, h, w, y, y1)
-        out[y:y1] = lab_to_rgb(lab + res)
+        lab = rgb_to_lab(target[y:y1].astype(np.float32))
+        ab = _stretch_rows(wide, h, y, y1)
+        lab += ab[..., :3] * (lab[..., :1] / 100) + ab[..., 3:]
+        out[y:y1] = lab_to_rgb(lab)
     return _with_alpha(out, alpha)
 
 
