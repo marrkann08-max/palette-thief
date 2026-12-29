@@ -166,3 +166,27 @@ def test_sinkhorn_matches_pot():
         # last step rounds to exact marginals, which moves the plan by about the stopping tolerance.
         want = ot.sinkhorn(a, b, cost, reg * cost.mean(), method="sinkhorn_log", numItermax=100000, stopThr=1e-12)
         np.testing.assert_allclose(mine, want, atol=1e-6)
+
+
+def test_unbalanced_sinkhorn_matches_pot():
+    ot = pytest.importorskip("ot")
+    for a, b, cost in list(_problems(20)):
+        for reg, reg_m in ((0.05, 1.0), (0.05, 0.1), (0.1, 10.0)):
+            mine = transport_plan(a, b, cost, method="unbalanced", reg=reg, reg_m=reg_m)
+            # POT's scaling algorithm with KL to a b^T as the entropic term (reg_type="kl", its default), the same
+            # absolute eps and rho, iterated to convergence. Both solve the same strictly convex problem, so the
+            # plans agree to the stopping tolerances (measured: 2e-11).
+            want = ot.unbalanced.sinkhorn_unbalanced(a, b, cost, reg * cost.mean(), reg_m * cost.mean(), reg_type="kl",
+                                                     method="sinkhorn", numItermax=100000, stopThr=1e-13)
+            np.testing.assert_allclose(mine, want, atol=1e-9)
+
+
+def test_partial_transport_matches_pot():
+    ot = pytest.importorskip("ot")
+    for a, b, cost in list(_problems(30)):
+        for mass in (0.1, 0.5, 0.9):
+            mine = transport_plan(a, b, cost, method="partial", mass=mass)
+            want = ot.partial.partial_wasserstein(a, b, cost, m=mass)
+            # Optimal partial plans need not be unique (ties in the integer costs), but the optimal cost is.
+            assert (mine * cost).sum() == pytest.approx((want * cost).sum(), abs=1e-9)
+            assert mine.sum() == pytest.approx(mass, abs=1e-12)

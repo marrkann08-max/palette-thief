@@ -340,7 +340,8 @@ def _transparent(path: Path) -> bool:
         for i in range(getattr(img, "n_frames", 1)):
             img.seek(i)
             frame = img.convert("RGBA") if img.mode != "RGBA" else img
-            if frame.getchannel("A").getextrema()[0] < 255:
+            low = frame.getchannel("A").getextrema()[0]
+            if isinstance(low, (int, float)) and low < 255:
                 return True
     return False
 
@@ -435,25 +436,26 @@ def save_frames(frames: Iterable[np.ndarray], target: str | Path, info: dict | N
 
 
 def transfer_animation(source: str | Path, target: str | Path, source_colours, source_shares=None, max_side: int | None = None,
-                       smooth: bool = True, gamut: str = "map", progress=None, **options) -> int:
+                       smooth: bool = True, gamut: str = "map", progress=None, scenes: bool | float = False, **options) -> int:
     """Repaint an animation (or a folder of frames) file to file, holding one frame in memory at a time.
 
     Two passes over ``source``: the first samples every frame's colours for one shared plan (so nothing
     flickers, as with ``transfer_frames``), the second repaints each frame with it and writes it to
     ``target`` straight away. The result equals ``transfer_frames`` on the loaded frames. ``options``
     are ``plan_transfer``'s; ``progress(done, total)`` is called after each frame. Returns the frame count.
+    ``scenes`` makes one plan per scene, as in ``transfer_frames``, in the same two passes.
     """
-    from .core import plan_transfer
+    from .temporal import _frame_plans
 
     info = frame_info(source)
     keep = info["transparent"]   # transparent animations keep their transparency, frame by frame
-    plan = plan_transfer(iter_frames(source, max_side, alpha=keep), source_colours, source_shares=source_shares,
-                         count=info["count"], **options)
+    plan_of = _frame_plans(iter_frames(source, max_side, alpha=keep), source_colours, source_shares, info["count"], scenes,
+                           **options)
     total = info["count"]
 
     def repainted():
         for i, frame in enumerate(iter_frames(source, max_side, alpha=keep), 1):
-            yield plan.apply(frame, smooth=smooth, gamut=gamut)
+            yield plan_of(i - 1).apply(frame, smooth=smooth, gamut=gamut)
             if progress:
                 progress(i, total)
 

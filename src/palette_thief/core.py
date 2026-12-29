@@ -515,10 +515,32 @@ def palette(img, k: int | str = 6, space: str = "lab", seed: int = 0, sample: in
     return colours[order], share[order]
 
 
-def posterise(img: np.ndarray, colours: np.ndarray) -> np.ndarray:
-    """Repaint every pixel with its nearest palette colour (measured in Lab). Alpha, if any, is kept."""
+def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None) -> np.ndarray:
+    """Repaint every pixel with its nearest palette colour (measured in Lab). Alpha, if any, is kept.
+
+    ``dither`` mixes the palette colours in a fine pattern so each area keeps its average colour, instead of
+    flat bands: ``"floyd-steinberg"`` (error diffusion), ``"bayer"`` (an ordered 8 x 8 cross-hatch) or
+    ``"blue-noise"`` (ordered, with a grain that has no visible pattern). The error is measured and spread in
+    CIELAB, so it is spread as it is seen; see ``palette_thief.dither`` for the methods. The result uses only
+    the palette's colours and is the same on every run. ``None`` (the default) does not dither.
+    """
     rgb, alpha = _as_image(img)
     colours = _check_colours(colours)
+    if dither is not None:
+        from . import dither as _dither
+
+        if dither not in _dither.METHODS:
+            raise ValueError(f"dither must be None or one of {', '.join(_dither.METHODS)}")
+        pal = rgb_to_lab(colours)
+        h, w = rgb.shape[:2]
+        if dither == "floyd-steinberg":
+            idx = _dither.floyd_steinberg(rgb_to_lab(rgb), pal)
+        else:
+            idx = np.empty((h, w), dtype=np.intp)
+            band = max(1, _CHUNK // (4 * w))
+            for y in range(0, h, band):
+                idx[y:y + band] = _dither.ordered(rgb_to_lab(rgb[y:y + band]), pal, dither, slice(y, min(h, y + band)))
+        return _with_alpha(colours[idx], alpha)
     # Nearest colour by |x - c|^2 = |x|^2 - 2 x.c + |c|^2; |x|^2 is the same for every c, so one
     # small matrix product per chunk finds it. In float32, like transfer's full-size pass: a pixel
     # can only change where two palette colours are equally close to within about 1e-5.
@@ -633,8 +655,8 @@ def _blended_shift(lab: np.ndarray, centres: np.ndarray, shift: np.ndarray) -> n
     return w @ shift
 
 
-_MATCHES = ("transport", "sinkhorn", "rank")
-_MATCH_REG = 0.05          # match="sinkhorn": entropy weight, as a fraction of the mean cost
+_MATCHES = ("transport", "sinkhorn", "rank", "unbalanced", "partial")
+_MATCH_REG = 0.05          # match="sinkhorn" and "unbalanced": entropy weight, as a fraction of the mean cost
 _REGION_SIDE = 64          # spatial transfer finds regions in a copy of each picture this many pixels a side
 _REGION_SAME = 10.0        # colours this close (CIELAB distance) make one area when finding regions
 _REGION_MIN = 0.01         # a region smaller than this share of its picture joins the nearest larger one
@@ -695,10 +717,105 @@ def _sinkhorn(a: np.ndarray, b: np.ndarray, cost: np.ndarray, reg: float, tol: f
     return _round_to_marginals(plan, a, b)
 
 
-_SOLVERS = ("exact", "sinkhorn")
+def _unbalanced(a: np.ndarray, b: np.ndarray, cost: np.ndarray, reg: float, reg_m: float, tol: float = 1e-9,
+                max_iter: int = 20000) -> np.ndarray:
+    r"""Entropic unbalanced optimal transport with KL penalties on the marginals, in the log domain.
+
+    Solves (Chizat, Peyre, Schmitzer and Vialard 2018, "Scaling algorithms for unbalanced optimal transport
+    problems", Math. Comp. 87; Liero, Mielke and Savare 2018 for the unregularised problem)
+
+    .. math::
+
+        \min_{P \ge 0} \; \langle C, P \rangle + \varepsilon\,\mathrm{KL}(P \,|\, a b^T)
+            + \rho\,\mathrm{KL}(P \mathbf 1 \,|\, a) + \rho\,\mathrm{KL}(P^T \mathbf 1 \,|\, b)
+
+    with :math:`\mathrm{KL}(x|y) = \sum x \log(x/y) - x + y`, ``eps = reg * mean(C)`` and ``rho = reg_m * mean(C)``.
+    The rows and columns of P only have to come close to ``a`` and ``b``: missing or extra mass costs rho per unit
+    of KL divergence, so a colour that is expensive to reach is left out rather than forced. The optimum is
+    :math:`P_{ij} = a_i b_j \exp((f_i + g_j - C_{ij}) / \varepsilon)`, and the scaling algorithm alternates
+
+    .. math::
+
+        f_i \leftarrow -\tfrac{\rho}{\rho + \varepsilon}\,\varepsilon
+            \log \sum_j b_j \exp((g_j - C_{ij}) / \varepsilon), \qquad
+        g_j \leftarrow -\tfrac{\rho}{\rho + \varepsilon}\,\varepsilon
+            \log \sum_i a_i \exp((f_i - C_{ij}) / \varepsilon),
+
+    which is Sinkhorn's update damped by :math:`\rho / (\rho + \varepsilon)` (rho = infinity is balanced Sinkhorn).
+    That factor is also the method's weak point: as rho grows the iteration slows down along one direction, adding
+    a constant to f and taking it from g, to which the entropic term is blind. After each sweep the potentials are
+    therefore moved along that direction to its exact optimum (the dual is concave, so this is one more block of
+    coordinate ascent and keeps convergence), :math:`\lambda = \tfrac{\rho}{2}\log(\langle a, e^{-f/\rho}\rangle
+    / \langle b, e^{-g/\rho}\rangle)`, :math:`f \mathrel{+}= \lambda`, :math:`g \mathrel{-}= \lambda` (the
+    translation-invariant Sinkhorn of Sejourne, Vialard and Peyre 2022, "Faster unbalanced optimal transport").
+    Like ``_sinkhorn`` it works with log-sum-exps, never with the kernel itself, and starts with a large eps that is
+    halved towards the target, warm-starting each stage. It stops once no potential moves by more than ``tol * eps``.
+    """
+    scale = float(np.abs(cost).mean()) or 1.0
+    eps_final = max(reg * scale, 1e-9 * scale)
+    rho = reg_m * scale
+    with np.errstate(divide="ignore"):
+        la, lb = np.log(a), np.log(b)
+    f, g = np.zeros(len(a)), np.zeros(len(b))      # dual potentials, in the cost's units
+    eps = max(scale, eps_final)
+
+    def shift(f, g):
+        # The optimal lambda for (f + lambda, g - lambda), from log-sum-exps so large potentials don't overflow.
+        top = _logsumexp((la - f / rho)[None], 1)[0]
+        bot = _logsumexp((lb - g / rho)[None], 1)[0]
+        lam = rho / 2 * (top - bot)
+        return (f + lam, g - lam) if np.isfinite(lam) else (f, g)
+
+    while True:
+        damp = rho / (rho + eps)
+        stage_tol = tol if eps <= eps_final else max(tol, 1e-4)
+        for _ in range(max_iter):
+            f_new = -damp * eps * _logsumexp(lb[None, :] + (g[None, :] - cost) / eps, 1)
+            g_new = -damp * eps * _logsumexp(la[:, None] + (f_new[:, None] - cost) / eps, 0)
+            f_new, g_new = shift(f_new, g_new)
+            moved = max(np.abs(f_new - f).max(initial=0), np.abs(g_new - g).max(initial=0))
+            f, g = f_new, g_new
+            if moved < stage_tol * eps:
+                break
+        if eps <= eps_final:
+            break
+        eps = max(eps / 2, eps_final)
+    with np.errstate(invalid="ignore"):
+        plan = np.exp(np.nan_to_num(la[:, None] + lb[None, :] + (f[:, None] + g[None, :] - cost) / eps, nan=-np.inf))
+    return plan
 
 
-def transport_plan(a: np.ndarray, b: np.ndarray, cost: np.ndarray, method: str = "exact", reg: float = 0.01) -> np.ndarray:
+def _partial(a: np.ndarray, b: np.ndarray, cost: np.ndarray, mass: float) -> np.ndarray:
+    r"""Exact partial optimal transport: the cheapest way to move only ``mass`` of the total.
+
+    .. math::
+
+        \min_{P \ge 0} \langle C, P \rangle \quad\text{subject to}\quad P\mathbf 1 \le a,\;
+            P^T \mathbf 1 \le b,\; \mathbf 1^T P \mathbf 1 = m
+
+    (Caffarelli and McCann 2010, Figalli 2010, "The optimal partial transport problem"). Solved as a balanced
+    problem with one dummy point added to each side (Chapel, Alaya and Gasso 2020, "Partial optimal transport with
+    applications on positive-unlabeled learning", Prop. 1): a dummy target of mass ``|a| - m`` takes, for free, the
+    mass that stays behind, and a dummy source of mass ``|b| - m`` fills, for free, the room that stays empty.
+    Moving dummy to dummy costs ``A > max(0, -min C)``, so any plan that uses it is beaten by one that moves that much
+    more real mass instead, and exactly ``m`` moves between real points. The real block of the balanced plan is then
+    the optimal partial plan.
+    """
+    n, m = cost.shape
+    big = float(np.abs(cost).max()) + 1.0
+    ext = np.zeros((n + 1, m + 1))
+    ext[:n, :m] = cost
+    ext[n, m] = big
+    a_ext = np.append(a, max(b.sum() - mass, 0.0))
+    b_ext = np.append(b, max(a.sum() - mass, 0.0))
+    return _exact(a_ext, b_ext, ext)[:n, :m]
+
+
+_SOLVERS = ("exact", "sinkhorn", "unbalanced", "partial")
+
+
+def transport_plan(a: np.ndarray, b: np.ndarray, cost: np.ndarray, method: str = "exact", reg: float = 0.01,
+                   reg_m: float = 1.0, mass: float = 1.0) -> np.ndarray:
     """Optimal transport between two small weighted sets: how much of ``a[i]`` goes to ``b[j]``.
 
     ``a`` (n,) and ``b`` (m,) are non-negative masses (each is scaled to sum to 1), and
@@ -715,11 +832,26 @@ def transport_plan(a: np.ndarray, b: np.ndarray, cost: np.ndarray, method: str =
     a penalty for concentrating mass, ``reg`` times the mean cost, is added. It is much faster for large sets
     (hundreds of colours) and spreads each source over several near-equal targets rather than picking one; as
     ``reg`` goes to 0 it approaches the exact plan. Its rows and columns still sum exactly to ``a`` and ``b``.
+
+    ``method="unbalanced"`` relaxes the marginals (entropic unbalanced transport, Chizat et al. 2018; see
+    ``_unbalanced`` for the equations): rows and columns only have to come close to ``a`` and ``b``, a gap costing
+    ``reg_m`` times the mean cost per unit of KL divergence. Mass that would be expensive to move is dropped (or
+    extra mass created where it is cheap), so a small far-away share no longer drags a cluster across the colour
+    space. As ``reg_m`` grows the plan approaches the balanced Sinkhorn plan with the same ``reg``; as it shrinks
+    each row approaches a softmin over the columns, weighted by ``b``.
+
+    ``method="partial"`` moves only the fraction ``mass`` (0 to 1) of the total, exactly, the cheapest part of it:
+    rows sum to at most ``a``, columns to at most ``b`` and the whole plan to ``mass`` (Figalli 2010; solved
+    through the dummy-point reduction of Chapel et al. 2020, see ``_partial``). ``mass=1`` is the exact plan.
     """
     if method not in _SOLVERS:
         raise ValueError(f"method must be one of {', '.join(_SOLVERS)}")
     if not reg > 0:
         raise ValueError("reg must be greater than 0")
+    if not reg_m > 0:
+        raise ValueError("reg_m must be greater than 0")
+    if not 0 < mass <= 1:
+        raise ValueError("mass must be in (0, 1]: the fraction of the total to move")
     a = np.maximum(np.asarray(a, dtype=float).reshape(-1), 0)
     b = np.maximum(np.asarray(b, dtype=float).reshape(-1), 0)
     cost = np.asarray(cost, dtype=float)
@@ -730,6 +862,15 @@ def transport_plan(a: np.ndarray, b: np.ndarray, cost: np.ndarray, method: str =
     a, b = a / a.sum(), b / b.sum()
     if method == "sinkhorn":
         return _sinkhorn(a, b, cost, reg)
+    if method == "unbalanced":
+        return _unbalanced(a, b, cost, reg, reg_m)
+    if method == "partial":
+        return _partial(a, b, cost, mass) if mass < 1 else _exact(a, b, cost)
+    return _exact(a, b, cost)
+
+
+def _exact(a: np.ndarray, b: np.ndarray, cost: np.ndarray) -> np.ndarray:
+    """The exact plan between masses with equal totals, by successive shortest paths (see ``transport_plan``)."""
     n, m = cost.shape
     flow = np.zeros((n, m))
     supply, room = a.copy(), b.copy()
@@ -781,11 +922,12 @@ def transport_plan(a: np.ndarray, b: np.ndarray, cost: np.ndarray, method: str =
     return np.maximum(flow, 0)
 
 
-def _cluster_shifts(centres: np.ndarray, mass: np.ndarray, src: np.ndarray, shares: np.ndarray, match: str) -> np.ndarray:
+def _cluster_shifts(centres: np.ndarray, mass: np.ndarray, src: np.ndarray, shares: np.ndarray, match: str,
+                    strictness: float = 1.0, fraction: float = 1.0) -> np.ndarray:
     """How far each target cluster (with its share ``mass`` of the target) moves in Lab, (kt, 3), before
     strength and lightness scaling."""
     kt, k = len(centres), len(src)
-    if kt == 1:
+    if kt == 1 and match not in ("unbalanced", "partial"):
         return src[np.argmax(shares)][None] - centres   # a one-colour target takes the palette's most common colour
     if match == "rank":
         t_order, s_order = np.argsort(centres[:, 0]), np.argsort(src[:, 0])
@@ -795,9 +937,18 @@ def _cluster_shifts(centres: np.ndarray, mass: np.ndarray, src: np.ndarray, shar
         return shift
     weight = np.array([_LIGHTNESS_WEIGHT, 1.0, 1.0])
     cost = (((centres[:, None] - src[None]) ** 2) * weight).sum(-1)
-    method = "sinkhorn" if match == "sinkhorn" else "exact"
-    plan = transport_plan(mass / mass.sum(), shares, cost, method=method, reg=_MATCH_REG)
-    return plan @ src / plan.sum(1, keepdims=True) - centres   # each cluster moves to the mean of what it receives
+    a = mass / mass.sum()
+    if match == "partial":
+        # Only ``fraction`` of the target moves, the part that is cheapest to move. A cluster keeps the share of
+        # itself that stays behind where it is, so a colour far from every palette colour keeps its colour.
+        plan = transport_plan(a, shares, cost, method="partial", mass=fraction)
+        return (plan @ src - plan.sum(1, keepdims=True) * centres) / a[:, None]
+    method = match if match in ("sinkhorn", "unbalanced") else "exact"
+    plan = transport_plan(a, shares, cost, method=method, reg=_MATCH_REG, reg_m=strictness)
+    got = plan.sum(1, keepdims=True)
+    # Each cluster moves to the mean of what it receives (unbalanced plans can leave a row nearly empty, but
+    # never exactly: every entry is an exponential).
+    return np.divide(plan @ src, got, out=centres.copy(), where=got > 0) - centres
 
 
 _TRANSFER_GAMUTS = ("map", "clip", "p3")
@@ -861,7 +1012,7 @@ class TransferPlan:
                 if mflat is not None:
                     off *= mflat[i:i + _CHUNK]
                 res[i:i + _CHUNK] = _from_lab(lab + off, gamut)
-            return _result(out, alpha, gamut)
+            return _result(_keep_unmasked(out, target, m), alpha, gamut)
 
         s = max(1, -(-max(h, w) // _GUIDE_SIDE))
         small = rgb_to_lab(_shrink(target, s))
@@ -886,7 +1037,14 @@ class TransferPlan:
                 off *= m[y:y1, :, None]
             lab += off
             out[y:y1] = _from_lab(lab, gamut)
-        return _result(out, alpha, gamut)
+        return _result(_keep_unmasked(out, target, m), alpha, gamut)
+
+
+def _keep_unmasked(out: np.ndarray, target: np.ndarray, m: np.ndarray | None) -> np.ndarray:
+    """Pixels the mask leaves alone (0) exactly as they were, not just through a Lab round trip."""
+    if m is not None:
+        np.copyto(out, target, where=(m == 0)[..., None])
+    return out
 
 
 def _check_mask(mask, h: int, w: int) -> np.ndarray:
@@ -1015,7 +1173,8 @@ def _regions(thumbs: list, colours: np.ndarray, spatial: float) -> tuple[np.ndar
 
 def plan_transfer(target, source_colours: np.ndarray, k: int | None = None, seed: int = 0, strength: float = 1.0,
                   source_shares: np.ndarray | None = None, match: str = "transport", lightness: float = 0.5,
-                  count: int | None = None, spatial: float = 0.0) -> TransferPlan:
+                  count: int | None = None, spatial: float = 0.0, mask: np.ndarray | None = None,
+                  strictness: float = 1.0, fraction: float = 0.8) -> TransferPlan:
     """Decide how ``transfer`` will move each of the target's colours, without repainting anything.
 
     ``target`` is a picture, or a sequence of pictures (such as a video's frames) whose colours
@@ -1024,7 +1183,21 @@ def plan_transfer(target, source_colours: np.ndarray, k: int | None = None, seed
     ``target`` can also be an iterator that yields frames one at a time (``iter_frames``), given
     ``count``, its number of frames: then only a small sample of each frame is kept, so a long
     video is planned in little memory. The plan is the same as from a list of the same frames.
+
+    ``mask`` (one picture only; its height and width, 0 to 1) plans from part of the picture: only the pixels
+    where the mask is at least 0.5 are sampled, so the plan is made for the colours there (see ``transfer``'s
+    ``plan_on``).
     """
+    _check_plan_options(strength, match, lightness, spatial, strictness, fraction)
+    if mask is not None:
+        target = _masked(target, mask)
+    thumbs = [] if spatial else None
+    sample = _pooled_sample(target, 6000, seed, count, thumbs)
+    return _plan_from_sample(sample, thumbs, source_colours, k, seed, strength, source_shares, match, lightness, spatial,
+                             strictness, fraction)
+
+
+def _check_plan_options(strength: float, match: str, lightness: float, spatial: float, strictness: float, fraction: float):
     if not 0 <= strength <= 1:
         raise ValueError("strength must be between 0 (unchanged) and 1 (full transfer)")
     if match not in _MATCHES:
@@ -1033,8 +1206,31 @@ def plan_transfer(target, source_colours: np.ndarray, k: int | None = None, seed
         raise ValueError("lightness must be between 0 (keep the target's) and 1 (follow the palette's)")
     if not 0 <= spatial <= 2:
         raise ValueError("spatial must be between 0 (colour only) and 2")
-    thumbs = [] if spatial else None
-    sample = _pooled_sample(target, 6000, seed, count, thumbs)
+    if not (np.isfinite(strictness) and strictness > 0):
+        raise ValueError("strictness must be a positive number")
+    if not 0 < fraction <= 1:
+        raise ValueError("fraction must be in (0, 1]: the share of the picture that moves")
+
+
+def _masked(target, mask) -> np.ndarray:
+    """``target`` with the pixels where ``mask`` is below 0.5 made transparent, so sampling skips them."""
+    if not isinstance(target, np.ndarray) or target.ndim not in (2, 3):
+        raise ValueError("a mask plans from one picture, not a sequence of them")
+    rgb, alpha = _as_image(target)
+    m = _check_mask(mask, *rgb.shape[:2]) >= 0.5
+    keep = m if alpha is None else m & (alpha >= 0.5)
+    if not keep.any():
+        raise ValueError("the mask selects no (opaque) pixels to plan from: it is below 0.5 everywhere")
+    out = np.concatenate([np.asarray(rgb), keep[..., None].astype(rgb.dtype)], -1)
+    from .wide import WideImage
+
+    return WideImage(out) if isinstance(target, WideImage) else out
+
+
+def _plan_from_sample(sample: np.ndarray, thumbs: list | None, source_colours, k: int | None, seed: int, strength: float,
+                      source_shares, match: str, lightness: float, spatial: float, strictness: float = 1.0,
+                      fraction: float = 0.8) -> TransferPlan:
+    """``plan_transfer`` from pixels already sampled (and, when spatial, the pictures' thumbnails)."""
     source_colours = _check_colours(source_colours)
     k = k or len(source_colours)
     if k != len(source_colours):
@@ -1059,14 +1255,15 @@ def plan_transfer(target, source_colours: np.ndarray, k: int | None = None, seed
     elif spatial:   # a one-colour target: one region, wherever it is
         centres = np.concatenate([centres, np.full((1, 2), 50.0 * spatial)], 1)
     scale = np.array([lightness, 1.0, 1.0]) * strength
-    shift = _cluster_shifts(centres[:, :3], mass, rgb_to_lab(source_colours), shares, match) * scale
+    shift = _cluster_shifts(centres[:, :3], mass, rgb_to_lab(source_colours), shares, match, strictness, fraction) * scale
     return TransferPlan(centres, shift, spatial)
 
 
 def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = None, seed: int = 0,
              smooth: bool = True, strength: float = 1.0, source_shares: np.ndarray | None = None,
              match: str = "transport", lightness: float = 0.5, gamut: str = "map",
-             mask: np.ndarray | None = None, spatial: float = 0.0) -> np.ndarray:
+             mask: np.ndarray | None = None, spatial: float = 0.0, plan_on: str = "picture",
+             strictness: float = 1.0, fraction: float = 0.8) -> np.ndarray:
     """Repaint ``target`` with another picture's palette, keeping its shading.
 
     Cluster the target into the same number of colours, decide which palette
@@ -1090,6 +1287,20 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
       different colours, at some cost in colour fidelity.
     - ``"rank"``: 0.1's pairing by lightness rank, darkest with darkest. It
       ignores how much of each picture a colour covers.
+    - ``"unbalanced"``: entropic unbalanced transport (Chizat et al. 2018;
+      see ``transport_plan``). Like ``"sinkhorn"``, but the palette's shares
+      are a preference rather than a rule: ``strictness`` (above 0; default 1)
+      is what a departure from them costs, in units of the mean matching
+      cost. Low values let each cluster go to the palette colours nearest to
+      it whatever their shares (a picture that is mostly blue stays mostly
+      blue even if the palette is mostly orange); high values approach
+      ``"sinkhorn"``, which follows the shares exactly.
+    - ``"partial"``: exact partial transport (Figalli 2010). Only ``fraction``
+      (0 to 1; default 0.8) of the picture is matched with the palette, the
+      part that is cheapest to move; the rest keeps its colour. A colour far
+      from every palette colour (a red coat in a palette of blues and greens)
+      is left as it is instead of being forced onto one. A cluster that is
+      partly matched moves partly, in proportion.
 
     ``lightness`` (0 to 1) is how far lightness follows the palette, while hue
     and colourfulness move all the way. A photo's shading lives in its
@@ -1122,6 +1333,12 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     ``mask`` (an array of the picture's height and width, 0 to 1) limits the
     repaint to part of the picture: 1 repaints fully, 0 leaves the pixel as it
     is. ``colour_mask`` builds one from a colour picked in the picture.
+    Pixels where the mask is 0 are returned exactly as they were. By default
+    (``plan_on="picture"``) the plan still comes from the whole picture's
+    colours; ``plan_on="mask"`` plans from the pixels where the mask is at
+    least 0.5 only, so recolouring just the sky matches the sky's own colours
+    with the palette, rather than the sky's share of a plan made for
+    everything.
 
     The steps that decide each cluster's move are ``plan_transfer``; this
     function is ``plan_transfer(...).apply(...)``. Planning once and applying
@@ -1138,24 +1355,35 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     """
     if gamut not in _TRANSFER_GAMUTS:
         raise ValueError("gamut must be 'map', 'clip' or 'p3'")
+    if plan_on not in ("picture", "mask"):
+        raise ValueError("plan_on must be 'picture' or 'mask'")
+    if plan_on == "mask" and mask is None:
+        raise ValueError("plan_on='mask' needs a mask")
     plan = plan_transfer(target, source_colours, k=k, seed=seed, strength=strength, source_shares=source_shares,
-                         match=match, lightness=lightness, spatial=spatial)
+                         match=match, lightness=lightness, spatial=spatial, mask=mask if plan_on == "mask" else None,
+                         strictness=strictness, fraction=fraction)
     return plan.apply(target, smooth=smooth, gamut=gamut, mask=mask)
 
 
 def transfer_frames(frames, source_colours: np.ndarray, source_shares: np.ndarray | None = None, smooth: bool = True,
-                    gamut: str = "map", **options):
+                    gamut: str = "map", scenes: bool | float = False, **options):
     """Repaint a sequence of frames (a video, an animation) with one plan, so colours don't flicker.
 
     Repainting each frame on its own clusters each frame afresh, and the clusters (and so the
     colours) jump a little from frame to frame. Here the plan is made once from all the frames'
     pooled colours and applied to every frame. ``frames`` is a list of pictures; ``options``
     are ``plan_transfer``'s. Yields the repainted frames in order.
+
+    ``scenes=True`` makes one plan per scene instead, splitting the frames where the picture cuts
+    to another scene (``scene_cuts``), so each scene is matched with the palette on its own colours
+    and stays steady within itself. A number instead of ``True`` is a fixed cut threshold.
     """
+    from .temporal import _frame_plans
+
     frames = list(frames)
-    plan = plan_transfer(frames, source_colours, source_shares=source_shares, **options)
-    for frame in frames:
-        yield plan.apply(frame, smooth=smooth, gamut=gamut)
+    plan_of = _frame_plans(frames, source_colours, source_shares, scenes=scenes, **options)
+    for i, frame in enumerate(frames):
+        yield plan_of(i).apply(frame, smooth=smooth, gamut=gamut)
 
 
 def colour_mask(img: np.ndarray, colour, tolerance: float = 15.0, softness: float = 10.0) -> np.ndarray:

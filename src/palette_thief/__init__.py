@@ -23,11 +23,14 @@ save_image(transfer(forest, colours, source_shares=shares), "forest-at-sunset.pn
   `choose_k`, `kmeans`.
 - **Recolouring**: `transfer` (optimal transport, guided-filter smoothing, gamut mapping, masks),
   `plan_transfer` and `TransferPlan` (plan once, apply to many pictures), `transfer_frames`
-  (video without flicker), `colour_mask` (select part of a picture by colour), `posterise`.
+  (video without flicker), `colour_mask` (select part of a picture by colour), `posterise` (with
+  optional dithering in CIELAB).
+- **Video**: `scene_cuts` (where a video cuts to a new scene), `plan_scenes` (one plan per scene, in
+  one pass), `temporal_flicker` (how much a repaint changes frame-to-frame colour change).
 - **Design**: `contrast_ratio`, `contrast_table`, `readable`, `best_text_colour`, `best_contrast`,
   `relative_luminance` (WCAG 2.2), `harmonies` (OKLCh).
 - **Colour science**: `rgb_to_lab`, `lab_to_rgb` (with CSS Color 4 gamut mapping), `rgb_to_oklab`,
-  `oklab_to_rgb`, `ciede2000`, `delta_e`, `transport_plan` (exact optimal transport, or Sinkhorn),
+  `oklab_to_rgb`, `ciede2000`, `delta_e`, `transport_plan` (exact optimal transport, Sinkhorn, unbalanced or partial),
   `guided_filter`.
 - **Wide gamut**: `WideImage` (pictures and palettes with colours beyond sRGB, in extended sRGB),
   `to_display_p3`, `from_display_p3`; `palette(..., gamut="p3")` and `transfer(..., gamut="p3")`.
@@ -70,6 +73,7 @@ from .core import (
 from .design import best_contrast, best_text_colour, contrast_ratio, contrast_table, harmonies, readable, relative_luminance
 from .export import FORMATS, export, to_ase, to_hex
 from .imageio import frame_info, iter_frames, load_frames, load_image, save_frames, save_image, to_srgb, transfer_animation
+from .temporal import plan_scenes, scene_cuts, temporal_flicker
 
 try:
     __version__ = version("palette-thief")
@@ -103,6 +107,7 @@ __all__ = [
     "load_image",
     "oklab_to_rgb",
     "palette",
+    "plan_scenes",
     "plan_transfer",
     "posterise",
     "readable",
@@ -111,10 +116,12 @@ __all__ = [
     "rgb_to_oklab",
     "save_frames",
     "save_image",
+    "scene_cuts",
     "to_ase",
     "to_display_p3",
     "to_hex",
     "to_srgb",
+    "temporal_flicker",
     "transfer",
     "transfer_animation",
     "transfer_frames",
