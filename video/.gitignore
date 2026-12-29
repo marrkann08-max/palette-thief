@@ -1,0 +1,5 @@
+node_modules/
+# Written by tools/video_data.py (python tools/video_data.py)
+public/
+out/
+master.mp4

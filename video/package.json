@@ -1,0 +1,24 @@
+{
+  "name": "palette-thief-video",
+  "private": true,
+  "description": "The Palette Thief launch video, written in React with Remotion. Data and assets come from tools/video_data.py.",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts Promo ../docs/media/palette-thief.mp4 --codec h264 --crf 18 --audio-codec aac",
+    "still": "remotion still src/index.ts Promo"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.552",
+    "@remotion/google-fonts": "4.0.552",
+    "@remotion/media-utils": "4.0.552",
+    "@remotion/motion-blur": "4.0.552",
+    "@remotion/transitions": "4.0.552",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.552"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "typescript": "7.1.2"
+  }
+}

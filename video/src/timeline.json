@@ -1,0 +1,23 @@
+{
+  "bpm": 120,
+  "fps": 60,
+  "scenes": [
+    {"id": "intro", "beat": 0, "beats": 8, "in": "cut"},
+    {"id": "painting", "beat": 8, "beats": 8, "in": "zoom"},
+    {"id": "steal", "beat": 16, "beats": 4, "in": "cut"},
+    {"id": "montage", "beat": 20, "beats": 18, "in": "whip"},
+    {"id": "find", "beat": 38, "beats": 12, "in": "push"},
+    {"id": "match", "beat": 50, "beats": 12, "in": "whip"},
+    {"id": "repaint", "beat": 62, "beats": 10, "in": "whip"},
+    {"id": "product", "beat": 72, "beats": 40, "in": "zoom"},
+    {"id": "bento", "beat": 112, "beats": 12, "in": "push"},
+    {"id": "end", "beat": 124, "beats": 12, "in": "zoom"}
+  ],
+  "productShots": [0, 8, 16, 24, 32],
+  "music": {"bars": 34, "sections": [["intro", 0, 4], ["full", 4, 18], ["light", 18, 28], ["build", 28, 31], ["outro", 31, 34]]},
+  "sfx": {
+    "impact": [16],
+    "pop": [9.5, 10, 10.5, 11, 11.5, 12],
+    "tick": [20, 23, 26, 29, 32, 35]
+  }
+}
