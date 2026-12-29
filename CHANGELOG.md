@@ -12,7 +12,10 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - `transfer --no-smooth` (and `transfer(..., smooth=False)`) for the unsmoothed result.
 - Transparency: transparent pixels are left out of palettes, and `posterise` and `transfer` keep the alpha channel. `load_image(..., alpha=True)` keeps it on load; the command line uses it, and JPEG output is flattened onto white.
 - Grey, grey + alpha and 8- or 16-bit integer images are accepted.
-- A benchmark on five public-domain and CC0 photographs against Pillow, colorthief, scikit-learn, Reinhard colour transfer and histogram matching, with speed and peak memory up to 12 megapixels (`benchmarks/photos.py`).
+- `strength` (0 to 1) for `transfer`, as `--strength` on the command line and a slider in the browser demo, to keep more of the target's own colours.
+- OKLab as a clustering space: `palette(..., space="oklab")` and `--space oklab`, checked against Ottosson's reference values.
+- Batch processing: `extract`, `transfer` and `posterise` take several pictures and write them to a folder with `-d`. A file that fails is reported and skipped, and the exit code says whether any did.
+- A benchmark on 100 public-domain and CC0 photographs from Wikimedia Commons (frozen in `benchmarks/photo_set.json`, each checked by SHA-256) against Pillow, colorthief, scikit-learn, Reinhard colour transfer and histogram matching, with bootstrap confidence intervals, a strength sweep, and speed and peak memory up to 12 megapixels. It writes the README's result tables itself.
 
 ### Changed
 
@@ -22,6 +25,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - NaN, out-of-range and empty images, and malformed palettes, raise a clear `ValueError`.
 - Float images are no longer copied while they are checked, so `palette` needs about 2 MiB beyond the image at any size.
 - The browser demo handles transparency and few-colour pictures the same way, and releases each uploaded file's object URL.
+- The browser demo decodes and shrinks uploads in its worker, so a 48-megapixel photo no longer freezes the page: the longest pause went from 833 ms to 17 ms.
 
 ## [0.1.0] - 2026-12-25
 
