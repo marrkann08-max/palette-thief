@@ -202,13 +202,25 @@ def _distinct(px: np.ndarray):
     return means / counts[:, None], counts
 
 
-def palette(img: np.ndarray, k: int = 6, space: str = "lab", seed: int = 0, sample: int = 6000):
+_VIVID_CHROMA = 30.0   # a pixel of chroma 30 counts 2 ** (4 * vivid) times as much as a grey one
+_VIVID_POWER = 4.0
+
+
+def palette(img: np.ndarray, k: int = 6, space: str = "lab", seed: int = 0, sample: int = 6000, vivid: float = 0.0):
     """Dominant colours of an image.
 
     Returns ``(colours, shares)``: ``colours`` is (k, 3) RGB in [0, 1] and ``shares``
     is the fraction of pixels each covers, sorted from most to least common.
     ``space`` is the colour space to cluster in: ``"lab"`` (CIELAB, the default),
     ``"oklab"`` (Ottosson's OKLab) or ``"rgb"``.
+
+    ``vivid`` (0 to 1) favours colourful pixels. k-means gives every pixel one
+    vote, so a small red flower in a green field loses its slot to another
+    shade of green. With ``vivid`` above 0 the clustering sample is drawn with
+    each pixel weighted by ``(1 + chroma / 30) ** (4 * vivid)``, so striking
+    colours win slots in proportion to how striking they are. Shares are still
+    counted on an unweighted sample, so they say how much of the picture each
+    colour really covers.
 
     Mostly transparent pixels are ignored. A picture with ``k`` or fewer distinct
     colours (pixel art, a logo, a tiny image) gets exactly those colours back,
@@ -218,13 +230,24 @@ def palette(img: np.ndarray, k: int = 6, space: str = "lab", seed: int = 0, samp
         raise ValueError(f"space must be one of {', '.join(_SPACES)}")
     if k < 1:
         raise ValueError("k must be at least 1")
-    px = sample_pixels(img, n=sample, seed=seed)
+    if not 0 <= vivid <= 1:
+        raise ValueError("vivid must be between 0 (colours by area) and 1 (favour colourful pixels)")
+    px = sample_pixels(img, n=sample if vivid == 0 else 10 * sample, seed=seed)
     means, counts = _distinct(px)
     if len(counts) <= k:
         colours, share = means, counts / counts.sum()
     else:
         forward, back = _SPACES[space]
-        centres, labels, _ = kmeans(forward(px), k, seed=seed)
+        x = forward(px)
+        if vivid == 0:
+            centres, labels, _ = kmeans(x, k, seed=seed)
+        else:
+            lab = x if space == "lab" else rgb_to_lab(px)
+            w = (1 + np.hypot(lab[:, 1], lab[:, 2]) / _VIVID_CHROMA) ** (_VIVID_POWER * vivid)
+            rng = np.random.default_rng(seed + 1)
+            pick = rng.choice(len(x), min(sample, len(x)), replace=False, p=w / w.sum())
+            centres, _, _ = kmeans(x[pick], k, seed=seed)
+            labels = _sq_dists(x, centres).argmin(1)
         share = np.bincount(labels, minlength=k) / len(labels)
         colours = back(centres)
     order = np.argsort(-share, kind="stable")

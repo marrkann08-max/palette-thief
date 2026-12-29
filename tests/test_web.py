@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from test_vivid import field_with_a_flower
 
 from palette_thief import core, export, palette, posterise, transfer
 from palette_thief.scenes import SCENES
@@ -37,6 +38,7 @@ def run():
         "colours": colours.tolist(), "shares": shares.tolist(), "k": 5,
         "image": {"rgb": image.tolist(), "h": image.shape[0], "w": image.shape[1]},
         "few": {"rgb": FEW[..., :3].tolist(), "alpha": FEW[..., 3].tolist(), "h": 12, "w": 12},
+        "flower": {"rgb": field_with_a_flower().tolist()},
         "plans": [{"a": rng.random(n).tolist(), "b": rng.random(m).tolist(), "cost": (rng.random((n, m)) * 100).tolist()}
                   for n, m in [(1, 4), (5, 5), (6, 3), (9, 12)]],
     }
@@ -119,3 +121,9 @@ def test_few_colours_and_transparency_match(run):
     py = transfer(FEW, colours)
     np.testing.assert_allclose(js, py[..., :3], atol=1e-6)
     assert "no opaque pixels" in out["allTransparent"]
+
+
+def test_vivid_palette_finds_the_flower_in_the_browser_too(run):
+    _, out, _, _, image, *_ = run
+    assert core.rgb_to_lab(np.array(out["vividFlower"]["colours"]))[:, 1].max() > 50
+    assert out["vividZero"] == out["palette"]   # vivid 0 is the ordinary palette

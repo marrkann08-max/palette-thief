@@ -103,7 +103,7 @@ def cmd_extract(args) -> int:
 
     def one(image):
         img = load_image(image, max_side=ANALYSIS_SIDE, alpha=True)
-        colours, shares = palette(img, args.colours, space=args.space, seed=args.seed)
+        colours, shares = palette(img, args.colours, space=args.space, seed=args.seed, vivid=args.vivid)
         if len(colours) < args.colours:
             n = len(colours)
             print(f"{image}: the picture has only {n} distinct colour{'s' if n != 1 else ''}, so the palette has {n}.",
@@ -130,7 +130,7 @@ def _repaint(args, mode: str) -> int:
     if len(args.target) > 1 and not args.out_dir:
         raise ValueError("with several targets, use -d/--out-dir to name the folder for the results")
     source = load_image(args.source, max_side=ANALYSIS_SIDE, alpha=True)
-    colours, shares = palette(source, args.colours, seed=args.seed)
+    colours, shares = palette(source, args.colours, seed=args.seed, vivid=args.vivid)
     print(_swatches(colours, shares))
     if args.out_dir:
         Path(args.out_dir).mkdir(parents=True, exist_ok=True)
@@ -170,6 +170,9 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("-k", "--colours", "--colors", type=_colour_count, default=6, metavar="N",
                         help="number of colours (default: 6)")
         sp.add_argument("--seed", type=int, default=0, help="random seed, for repeatable palettes (default: 0)")
+        sp.add_argument("--vivid", type=_strength, default=0.0, metavar="V",
+                        help="favour colourful pixels, from 0 (colours by area, the default) to 1, so small striking "
+                             "colours get a place in the palette")
 
     ex = sub.add_parser("extract", help="print or save an image's palette",
                         description="Find an image's main colours with k-means in CIELAB.")
