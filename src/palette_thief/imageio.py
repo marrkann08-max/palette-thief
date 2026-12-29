@@ -2,9 +2,13 @@
 from __future__ import annotations
 
 import io
+import os
+import re
 import struct
+import tempfile
 import zlib
 from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager, suppress
 from functools import wraps
 from pathlib import Path
 from typing import TypeVar
@@ -229,35 +233,75 @@ def save_image(img: np.ndarray, path: str | Path, depth: int = 8) -> None:
         arr = np.concatenate([np.clip(to_display_p3(colour), 0, 1), arr[..., 3:] if arr.ndim == 3 else colour[..., :0]], -1)
         icc = display_p3_profile()
     if depth == 16:
-        Path(path).write_bytes(write_png16(arr, icc))
+        with _atomic(path) as tmp:
+            Path(tmp).write_bytes(write_png16(arr, icc))
         return
+    fmt = _format_for(suffix)
     out = Image.fromarray(to_uint8(arr))
     if out.mode == "RGBA" and suffix in (".jpg", ".jpeg", ".bmp"):
         flat = Image.new("RGB", out.size, (255, 255, 255))
         flat.paste(out, mask=out.getchannel("A"))
         out = flat
-    if icc:
-        out.save(path, icc_profile=icc)
-    else:
-        out.save(path)
+    with _atomic(path) as tmp:
+        if icc:
+            out.save(tmp, format=fmt, icc_profile=icc)
+        else:
+            out.save(tmp, format=fmt)
+
+
+def _format_for(suffix: str) -> str:
+    """Pillow's format name for a file extension (the file itself is written under a temporary name)."""
+    fmt = Image.registered_extensions().get(suffix.lower())
+    if fmt is None:
+        raise ValueError(f"unknown picture format {suffix!r}: use .png, .jpg, .webp, .tif, .bmp or .gif")
+    return fmt
+
+
+@contextmanager
+def _atomic(path: str | Path):
+    """Write to a temporary file beside ``path`` and move it into place only when writing finished, so a crash or
+    an error never leaves a half-written file (or a damaged old one) behind."""
+    path = Path(path)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".part", dir=path.parent if str(path.parent) else ".")
+    os.close(fd)
+    try:
+        yield tmp
+        os.replace(tmp, path)
+    except BaseException:
+        with suppress(OSError):
+            os.unlink(tmp)
+        raise
 
 
 _FRAME_TYPES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif"}
 
 
+def _natural(p: Path):
+    """Sort key: names by their text and numbers by value, so frame-2.png comes before frame-10.png."""
+    return [(0, int(t), "") if t.isdigit() else (1, 0, t.lower()) for t in re.split(r"(\d+)", p.name)]
+
+
 def _frame_files(path: Path) -> list[Path]:
-    files = sorted(p for p in path.iterdir() if p.suffix.lower() in _FRAME_TYPES)
+    files = sorted((p for p in path.iterdir() if p.suffix.lower() in _FRAME_TYPES), key=_natural)
     if not files:
         raise ValueError(f"no pictures in {path}")
     return files
 
 
-def _frames(source: str | Path, max_side: int | None, pixels: bool = True) -> Iterator[tuple[np.ndarray | None, int]]:
-    """(frame, duration in ms) one at a time; frame is None with ``pixels=False``."""
+def _frames(source: str | Path, max_side: int | None, pixels: bool = True,
+            alpha: bool = False) -> Iterator[tuple[np.ndarray | None, int]]:
+    """(frame, duration in ms) one at a time; frame is None with ``pixels=False``. With ``alpha`` every frame
+    is RGBA (opaque frames get alpha 1), so an animation's frames all have the same shape."""
     path = Path(source)
     if path.is_dir():
         for f in _frame_files(path):
-            yield (load_image(f, max_side=max_side) if pixels else None), 100
+            if not pixels:
+                yield None, 100
+                continue
+            frame = load_image(f, max_side=max_side, alpha=alpha)
+            if alpha and frame.shape[-1] == 3:
+                frame = np.concatenate([frame, np.ones(frame.shape[:2] + (1,))], -1)
+            yield frame, 100
         return
     with Image.open(path) as img:
         for i in range(getattr(img, "n_frames", 1)):
@@ -268,33 +312,61 @@ def _frames(source: str | Path, max_side: int | None, pixels: bool = True) -> It
             if not pixels:
                 yield None, duration
                 continue
-            frame = to_srgb(img.copy())
+            frame = to_srgb(img.copy(), keep_alpha=alpha)
             if max_side and max(frame.size) > max_side:
                 frame.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
             yield np.asarray(frame, dtype=float) / 255, duration
 
 
+def _loop(img: Image.Image) -> int | None:
+    """How an animation repeats, as ``save_frames`` takes it: 0 forever, None once, n as GIF's loop count.
+
+    A GIF without a loop count plays once; an animated PNG or WebP stores the number of plays, 1 meaning once."""
+    loop = img.info.get("loop")
+    if loop is None:
+        return None if img.format == "GIF" else 0
+    loop = int(loop)
+    return None if loop == 1 and img.format in ("PNG", "WEBP") else loop
+
+
+def _transparent(path: Path) -> bool:
+    """Whether any frame has transparent pixels. Pillow opens WebP and APNG in RGBA even when every pixel is
+    opaque, so the alpha values themselves are checked (frame by frame; one frame in memory)."""
+    if path.is_dir():
+        return False
+    with Image.open(path) as img:
+        if not (img.mode in ("RGBA", "LA", "PA", "P") or "transparency" in img.info):
+            return False
+        for i in range(getattr(img, "n_frames", 1)):
+            img.seek(i)
+            frame = img.convert("RGBA") if img.mode != "RGBA" else img
+            if frame.getchannel("A").getextrema()[0] < 255:
+                return True
+    return False
+
+
 @_readable
 def frame_info(source: str | Path) -> dict:
     """What ``save_frames`` needs to write an animation back the same way, without keeping its pictures:
-    ``{"count": frames, "duration": [ms per frame], "loop": 0 for forever}``."""
+    ``{"count": frames, "duration": [ms per frame], "loop": 0 forever, None once, "transparent": bool}``."""
     path = Path(source)
     durations = [d for _, d in _frames(path, None, pixels=False)]
-    loop = 0
+    loop: int | None = 0
     if not path.is_dir():
         with Image.open(path) as img:
-            loop = int(img.info.get("loop", 0))
-    return {"count": len(durations), "duration": durations, "loop": loop}
+            loop = _loop(img)
+    return {"count": len(durations), "duration": durations, "loop": loop, "transparent": _transparent(path)}
 
 
-def iter_frames(source: str | Path, max_side: int | None = None) -> Iterator[np.ndarray]:
+def iter_frames(source: str | Path, max_side: int | None = None, alpha: bool = False) -> Iterator[np.ndarray]:
     """The frames of an animated GIF, WebP or PNG, or the pictures in a folder (by name), one at a time, as float RGB.
 
     Only the current frame is held in memory, so a long animation can be processed in the memory of one frame;
-    ``frame_info`` gives the count and timing. A damaged file raises ``OSError`` when the bad frame is reached.
+    ``frame_info`` gives the count and timing. With ``alpha=True`` frames are RGBA, keeping transparency.
+    A damaged file raises ``OSError`` when the bad frame is reached.
     """
     try:
-        for frame, _ in _frames(source, max_side):
+        for frame, _ in _frames(source, max_side, alpha=alpha):
             assert frame is not None
             yield frame
     except _DECODE_ERRORS as e:
@@ -302,22 +374,22 @@ def iter_frames(source: str | Path, max_side: int | None = None) -> Iterator[np.
 
 
 @_readable
-def load_frames(source: str | Path, max_side: int | None = None) -> tuple[list[np.ndarray], dict]:
-    """Every frame of an animated GIF, WebP or PNG, or every picture in a folder (sorted by name).
+def load_frames(source: str | Path, max_side: int | None = None, alpha: bool = False) -> tuple[list[np.ndarray], dict]:
+    """Every frame of an animated GIF, WebP or PNG, or every picture in a folder (sorted by name, numbers by value).
 
-    Returns the frames as float RGB and a dict of what ``save_frames`` needs to write them back
-    the same way (frame durations and looping). For long animations, ``iter_frames`` reads one
-    frame at a time instead.
+    Returns the frames as float RGB (RGBA with ``alpha=True``) and a dict of what ``save_frames`` needs to write
+    them back the same way (frame durations and looping: 0 forever, None once). For long animations,
+    ``iter_frames`` reads one frame at a time instead.
     """
     path = Path(source)
     frames, durations = [], []
-    for frame, duration in _frames(path, max_side):
+    for frame, duration in _frames(path, max_side, alpha=alpha):
         frames.append(frame)
         durations.append(duration)
-    loop = 0
+    loop: int | None = 0
     if not path.is_dir():
         with Image.open(path) as img:
-            loop = int(img.info.get("loop", 0))
+            loop = _loop(img)
     return frames, {"duration": durations, "loop": loop}
 
 
@@ -339,16 +411,27 @@ def save_frames(frames: Iterable[np.ndarray], target: str | Path, info: dict | N
         if first is None:
             raise ValueError("no frames to save")
         durations = (info or {}).get("duration") or 100
-        extra: dict = {"lossless": True} if path.suffix.lower() == ".webp" else {}
+        suffix = path.suffix.lower()
+        extra: dict = {"lossless": True} if suffix == ".webp" else {}
+        loop = (info or {}).get("loop", 0)
+        if loop is None:   # play once: GIF says so by having no loop count, the others by playing once
+            if suffix != ".gif":
+                extra["loop"] = 1
+        else:
+            extra["loop"] = loop
+        if suffix == ".gif" and first.mode == "RGBA":
+            extra["disposal"] = 2   # clear each frame before the next, so transparent parts don't show the last one
         # Pillow's animated-PNG writer reads the frames twice (once to check their modes), so for .png the 8-bit
         # frames are gathered first: an eighth of the memory of float frames. GIF and WebP take them as they come.
-        rest = list(images) if path.suffix.lower() == ".png" else images
-        first.save(path, save_all=True, append_images=rest, duration=durations, loop=(info or {}).get("loop", 0), **extra)
+        rest = list(images) if suffix == ".png" else images
+        with _atomic(path) as tmp:
+            first.save(tmp, format=_format_for(suffix), save_all=True, append_images=rest, duration=durations, **extra)
         return
     path.mkdir(parents=True, exist_ok=True)
     width = max(4, len(str(count)))
     for i, img in enumerate(images, 1):
-        img.save(path / f"frame-{i:0{width}d}.png")
+        with _atomic(path / f"frame-{i:0{width}d}.png") as tmp:
+            img.save(tmp, format="PNG")
 
 
 def transfer_animation(source: str | Path, target: str | Path, source_colours, source_shares=None, max_side: int | None = None,
@@ -363,11 +446,13 @@ def transfer_animation(source: str | Path, target: str | Path, source_colours, s
     from .core import plan_transfer
 
     info = frame_info(source)
-    plan = plan_transfer(iter_frames(source, max_side), source_colours, source_shares=source_shares, count=info["count"], **options)
+    keep = info["transparent"]   # transparent animations keep their transparency, frame by frame
+    plan = plan_transfer(iter_frames(source, max_side, alpha=keep), source_colours, source_shares=source_shares,
+                         count=info["count"], **options)
     total = info["count"]
 
     def repainted():
-        for i, frame in enumerate(iter_frames(source, max_side), 1):
+        for i, frame in enumerate(iter_frames(source, max_side, alpha=keep), 1):
             yield plan.apply(frame, smooth=smooth, gamut=gamut)
             if progress:
                 progress(i, total)
