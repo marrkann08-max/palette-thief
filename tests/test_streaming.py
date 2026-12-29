@@ -51,7 +51,9 @@ def test_streamed_transfer_equals_the_in_memory_one(tmp_path, colours, ext):
     if ext in (".webp", ".png", ""):   # lossless formats: equal to the 8-bit rounding of the in-memory result
         for g, w in zip(got, want):
             np.testing.assert_allclose(g, np.round(np.clip(w, 0, 1) * 255) / 255, atol=1e-12)
-    if ext:
+    if ext == ".gif":   # GIF stores times in 10 ms steps; Pillow 11 rounds each, newer Pillow carries the remainder
+        assert all(abs(g - w) < 10 for g, w in zip(got_info["duration"], info["duration"]))
+    elif ext:
         assert got_info["duration"] == info["duration"]
 
 
