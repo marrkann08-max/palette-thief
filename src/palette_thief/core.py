@@ -1054,6 +1054,7 @@ def plan_transfer(target, source_colours: np.ndarray, k: int | None = None, seed
         # Regions, not just colours: each connected area of a colour is matched on its own, so one colour in
         # two places (a sky and its reflection) can go two ways. An exact plan is sparse, so most regions
         # take a single palette colour and none is split into a patchwork.
+        assert thumbs is not None
         centres, mass = _regions(thumbs, centres, spatial)
     elif spatial:   # a one-colour target: one region, wherever it is
         centres = np.concatenate([centres, np.full((1, 2), 50.0 * spatial)], 1)

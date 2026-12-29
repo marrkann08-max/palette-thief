@@ -15,13 +15,15 @@ import warnings
 
 import numpy as np
 import pytest
-from hypothesis import HealthCheck, assume, given, settings
-from hypothesis import strategies as st
-from hypothesis.extra.numpy import arrays
-from PIL import Image, ImageCms
 
-from palette_thief import load_frames, load_image, palette, posterise, rgb_to_lab, transfer, transport_plan
-from palette_thief.core import lab_to_rgb
+hypothesis = pytest.importorskip("hypothesis")   # jobs that only run other tests don't install it
+from hypothesis import HealthCheck, assume, given, settings  # noqa: E402
+from hypothesis import strategies as st  # noqa: E402
+from hypothesis.extra.numpy import arrays  # noqa: E402
+from PIL import Image, ImageCms  # noqa: E402
+
+from palette_thief import load_frames, load_image, palette, posterise, rgb_to_lab, transfer, transport_plan  # noqa: E402
+from palette_thief.core import lab_to_rgb  # noqa: E402
 
 settings.register_profile("fuzz", max_examples=3000, deadline=None, suppress_health_check=list(HealthCheck))
 settings.register_profile("default", max_examples=150, deadline=None, suppress_health_check=[HealthCheck.too_slow])

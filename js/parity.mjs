@@ -3,7 +3,7 @@
 // With --js (or PALETTE_THIEF_WASM=0) it checks the plain JavaScript path instead of the WebAssembly kernels.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import * as P from "../docs/palette.js";
+import * as P from "./palette.js";   // copied from docs/ by copy.mjs (Node 18 needs the package's "type": "module")
 
 if (process.argv.includes("--js") || process.env.PALETTE_THIEF_WASM === "0") P.setAcceleration(false);
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));

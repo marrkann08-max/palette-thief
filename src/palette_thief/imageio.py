@@ -262,6 +262,7 @@ def _frames(source: str | Path, max_side: int | None, pixels: bool = True) -> It
     with Image.open(path) as img:
         for i in range(getattr(img, "n_frames", 1)):
             img.seek(i)
+            img.load()   # older Pillow updates a frame's duration only once the frame is decoded
             duration = int(img.info.get("duration", 100)) or 100
             if not pixels:
                 yield None, duration

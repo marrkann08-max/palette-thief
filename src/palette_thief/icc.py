@@ -39,6 +39,9 @@ def _s15(data: bytes, offset: int, n: int) -> np.ndarray:
 class _Curve:
     """A tone curve from a 'curv' or 'para' tag: encoded value in [0, 1] -> linear light."""
 
+    params: tuple[float, ...] | None
+    table: np.ndarray | None
+
     def __init__(self, data: bytes, offset: int):
         kind = data[offset:offset + 4]
         if kind == b"curv":
@@ -79,6 +82,7 @@ class _Curve:
             t = self.table
             y = np.interp(np.minimum(x, 1) * (len(t) - 1), np.arange(len(t)), t)
             return sign * y
+        assert self.params is not None
         if len(self.params) == 1:
             return sign * x ** self.params[0]
         g, a, b, c, d, e, f = self.params
