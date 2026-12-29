@@ -87,6 +87,13 @@ def test_transfer_match_flag(tmp_path, match):
     assert Image.open(out).size == (480, 320)
 
 
+@pytest.mark.parametrize("gamut", ["map", "clip"])
+def test_transfer_gamut_flag(tmp_path, gamut):
+    out = tmp_path / f"{gamut}.png"
+    assert main(["transfer", "scene:neon", "scene:sunset", "-o", str(out), "--gamut", gamut, "--lightness", "1", "-k", "4"]) == 0
+    assert out.exists()
+
+
 def test_transfer_match_flag_rejects_unknown(capsys):
     with pytest.raises(SystemExit):
         main(["transfer", "scene:neon", "scene:sunset", "--match", "closest"])
