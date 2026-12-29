@@ -44,6 +44,15 @@ Some ground rules that keep the project trustworthy:
 - **Add a test** for every bug fixed: the smallest input that showed it.
 - Keep dependencies to NumPy and Pillow. Anything else belongs in an optional extra.
 
+## Documentation
+
+The API reference at https://marrkann08-max.github.io/palette-thief/api/ is built from the docstrings. After changing a public function, rebuild it:
+
+```sh
+pip install pdoc
+pdoc palette_thief -o docs/api --docformat markdown --footer-text "Palette Thief API reference"
+```
+
 ## Style
 
 Ruff's settings are in `pyproject.toml` (line length 140). Docstrings and messages are written in plain British English and say what something does for the user, not how it is built. Error messages say what was wrong and what to do instead.
