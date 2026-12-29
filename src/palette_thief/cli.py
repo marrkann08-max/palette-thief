@@ -72,12 +72,12 @@ def _fmt_for(path: str | None, fmt: str | None) -> str | None:
 def _batch(items, work, label) -> int:
     """Run ``work`` on each item; report and skip failures instead of stopping. Returns the exit code."""
     if len(items) == 1:   # one picture: errors stop with palette-thief's usual message
-        work(items[0])
+        work(0, items[0])
         return 0
     failed = 0
     for i, item in enumerate(items, 1):
         try:
-            done = work(item)
+            done = work(i - 1, item)
         except (OSError, ValueError) as e:
             failed += 1
             print(f"[{i}/{len(items)}] {item}: error: {e}", file=sys.stderr)
@@ -88,9 +88,21 @@ def _batch(items, work, label) -> int:
     return 1 if failed else 0
 
 
-def _out_path(out_dir: str, image: str, suffix: str) -> Path:
-    stem = Path(image.split(":", 1)[1] if image.startswith("scene:") else image).stem
-    return Path(out_dir) / f"{stem}{suffix}"
+def _out_paths(out_dir: str | None, images: list[str], suffix: str) -> list[Path | None]:
+    """One output file per image, named after it. Two images with the same name (a/photo.jpg and
+    b/photo.jpg) get photo.png and photo-2.png, so neither result overwrites the other."""
+    if not out_dir:
+        return [None] * len(images)
+    used, paths = set(), []
+    for image in images:
+        stem = Path(image.split(":", 1)[1] if image.startswith("scene:") else image).stem
+        name, n = f"{stem}{suffix}", 1
+        while name.lower() in used:   # Windows and macOS file names ignore case
+            n += 1
+            name = f"{stem}-{n}{suffix}"
+        used.add(name.lower())
+        paths.append(Path(out_dir) / name)
+    return paths
 
 
 def cmd_extract(args) -> int:
@@ -101,7 +113,9 @@ def cmd_extract(args) -> int:
         fmt = fmt or "json"
         Path(args.out_dir).mkdir(parents=True, exist_ok=True)
 
-    def one(image):
+    paths = _out_paths(args.out_dir, args.image, "." + _EXT[fmt]) if fmt else [None] * len(args.image)
+
+    def one(i, image):
         img = load_image(image, max_side=ANALYSIS_SIDE, alpha=True)
         colours, shares = palette(img, args.colours, space=args.space, seed=args.seed, vivid=args.vivid)
         if len(colours) < args.colours:
@@ -114,7 +128,7 @@ def cmd_extract(args) -> int:
             print(_swatches(colours, shares))
             return None
         text = export(colours, shares, fmt, name=args.name or "palette")
-        path = _out_path(args.out_dir, image, "." + _EXT[fmt]) if args.out_dir else args.output
+        path = paths[i] or args.output
         if path:
             Path(path).write_text(text, encoding="utf-8")
             if len(args.image) == 1:
@@ -135,14 +149,16 @@ def _repaint(args, mode: str) -> int:
     if args.out_dir:
         Path(args.out_dir).mkdir(parents=True, exist_ok=True)
 
-    def one(image):
+    paths = _out_paths(args.out_dir, args.target, ".png")
+
+    def one(i, image):
         target = load_image(image, max_side=args.max_size, alpha=True)
         if mode == "transfer":
             result = transfer(target, colours, seed=args.seed, smooth=not args.no_smooth, strength=args.strength,
                               source_shares=shares, match=args.match, lightness=args.lightness)
         else:
             result = posterise(target, colours)
-        path = _out_path(args.out_dir, image, ".png") if args.out_dir else args.output
+        path = paths[i] or args.output
         save_image(result, path)
         if len(args.target) == 1:
             print(f"Saved {path}", file=sys.stderr)

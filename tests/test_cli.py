@@ -122,3 +122,16 @@ def test_batch_extract(tmp_path, capsys):
     assert (out / "forest.css").read_text().startswith(":root {")
     assert main(["extract", "scene:sunset", "scene:neon", "-k", "2", "-f", "hex"]) == 0
     assert len(capsys.readouterr().out.split()) == 4
+
+
+def test_batch_gives_same_named_pictures_different_files(tmp_path, capsys):
+    # a/photo.png and b/Photo.png would both be photo.png; the second becomes Photo-2.png.
+    for folder, name, colour in [("a", "photo.png", (255, 0, 0)), ("b", "Photo.png", (0, 0, 255))]:
+        (tmp_path / folder).mkdir()
+        Image.new("RGB", (16, 16), colour).save(tmp_path / folder / name)
+    out = tmp_path / "out"
+    a, b = str(tmp_path / "a" / "photo.png"), str(tmp_path / "b" / "Photo.png")
+    assert main(["posterise", "scene:sunset", a, b, "-d", str(out), "-k", "3"]) == 0
+    assert sorted(p.name.lower() for p in out.iterdir()) == ["photo-2.png", "photo.png"]
+    assert main(["extract", a, b, "-d", str(out / "palettes")]) == 0
+    assert len(list((out / "palettes").iterdir())) == 2
