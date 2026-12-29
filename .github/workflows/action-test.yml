@@ -1,0 +1,37 @@
+name: Action
+
+# Checks that the repository's own GitHub Action (action.yml) works.
+on:
+  push:
+    branches: [main]
+    paths: ["action.yml", "src/**", ".github/workflows/action-test.yml"]
+  pull_request:
+    paths: ["action.yml", "src/**", ".github/workflows/action-test.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tokens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - id: palette
+        uses: ./
+        with:
+          image: scene:sunset
+          output: brand.tokens.json
+          name: brand
+      - name: Check the result
+        run: |
+          test -f brand.tokens.json
+          python -c "import json; d = json.load(open('brand.tokens.json')); assert d['brand']['\$type'] == 'color', d"
+          echo "colours: ${{ steps.palette.outputs.colours }}"
+          test -n "${{ steps.palette.outputs.colours }}"
+      - uses: ./
+        with:
+          image: scene:neon scene:forest
+          together: "true"
+          colours: "5"
+          output: set.css

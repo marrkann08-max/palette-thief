@@ -1,0 +1,72 @@
+name: "Palette Thief: palette from an image"
+description: "Extract a picture's colour palette and write it as design tokens, CSS, Tailwind, SCSS, JSON, GIMP or Adobe ASE."
+author: "Keshav Markan"
+branding:
+  icon: "droplet"
+  color: "purple"
+
+inputs:
+  image:
+    description: "Path to the picture (or several, separated by spaces, with together: true for one palette)."
+    required: true
+  colours:
+    description: "Number of colours, or 'auto' for as many as a person would tell apart."
+    default: "auto"
+  output:
+    description: "File to write. Its extension picks the format unless 'format' is given (.tokens.json, .css, .json, .scss, .gpl, .ase, .svg)."
+    default: "palette.tokens.json"
+  format:
+    description: "Output format: tokens, css, tailwind, scss, json, hex, gpl, svg or ase. Empty: from the output's extension."
+    default: ""
+  name:
+    description: "Palette name used in the output (CSS variable prefix, token group)."
+    default: "palette"
+  vivid:
+    description: "From 0 to 1: favour colourful pixels so small striking colours get a slot."
+    default: "0"
+  together:
+    description: "With several images, make one palette for all of them (true/false)."
+    default: "false"
+
+outputs:
+  file:
+    description: "The file that was written."
+    value: ${{ steps.extract.outputs.file }}
+  colours:
+    description: "The palette as space-separated hex codes, most common first."
+    value: ${{ steps.extract.outputs.colours }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      with:
+        python-version: "3.13"
+    - name: Install Palette Thief from this action's own source
+      shell: bash
+      run: python -m pip install --quiet "$ACTION_PATH"
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+    - name: Extract the palette
+      id: extract
+      shell: bash
+      env:
+        IMAGES: ${{ inputs.image }}
+        COLOURS: ${{ inputs.colours }}
+        OUTPUT: ${{ inputs.output }}
+        FORMAT: ${{ inputs.format }}
+        NAME: ${{ inputs.name }}
+        VIVID: ${{ inputs.vivid }}
+        TOGETHER: ${{ inputs.together }}
+      run: |
+        set -euo pipefail
+        read -r -a images <<< "$IMAGES"
+        args=(extract "${images[@]}" -k "$COLOURS" --vivid "$VIVID" --name "$NAME" -o "$OUTPUT" --force)
+        if [ -n "$FORMAT" ]; then args+=(-f "$FORMAT"); fi
+        if [ "$TOGETHER" = "true" ]; then args+=(--together); fi
+        palette-thief "${args[@]}"
+        hexes=$(palette-thief extract "${images[@]}" -k "$COLOURS" --vivid "$VIVID" -f hex $([ "$TOGETHER" = "true" ] && echo --together) | tr '\n' ' ')
+        echo "file=$OUTPUT" >> "$GITHUB_OUTPUT"
+        echo "colours=${hexes% }" >> "$GITHUB_OUTPUT"
+        echo "### Palette" >> "$GITHUB_STEP_SUMMARY"
+        for h in $hexes; do echo "- \`$h\`" >> "$GITHUB_STEP_SUMMARY"; done
