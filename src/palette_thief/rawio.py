@@ -20,6 +20,17 @@ import zlib
 import numpy as np
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def _check_size(w: int, h: int) -> None:
+    """Refuse pictures larger than Pillow would open (twice ``Image.MAX_IMAGE_PIXELS``) before allocating them."""
+    from PIL import Image
+
+    limit = Image.MAX_IMAGE_PIXELS
+    if w < 1 or h < 1:
+        raise ValueError("the picture has no pixels")
+    if limit and w * h > 2 * limit:
+        raise Image.DecompressionBombError(f"{w} x {h} pixels is more than the {2 * limit} allowed")
 _PNG_CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}   # colour type -> samples per pixel (grey, RGB, grey+alpha, RGBA)
 
 
@@ -80,8 +91,9 @@ def _unfilter(rows: np.ndarray, kinds: np.ndarray, h: int, w: int, bpp: int) -> 
 
 def read_png(data: bytes) -> tuple[np.ndarray, bytes | None]:
     """A non-interlaced 8- or 16-bit grey, grey+alpha, RGB or RGBA PNG -> (floats in [0, 1] of shape
-    (h, w, channels), the embedded ICC profile or ``None``)."""
-    info, idat, icc = None, [], None
+    (h, w, channels), the embedded ICC profile or ``None``). A grey or RGB picture with a ``tRNS``
+    transparent colour gets an alpha channel (0 for that colour, 1 elsewhere)."""
+    info, idat, icc, trns = None, [], None, None
     for kind, body in _chunks(data):
         if kind == b"IHDR":
             info = png_info(data)
@@ -89,22 +101,43 @@ def read_png(data: bytes) -> tuple[np.ndarray, bytes | None]:
             idat.append(body)
         elif kind == b"iCCP":
             name_end = body.index(b"\0")
-            icc = zlib.decompress(body[name_end + 2:])
+            icc = _inflate(body[name_end + 2:], 64 << 20)   # a profile is at most a few MB
+        elif kind == b"tRNS":
+            trns = body
     if info is None or not idat:
         raise ValueError("the PNG file has no image data")
     if info["interlaced"] or info["depth"] not in (8, 16) or info["colour_type"] not in _PNG_CHANNELS:
         raise ValueError("only non-interlaced 8- and 16-bit grey or RGB(A) PNGs are read here")
     w, h, ch = info["width"], info["height"], _PNG_CHANNELS[info["colour_type"]]
+    _check_size(w, h)
     size = info["depth"] // 8
     bpp, stride = ch * size, w * ch * size
-    raw = zlib.decompress(b"".join(idat))
+    raw = _inflate(b"".join(idat), h * (stride + 1))   # never more than the header says the picture holds
     if len(raw) < h * (stride + 1):
         raise ValueError("the PNG image data is cut short")
     rows = np.frombuffer(raw, np.uint8, h * (stride + 1)).reshape(h, stride + 1)
     out = _unfilter(rows[:, 1:], rows[:, 0], h, w, bpp)
     if size == 2:
-        return out.reshape(h, w * bpp).view(">u2").reshape(h, w, ch) / 65535.0, icc
-    return out.reshape(h, w, ch) / 255.0, icc
+        ints = out.reshape(h, w * bpp).view(">u2").reshape(h, w, ch).astype(np.int64)
+        top = 65535.0
+    else:
+        ints, top = out.reshape(h, w, ch).astype(np.int64), 255.0
+    px = ints / top
+    if trns is not None and ch in (1, 3):
+        # tRNS for grey or RGB: one colour (a sample per channel, stored in 16 bits) that is fully transparent
+        need = 2 * ch
+        if len(trns) < need:
+            raise ValueError("the PNG transparency chunk is too short")
+        key = np.array(struct.unpack(f">{ch}H", trns[:need]), dtype=np.int64)
+        alpha = np.where(np.all(ints == key, -1), 0.0, 1.0)
+        px = np.concatenate([px, alpha[..., None]], -1)
+    return px, icc
+
+
+def _inflate(data: bytes, limit: int) -> bytes:
+    """zlib-decompress at most ``limit`` bytes, so a small hostile file can't expand into gigabytes. Anything
+    beyond what the header promises is ignored, as Pillow does."""
+    return zlib.decompressobj().decompress(data, limit)
 
 
 def _chunk(kind: bytes, body: bytes) -> bytes:
@@ -151,8 +184,11 @@ def read_hdr(data: bytes) -> np.ndarray:
     if len(size) != 4 or size[0] != "-Y" or size[2] != "+X":
         raise ValueError("only top-to-bottom, left-to-right HDR files are read")
     h, w = int(size[1]), int(size[3])
-    if h < 1 or w < 1:
-        raise ValueError("the HDR file has no pixels")
+    _check_size(w, h)
+    # The fewest bytes a scanline can take (flat, or run-length coded in runs of at most 127): checked before
+    # allocating, so a header claiming a huge picture in a tiny file is refused at once.
+    if len(data) - line_end - 1 < h * min(4 * w, 4 + 8 * -(-w // 127)):
+        raise ValueError("the HDR file is too short for its size")
     buf, pos = memoryview(data), line_end + 1
     out = np.empty((h, w, 4), np.uint8)
     for y in range(h):
