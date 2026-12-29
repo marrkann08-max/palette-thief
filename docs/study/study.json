@@ -1,5 +1,7 @@
 {
- "version": 1,
+ "version": 2,
+ "split": "test",
+ "seed": 2027,
  "methods": [
   "palette-thief",
   "reinhard-50",
@@ -18,12 +20,12 @@
     "mkl-50": "00-mkl-50.jpg"
    },
    "credits": [
-    "(Albi) Sous-Bois (Le Huelgoate) - Paul S\u00e9rusier (1892) MTL.inv.392 by Didier Descouens (Public domain)",
-    "Mountain laurel flowers, Capen Hill 2026-06-21 by Peter Cooper Jr. (CC0)"
+    "15-07-05-Schlo\u00df-Caputh-RalfR-N3S 1524 by Ralf Roletschek (Public domain)",
+    "Marmota marmota sp. 03 by Bernie (Public domain)"
    ],
    "pages": [
-    "https://commons.wikimedia.org/wiki/File:(Albi)_Sous-Bois_(Le_Huelgoate)_-_Paul_S%C3%A9rusier_(1892)_MTL.inv.392.jpg",
-    "https://commons.wikimedia.org/wiki/File:Mountain_laurel_flowers,_Capen_Hill_2026-06-21.jpg"
+    "https://commons.wikimedia.org/wiki/File:15-07-05-Schlo%C3%9F-Caputh-RalfR-N3S_1524.jpg",
+    "https://commons.wikimedia.org/wiki/File:Marmota_marmota_sp._03.jpg"
    ]
   },
   {
@@ -37,12 +39,12 @@
     "mkl-50": "01-mkl-50.jpg"
    },
    "credits": [
-    "GPIB Kabel by Harke (Public domain)",
-    "Hadrian's Wall west of Housesteads 3 by Steven Fruitsmaak (Public domain)"
+    "Daedongyeojido-full by Kim Jeong-ho (Public domain)",
+    "Friesach - Pfarrkirche2 by Neithan90 (CC0)"
    ],
    "pages": [
-    "https://commons.wikimedia.org/wiki/File:GPIB_Kabel.jpg",
-    "https://commons.wikimedia.org/wiki/File:Hadrian%27s_Wall_west_of_Housesteads_3.jpg"
+    "https://commons.wikimedia.org/wiki/File:Daedongyeojido-full.jpg",
+    "https://commons.wikimedia.org/wiki/File:Friesach_-_Pfarrkirche2.jpg"
    ]
   },
   {
@@ -56,12 +58,12 @@
     "mkl-50": "02-mkl-50.jpg"
    },
    "credits": [
-    "Konstanzer Kirche Grabplatte (1) by Harke (Public domain)",
-    "Lacerta agilis (Vatekov, 2001-07-07) by Tlus\u0165a (Public domain)"
+    "Hallstatt kath. Kirche Knappenaltar Anna selbdritt 01 by Anonymous Unknown author (Public domain)",
+    "NIND MVB-JardinBotanique ISO200 by Trougnouf (Benoit Brummer) (Public domain)"
    ],
    "pages": [
-    "https://commons.wikimedia.org/wiki/File:Konstanzer_Kirche_Grabplatte_(1).jpg",
-    "https://commons.wikimedia.org/wiki/File:Lacerta_agilis_(Vatekov,_2001-07-07).jpg"
+    "https://commons.wikimedia.org/wiki/File:Hallstatt_kath._Kirche_Knappenaltar_Anna_selbdritt_01.jpg",
+    "https://commons.wikimedia.org/wiki/File:NIND_MVB-JardinBotanique_ISO200.jpg"
    ]
   },
   {
@@ -75,12 +77,12 @@
     "mkl-50": "03-mkl-50.jpg"
    },
    "credits": [
-    "Japanese buddhist monk by Arashiyama cut by Marubatsu (Public domain)",
-    "Paris 1er - Place du Ch\u00e2telet - Fontaine du Palmier - Victoire (Louis-Simon Boizot) 01 by Romainbehar (CC0)"
+    "Deesis mosaic Hagia Sophia by Photograph: Myrabella (Public domain)",
+    "Mils mit Halltal by Haneburger (Public domain)"
    ],
    "pages": [
-    "https://commons.wikimedia.org/wiki/File:Japanese_buddhist_monk_by_Arashiyama_cut.jpg",
-    "https://commons.wikimedia.org/wiki/File:Paris_1er_-_Place_du_Ch%C3%A2telet_-_Fontaine_du_Palmier_-_Victoire_(Louis-Simon_Boizot)_01.jpg"
+    "https://commons.wikimedia.org/wiki/File:Deesis_mosaic_Hagia_Sophia.jpg",
+    "https://commons.wikimedia.org/wiki/File:Mils_mit_Halltal.JPG"
    ]
   },
   {
@@ -94,12 +96,12 @@
     "mkl-50": "04-mkl-50.jpg"
    },
    "credits": [
-    "Galba aureus Gallica 9436 avers by Unknown author Unknown author (Public domain)",
-    "Napoli - Maschio Angioino 5820 by Phyrexian (Public domain)"
+    "Mammutbaum Meerholz, 4 by Rainer Lippert (CC0)",
+    "Jacobi-Automne Canadien by Otto Reinhold Jacobi (Public domain)"
    ],
    "pages": [
-    "https://commons.wikimedia.org/wiki/File:Galba_aureus_Gallica_9436_avers.jpg",
-    "https://commons.wikimedia.org/wiki/File:Napoli_-_Maschio_Angioino_5820.jpg"
+    "https://commons.wikimedia.org/wiki/File:Mammutbaum_Meerholz,_4.jpg",
+    "https://commons.wikimedia.org/wiki/File:Jacobi-Automne_Canadien.jpg"
    ]
   },
   {
@@ -113,12 +115,12 @@
     "mkl-50": "05-mkl-50.jpg"
    },
    "credits": [
-    "Mount Vesuvius from Torre del Greco by Jebulon (CC0)",
-    "Landshark Premium Island Style Lager, Canada (French side), 2026-02-13 by Chris Woodrich (Public domain)"
+    "At Mus\u00e9e de Grenoble 2025 096 - Laurent Guetal, La B\u00e9rarde en Oisans et la vall\u00e9e de la Pilatte, 1882 by Laurent Gu\u00e9tal, dit Abb\u00e9 Gu\u00e9tal (Public domain)",
+    "Andreas Roth Gruppo Brenta Sud Hasselblad by Andreas Roth (Public domain)"
    ],
    "pages": [
-    "https://commons.wikimedia.org/wiki/File:Mount_Vesuvius_from_Torre_del_Greco.jpg",
-    "https://commons.wikimedia.org/wiki/File:Landshark_Premium_Island_Style_Lager,_Canada_(French_side),_2026-02-13.jpg"
+    "https://commons.wikimedia.org/wiki/File:At_Mus%C3%A9e_de_Grenoble_2025_096_-_Laurent_Guetal,_La_B%C3%A9rarde_en_Oisans_et_la_vall%C3%A9e_de_la_Pilatte,_1882.jpg",
+    "https://commons.wikimedia.org/wiki/File:Andreas_Roth_Gruppo_Brenta_Sud_Hasselblad.jpg"
    ]
   },
   {
@@ -132,12 +134,12 @@
     "mkl-50": "06-mkl-50.jpg"
    },
    "credits": [
-    "2024 O\u0142drzychowice K\u0142odzkie, zniszczenia po powodzi (02) by Jacek Halicki (CC0)",
-    "20180512 F-16 Demonstration Dyess AFB Air Show 2018 34 by Balon Greyjoy (CC0)"
+    "Krakow 2024 281 Krzysztofory Palace - Portico Clock by Scotch Mist (Public domain)",
+    "15-07-05-Schlo\u00df-Caputh-RalfR-N3S 1544 by Ralf Roletschek (Public domain)"
    ],
    "pages": [
-    "https://commons.wikimedia.org/wiki/File:2024_O%C5%82drzychowice_K%C5%82odzkie,_zniszczenia_po_powodzi_(02).jpg",
-    "https://commons.wikimedia.org/wiki/File:20180512_F-16_Demonstration_Dyess_AFB_Air_Show_2018_34.jpg"
+    "https://commons.wikimedia.org/wiki/File:Krakow_2024_281_Krzysztofory_Palace_-_Portico_Clock.jpg",
+    "https://commons.wikimedia.org/wiki/File:15-07-05-Schlo%C3%9F-Caputh-RalfR-N3S_1544.jpg"
    ]
   },
   {
@@ -151,12 +153,12 @@
     "mkl-50": "07-mkl-50.jpg"
    },
    "credits": [
-    "Living Statue 2016 G01 by George Chernilevsky (Public domain)",
-    "(Albi) Sous-Bois (Le Huelgoate) - Paul S\u00e9rusier (1892) MTL.inv.392 by Didier Descouens (Public domain)"
+    "Opstilling med appelsiner by Edvard Weie (Public domain)",
+    "Tiretaine \u00e0 Chamali\u00e8res by Vida Nova (CC0)"
    ],
    "pages": [
-    "https://commons.wikimedia.org/wiki/File:Living_Statue_2016_G01.jpg",
-    "https://commons.wikimedia.org/wiki/File:(Albi)_Sous-Bois_(Le_Huelgoate)_-_Paul_S%C3%A9rusier_(1892)_MTL.inv.392.jpg"
+    "https://commons.wikimedia.org/wiki/File:Opstilling_med_appelsiner.jpg",
+    "https://commons.wikimedia.org/wiki/File:Tiretaine_%C3%A0_Chamali%C3%A8res.jpg"
    ]
   },
   {
@@ -170,12 +172,12 @@
     "mkl-50": "08-mkl-50.jpg"
    },
    "credits": [
-    "1978 Triumph Spitfire 1500 TC pic1 by Alf van Beem (CC0)",
-    "St Albans, Golders Green-1 by This image was produced by me, David Castor ( user:dcastor ). The pictures I submit to the Wikipedia Project are release (Public domain)"
+    "20230315 Allegorie mit kaiserlichem Paar Else Blankenhorn by Flocci Nivis (Public domain)",
+    "Sichelwespe, Therion circumflexum by Peach-Boy11 (CC0)"
    ],
    "pages": [
-    "https://commons.wikimedia.org/wiki/File:1978_Triumph_Spitfire_1500_TC_pic1.JPG",
-    "https://commons.wikimedia.org/wiki/File:St_Albans,_Golders_Green-1.jpg"
+    "https://commons.wikimedia.org/wiki/File:20230315_Allegorie_mit_kaiserlichem_Paar_Else_Blankenhorn.jpg",
+    "https://commons.wikimedia.org/wiki/File:Sichelwespe,_Therion_circumflexum.jpg"
    ]
   },
   {
@@ -189,12 +191,12 @@
     "mkl-50": "09-mkl-50.jpg"
    },
    "credits": [
-    "Real and mythical animals, stemless kylix, Greek-Corinthian, c. 590-580 BC, terracotta - Blanton Museum of Art - Austin, Texas - DSC07661 by Daderot (Public domain)",
-    "St. Alexis Cathedral, Samarkand 01 by Bgag (CC0)"
+    "Castle in Malbork, stained-glass window in the church02 by Anastasiya Lvova (Public domain)",
+    "Lithuanian National Museum 16 by Unidentified painter (Public domain)"
    ],
    "pages": [
-    "https://commons.wikimedia.org/wiki/File:Real_and_mythical_animals,_stemless_kylix,_Greek-Corinthian,_c._590-580_BC,_terracotta_-_Blanton_Museum_of_Art_-_Austin,_Texas_-_DSC07661.jpg",
-    "https://commons.wikimedia.org/wiki/File:St._Alexis_Cathedral,_Samarkand_01.jpg"
+    "https://commons.wikimedia.org/wiki/File:Castle_in_Malbork,_stained-glass_window_in_the_church02.jpg",
+    "https://commons.wikimedia.org/wiki/File:Lithuanian_National_Museum_16.jpg"
    ]
   },
   {
@@ -208,12 +210,12 @@
     "mkl-50": "10-mkl-50.jpg"
    },
    "credits": [
-    "Linie 66 Reumannplatz 1 by Tokfo (CC0)",
-    "Pikisaari 20060402 by Estormiz (Public domain)"
+    "OndinadePlata-JardinBotanico-CABA by Lucio Correa Morales (Public domain)",
+    "Statue of Saint Sergius of Radonezh , place Krasnogorska\u00efa.- Serguiev Possad (Ru) by Pierre Andr\u00e9 Leclercq (CC0)"
    ],
    "pages": [
-    "https://commons.wikimedia.org/wiki/File:Linie_66_Reumannplatz_1.JPG",
-    "https://commons.wikimedia.org/wiki/File:Pikisaari_20060402.JPG"
+    "https://commons.wikimedia.org/wiki/File:OndinadePlata-JardinBotanico-CABA.jpg",
+    "https://commons.wikimedia.org/wiki/File:Statue_of_Saint_Sergius_of_Radonezh_,_place_Krasnogorska%C3%AFa.-_Serguiev_Possad_(Ru).jpg"
    ]
   },
   {
@@ -227,12 +229,12 @@
     "mkl-50": "11-mkl-50.jpg"
    },
    "credits": [
-    "Chim\u00fa gold head and ear dress by WMrapids (CC0)",
-    "Moscow 2026-07-22 31 by Perituss (CC0)"
+    "Leipzig 20260912 Rabenkr\u00e4he im Erdm\u00e4nnchengehege 01 by NutzerAusBerlin (CC0)",
+    "2062 series locomotive (2) by -- Orlovic ( talk ) 13:40, 18 April 2007 (UTC) (Public domain)"
    ],
    "pages": [
-    "https://commons.wikimedia.org/wiki/File:Chim%C3%BA_gold_head_and_ear_dress.jpg",
-    "https://commons.wikimedia.org/wiki/File:Moscow_2026-07-22_31.jpg"
+    "https://commons.wikimedia.org/wiki/File:Leipzig_20260912_Rabenkr%C3%A4he_im_Erdm%C3%A4nnchengehege_01.jpg",
+    "https://commons.wikimedia.org/wiki/File:2062_series_locomotive_(2).JPG"
    ]
   },
   {
@@ -246,12 +248,12 @@
     "mkl-50": "12-mkl-50.jpg"
    },
    "credits": [
-    "Paris Peynot Petit Palais by \u00c9mile Peynot (French, 1850\u20131932) (Public domain)",
-    "St. Alexis Cathedral, Samarkand 01 by Bgag (CC0)"
+    "Argiope bruennichi 08Oct10 by \u6c60\u7530\u6b63\u6a39 ( talk ) masaki ikeda (Public domain)",
+    "Altar da Igreja Nossa Senhora Do Carmo by Rodrigo Tetsuo Argenton (Public domain)"
    ],
    "pages": [
-    "https://commons.wikimedia.org/wiki/File:Paris_Peynot_Petit_Palais.jpg",
-    "https://commons.wikimedia.org/wiki/File:St._Alexis_Cathedral,_Samarkand_01.jpg"
+    "https://commons.wikimedia.org/wiki/File:Argiope_bruennichi_08Oct10.jpg",
+    "https://commons.wikimedia.org/wiki/File:Altar_da_Igreja_Nossa_Senhora_Do_Carmo.jpg"
    ]
   },
   {
@@ -265,12 +267,12 @@
     "mkl-50": "13-mkl-50.jpg"
    },
    "credits": [
-    "Morgan House Kalimpong Testimonial of famous Actor Nargis and Sunil Dutt by Subhrajyoti07 (CC0)",
-    "2004-2005 Nissan Civilian Jichiro by TTTNIS (CC0)"
+    "Don Quijote de la Mancha en el Teatro Teresa Carre\u00f1o, Caracas, Venezuela 3 by Theatrical Artwork by Laura Fiorucci . Picture by Wilfredo Rodr\u00edguez ( Wilfredor ) (CC0)",
+    "Ramen and Chahan 002 by Ocdp (CC0)"
    ],
    "pages": [
-    "https://commons.wikimedia.org/wiki/File:Morgan_House_Kalimpong_Testimonial_of_famous_Actor_Nargis_and_Sunil_Dutt.jpg",
-    "https://commons.wikimedia.org/wiki/File:2004-2005_Nissan_Civilian_Jichiro.jpg"
+    "https://commons.wikimedia.org/wiki/File:Don_Quijote_de_la_Mancha_en_el_Teatro_Teresa_Carre%C3%B1o,_Caracas,_Venezuela_3.jpg",
+    "https://commons.wikimedia.org/wiki/File:Ramen_and_Chahan_002.jpg"
    ]
   },
   {
@@ -284,12 +286,12 @@
     "mkl-50": "14-mkl-50.jpg"
    },
    "credits": [
-    "2024 O\u0142drzychowice K\u0142odzkie, zniszczenia po powodzi (02) by Jacek Halicki (CC0)",
-    "20180512 C-7 Caribou Dyess AFB Air Show 2018 6 by Balon Greyjoy (CC0)"
+    "Pavillon Rohan top by Georges Diebolt (CC0)",
+    "Feldkirchen Kirchgasse 8 Baur-Hansl-Haus Hausflur Gew\u00f6lbemalerei 02082018 6090 by Johann Jaritz (Public domain)"
    ],
    "pages": [
-    "https://commons.wikimedia.org/wiki/File:2024_O%C5%82drzychowice_K%C5%82odzkie,_zniszczenia_po_powodzi_(02).jpg",
-    "https://commons.wikimedia.org/wiki/File:20180512_C-7_Caribou_Dyess_AFB_Air_Show_2018_6.jpg"
+    "https://commons.wikimedia.org/wiki/File:Pavillon_Rohan_top.jpg",
+    "https://commons.wikimedia.org/wiki/File:Feldkirchen_Kirchgasse_8_Baur-Hansl-Haus_Hausflur_Gew%C3%B6lbemalerei_02082018_6090.jpg"
    ]
   },
   {
@@ -303,12 +305,12 @@
     "mkl-50": "15-mkl-50.jpg"
    },
    "credits": [
-    "Gartenpflanzen 2012-09-01-0296 by Slick (CC0)",
-    "Saint Gabriel Church (Connersville, Indiana) - stained glass, Immaculate Conception by Nheyob (CC0)"
+    "Salomon van Ruysdael - paysage by Salomon van Ruysdael (Public domain)",
+    "Mennonitischer Friedhof Leutesdorf by Thomas Wolf ( Der Wolf im Wald ) (CC0)"
    ],
    "pages": [
-    "https://commons.wikimedia.org/wiki/File:Gartenpflanzen_2012-09-01-0296.jpg",
-    "https://commons.wikimedia.org/wiki/File:Saint_Gabriel_Church_(Connersville,_Indiana)_-_stained_glass,_Immaculate_Conception.jpg"
+    "https://commons.wikimedia.org/wiki/File:Salomon_van_Ruysdael_-_paysage.jpg",
+    "https://commons.wikimedia.org/wiki/File:Mennonitischer_Friedhof_Leutesdorf.jpg"
    ]
   }
  ]
