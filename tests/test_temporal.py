@@ -56,6 +56,7 @@ def test_min_length_skips_a_flash():
     frames = s[:4] + [flash] + s[4:]
     assert scene_cuts(frames) == [4, 5]
     assert scene_cuts(frames, min_length=3) == [4]
+    assert scene_cuts(frames, min_length=2) == [4]
 
 
 def test_soft_histogram_shares_each_pixel_between_neighbouring_bins():
@@ -72,6 +73,8 @@ def test_soft_histogram_shares_each_pixel_between_neighbouring_bins():
     assert _chi_square(h, h) == 0
     assert _chi_square(h, h2) == pytest.approx(0.5 * (0.25 / 1.5 + 0.25 / 0.5))
     assert _histogram(lab, np.zeros((1, 2), bool)).sum() == 0
+    corner = _histogram(np.array([[[100.0, 80.0, 80.0]]]), np.ones((1, 1), bool))   # the very last bin, whole
+    assert corner[-1] == pytest.approx(1)
 
 
 def test_cut_options_are_checked():
