@@ -1,0 +1,109 @@
+name: Published packages
+
+# Install the packages as users get them, from PyPI and npm, on every platform, and check they work: after each
+# release, weekly (a new NumPy or Pillow release can break an old version), and on demand for any version.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  schedule:
+    - cron: "41 7 * * 3"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to check (empty: the latest)"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  pypi:
+    name: PyPI (${{ matrix.os }}, Python ${{ matrix.python }})
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, ubuntu-24.04-arm]
+        python: ["3.10", "3.14"]
+    steps:
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ matrix.python }}
+          allow-prereleases: true
+      - name: Install from PyPI into a clean environment (retrying while a new release reaches the index)
+        shell: bash
+        run: |
+          spec="palette-thief${{ inputs.version && format('=={0}', inputs.version) || '' }}"
+          python -m venv venv
+          py=$( [ -x venv/bin/python ] && echo venv/bin/python || echo venv/Scripts/python )
+          for i in 1 2 3 4 5 6; do $py -m pip install --no-cache-dir "$spec" pytest hypothesis && break; sleep 60; done
+          $py -c "import palette_thief; print('installed', palette_thief.__version__, 'from', palette_thief.__file__)"
+          echo "PY=$py" >> "$GITHUB_ENV"
+      - name: The command works
+        shell: bash
+        run: |
+          cli=$( [ -x venv/bin/palette-thief ] && echo venv/bin/palette-thief || echo venv/Scripts/palette-thief )
+          $cli --version
+          $cli extract scene:sunset -k 4 -f hex
+          $cli transfer scene:sunset scene:forest -o out.png
+          $cli contrast scene:neon
+      - name: The release's own tests pass against the installed package
+        shell: bash
+        run: |
+          version=$($PY -c "import palette_thief; print(palette_thief.__version__)")
+          $PY -m pip download --no-deps --no-binary :all: "palette-thief==$version" -d sdist
+          mkdir src && tar -xzf sdist/*.tar.gz -C src --strip-components=1
+          cd src && rm -rf src/palette_thief   # test what was installed, not the sdist's copy
+          ../$PY -m pytest -p no:cacheprovider -q
+
+  provenance:
+    name: PyPI files match their signed build provenance
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the release's files from PyPI and verify each against GitHub's attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${{ inputs.version }}"
+          [ -n "$version" ] || version=$(curl -s https://pypi.org/pypi/palette-thief/json | python3 -c "import json,sys; print(json.load(sys.stdin)['info']['version'])")
+          if [ "$version" = "0.1.0" ]; then echo "0.1.0 was released before build attestations; nothing to verify"; exit 0; fi
+          pip download --no-deps "palette-thief==$version" -d files
+          pip download --no-deps --no-binary :all: "palette-thief==$version" -d files
+          for f in files/*; do gh attestation verify "$f" -R "$GITHUB_REPOSITORY"; done
+
+  npm:
+    name: npm (Node ${{ matrix.node }}, ${{ matrix.os }})
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ["18", "24"]
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install from npm into a clean folder and use it
+        shell: bash
+        run: |
+          spec="palette-thief${{ inputs.version && format('@{0}', inputs.version) || '' }}"
+          if ! npm view "$spec" version >/dev/null 2>&1; then echo "$spec is not on npm yet; nothing to check"; exit 0; fi
+          mkdir use && cd use && npm init -y >/dev/null
+          for i in 1 2 3 4 5 6; do npm install --no-audit "$spec" && break; sleep 60; done
+          npm audit signatures
+          cat > check.mjs <<'EOF'
+          import * as P from "palette-thief";
+          const w = 40, h = 30, rgb = new Float64Array(w * h * 3);
+          for (let i = 0; i < w * h; i++) rgb.set(i % w < 20 ? [0.9, 0.2, 0.1] : [0.1, 0.3, 0.8], 3 * i);
+          const { colours } = P.palette(rgb, "auto");
+          if (colours.length !== 2) throw new Error(`expected 2 colours, got ${colours.length}`);
+          const out = P.transfer(rgb, h, w, [[0.95, 0.85, 0.3], [0.2, 0.1, 0.3]]);
+          if (out.length !== rgb.length) throw new Error("transfer changed the size");
+          console.log("ok", colours.map(P.toHex).join(" "));
+          EOF
+          node check.mjs
