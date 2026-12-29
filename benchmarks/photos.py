@@ -105,6 +105,8 @@ def sklearn_kmeans(space):
 
 PALETTE_METHODS = {
     "Palette Thief (k-means++ in Lab)": lambda img, k: palette(img, k)[0],
+    "Palette Thief, vivid 0.5": lambda img, k: palette(img, k, vivid=0.5)[0],
+    "Palette Thief, vivid 1": lambda img, k: palette(img, k, vivid=1)[0],
     "Palette Thief, clustering in OKLab": lambda img, k: palette(img, k, "oklab")[0],
     "Palette Thief, clustering in RGB": lambda img, k: palette(img, k, "rgb")[0],
     "scikit-learn KMeans in Lab": sklearn_kmeans("lab"),
@@ -126,6 +128,20 @@ def palette_error(img: np.ndarray, colours: np.ndarray, n: int = 20000) -> float
     if len(px) > n:
         px = px[np.random.default_rng(0).choice(len(px), n, replace=False)]
     return float(ciede2000(rgb_to_lab(px)[:, None], rgb_to_lab(colours)[None]).min(1).mean())
+
+
+def vivid_error(img: np.ndarray, colours: np.ndarray, top: float = 0.02, n: int = 20000) -> float:
+    """Mean CIEDE2000 from the photo's most colourful pixels (top 2% by chroma) to their closest palette colour.
+
+    Small, striking colours (a red flower, a yellow sign) are what an area-weighted palette tends to
+    leave out; this score says how well a palette keeps them.
+    """
+    lab = rgb_to_lab(img.reshape(-1, 3))
+    chroma = np.hypot(lab[:, 1], lab[:, 2])
+    sel = lab[chroma >= np.quantile(chroma, 1 - top)]
+    if len(sel) > n:
+        sel = sel[np.random.default_rng(0).choice(len(sel), n, replace=False)]
+    return float(ciede2000(sel[:, None], rgb_to_lab(colours)[None]).min(1).mean())
 
 
 def timed(fn, repeat=3):
@@ -264,6 +280,33 @@ def figure(photos):
     out.save(ROOT / "assets" / "photos.jpg", quality=88)
 
 
+def vivid_figure(entries, photos, n: int = 3) -> list[str]:
+    """assets/vivid.jpg: the n photos where vivid=1 helps most, each with its 6 colours at vivid 0 and 1.
+
+    Returns the credit line for each photo, for the README.
+    """
+    gain = [vivid_error(img, palette(img, 6)[0]) - vivid_error(img, palette(img, 6, vivid=1)[0]) for img in photos]
+    pick = list(np.argsort(gain)[::-1][:n])
+    tw, th, sw, gap = 300, 200, 44, 14
+    font = ImageFont.load_default(size=14)
+    out = Image.new("RGB", (tw + 2 * (6 * sw + gap) + gap, 24 + n * (th + gap)), (16, 18, 24))
+    d = ImageDraw.Draw(out)
+    for c, text in enumerate(["vivid 0 (colours by area)", "vivid 1 (favour colourful pixels)"]):
+        d.text((tw + gap + c * (6 * sw + gap), 4), text, fill=(200, 205, 220), font=font)
+    for r, i in enumerate(pick):
+        y = 24 + r * (th + gap)
+        im = Image.fromarray(u8(photos[i]))
+        im.thumbnail((tw, th), Image.Resampling.LANCZOS)
+        out.paste(im, ((tw - im.width) // 2, y + (th - im.height) // 2))
+        for c, v in enumerate((0, 1)):
+            for j, colour in enumerate(palette(photos[i], 6, vivid=v)[0]):
+                x = tw + gap + c * (6 * sw + gap) + j * sw
+                d.rectangle([x, y + th // 2 - 40, x + sw - 4, y + th // 2 + 40], fill=tuple(u8(colour)))
+    out.save(ROOT / "assets" / "vivid.jpg", quality=88)
+    return [f"[{entries[i][0]['title'].removeprefix('File:').rsplit('.', 1)[0]}]({entries[i][0]['page']}) by "
+            f"{entries[i][0]['author']} ({entries[i][0]['licence']})" for i in pick]
+
+
 def cpu_name() -> str:
     if platform.system() == "Windows":
         import winreg
@@ -283,12 +326,10 @@ def main():
     photos = [read(path) for _, path in entries]
     n = len(photos)
     print(f"{n} photos", file=sys.stderr)
-    rng = np.random.default_rng(0)
-
     def ci(values, reps=2000):
-        """Mean and the half-width of its 95% bootstrap confidence interval, resampling photos."""
+        """Mean and the half-width of its 95% bootstrap confidence interval, resampling photos (same resamples every time)."""
         v = np.asarray(values, dtype=float)
-        means = v[rng.integers(0, len(v), (reps, len(v)))].mean(1)
+        means = v[np.random.default_rng(1).integers(0, len(v), (reps, len(v)))].mean(1)
         lo, hi = np.percentile(means, [2.5, 97.5])
         return v.mean(), (hi - lo) / 2
 
@@ -306,14 +347,20 @@ def main():
     ours_palette = "Palette Thief (k-means++ in Lab)"
     errs = {k: {} for k in (6, 10)}
     times = {k: {} for k in (6, 10)}
+    vivid = {}
     for k in (6, 10):
         for name, fn in PALETTE_METHODS.items():
             e, t = [], []
+            v = []
             for img in photos:
                 cols, dt = timed(lambda: fn(img, k), repeat=1)
                 e.append(palette_error(img, cols))
                 t.append(dt)
+                if k == 6:
+                    v.append(vivid_error(img, cols))
             errs[k][name], times[k][name] = np.array(e), np.array(t)
+            if k == 6:
+                vivid[name] = np.array(v)
             print(f"palettes, {k} colours: {name}: {np.mean(e):.3f}", file=sys.stderr, flush=True)
     order = sorted(PALETTE_METHODS, key=lambda m: errs[6][m].mean())
 
@@ -327,17 +374,25 @@ def main():
             return ""
         return " / ".join(f"{np.mean(errs[k][ours_palette] < errs[k][m]):.0%}" for k in (6, 10))
 
-    table = ["| Method | 6 colours | 10 colours | Palette Thief closer on (6 / 10) | Time per photo |",
-             "| --- | --- | --- | --- | --- |"]
+    best_vivid = min(vivid, key=lambda m: vivid[m].mean())
+
+    def vivid_cell(m):
+        mean, half = ci(vivid[m])
+        return f"**{mean:.2f} ± {half:.2f}**" if m == best_vivid else f"{mean:.2f} ± {half:.2f}"
+
+    table = ["| Method | 6 colours | 10 colours | Palette Thief closer on (6 / 10) | Vivid colours (6) | Time per photo |",
+             "| --- | --- | --- | --- | --- | --- |"]
     for m in order:
         label = f"**{m}**" if m == ours_palette else m
-        table.append(f"| {label} | {cell(6, m)} | {cell(10, m)} | {wins(m)} | {times[6][m].mean() * 1000:.0f} ms |")
+        table.append(f"| {label} | {cell(6, m)} | {cell(10, m)} | {wins(m)} | {vivid_cell(m)} | {times[6][m].mean() * 1000:.0f} ms |")
     readme["palettes"] = table
     md += ["## Palettes", "",
            "Each method's palette redraws the photo: every pixel takes its closest palette colour, judged by CIEDE2000, "
            "and the score is the mean CIEDE2000 left over (lower is better; about 1 is the smallest difference people notice). "
            "Every method is scored the same way, so the comparison is of palettes alone. \"Palette Thief closer on\" is the share "
-           "of photos where Palette Thief's palette leaves less error than that method's. Time is one run per photo at 6 colours.",
+           "of photos where Palette Thief's palette leaves less error than that method's. \"Vivid colours\" is the same score on "
+           "each photo's most colourful 2% of pixels, which area-weighted palettes tend to leave out. "
+           "Time is one run per photo at 6 colours.",
            "", *table, "",
            "Per photo, 6 colours:", "",
            "| Photo | " + " | ".join(m.split(" (")[0] for m in order) + " |",
@@ -349,7 +404,7 @@ def main():
                   + " |")
 
     # ---------- recolouring ----------
-    pairs = []
+    pairs, rng = [], np.random.default_rng(0)   # its own generator, so the pairs don't depend on anything before
     while len(pairs) < 100:
         s, t = (int(x) for x in rng.choice(n, 2, replace=False))
         if (s, t) not in pairs:
@@ -405,6 +460,7 @@ def main():
            + env, "", *table]
 
     (ROOT / "benchmarks" / "photos.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    readme["vivid-credits"] = ["<sub>Photos: " + "; ".join(vivid_figure(entries, photos)) + ".</sub>"]
     fill_readme(readme)
     figure({name: fetch(name) for name in FIGURE_PHOTOS})
 

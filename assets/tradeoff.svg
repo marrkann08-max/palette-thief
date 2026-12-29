@@ -34,27 +34,27 @@
 <text x="372" y="416" text-anchor="middle" fill="#191919">Colour distance to the source photo (lower is closer)</text>
 <text transform="translate(18 207) rotate(-90)" text-anchor="middle" fill="#191919">Structure kept, SSIM (higher is better)</text>
 <text x="64" y="24" fill="#191919" font-weight="600">Better is up and to the left</text>
-<polyline points="666.8,40.0 468.8,68.9 319.2,105.7 222.4,214.8" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
-<circle cx="666.8" cy="40.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="468.8" cy="68.9" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<text x="460.8" y="58.9" text-anchor="end" fill="#666666" font-size="11">strength 0.5</text>
-<circle cx="319.2" cy="105.7" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<text x="309.2" y="109.7" text-anchor="end" fill="#666666" font-size="11">default</text>
-<circle cx="222.4" cy="214.8" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<text x="212.4" y="218.8" text-anchor="end" fill="#666666" font-size="11">lightness 1</text>
-<text x="226.4" y="236.8" fill="#191919" font-weight="600">Palette Thief</text>
-<polyline points="666.8,40.0 438.0,99.0 288.4,193.6" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round"/>
-<circle cx="666.8" cy="40.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="438.0" cy="99.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<text x="447.0" y="116.0" text-anchor="start" fill="#666666" font-size="11">50%</text>
-<circle cx="288.4" cy="193.6" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<text x="278.4" y="197.6" text-anchor="end" fill="#666666" font-size="11">100%</text>
-<text x="292.4" y="215.6" fill="#191919" font-weight="600">Reinhard</text>
-<polyline points="666.8,40.0 394.0,154.7 187.2,339.5" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round"/>
-<circle cx="666.8" cy="40.0" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
-<circle cx="394.0" cy="154.7" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
-<text x="403.0" y="171.7" text-anchor="start" fill="#666666" font-size="11">50%</text>
-<circle cx="187.2" cy="339.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
-<text x="177.2" y="343.5" text-anchor="end" fill="#666666" font-size="11">100%</text>
-<text x="191.2" y="361.5" fill="#191919" font-weight="600">Histogram matching</text>
+<polyline points="676.2,40.0 474.8,60.1 326.4,95.0 236.4,204.3" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="676.2" cy="40.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="474.8" cy="60.1" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="466.8" y="50.1" text-anchor="end" fill="#666666" font-size="11">strength 0.5</text>
+<circle cx="326.4" cy="95.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="316.4" y="99.0" text-anchor="end" fill="#666666" font-size="11">default</text>
+<circle cx="236.4" cy="204.3" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="226.4" y="208.3" text-anchor="end" fill="#666666" font-size="11">lightness 1</text>
+<text x="240.4" y="226.3" fill="#191919" font-weight="600">Palette Thief</text>
+<polyline points="676.2,40.0 448.2,89.0 306.2,182.3" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="676.2" cy="40.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="448.2" cy="89.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="457.2" y="106.0" text-anchor="start" fill="#666666" font-size="11">50%</text>
+<circle cx="306.2" cy="182.3" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="296.2" y="186.3" text-anchor="end" fill="#666666" font-size="11">100%</text>
+<text x="310.2" y="204.3" fill="#191919" font-weight="600">Reinhard</text>
+<polyline points="676.2,40.0 402.9,149.5 192.5,340.0" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="676.2" cy="40.0" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="402.9" cy="149.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<text x="411.9" y="166.5" text-anchor="start" fill="#666666" font-size="11">50%</text>
+<circle cx="192.5" cy="340.0" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<text x="182.5" y="344.0" text-anchor="end" fill="#666666" font-size="11">100%</text>
+<text x="196.5" y="362.0" fill="#191919" font-weight="600">Histogram matching</text>
 </svg>

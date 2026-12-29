@@ -29,6 +29,9 @@ Python 3.10 or newer, on Windows, macOS or Linux. The only dependencies are NumP
 # Print a photo's 6 main colours as swatches
 palette-thief extract sunset.jpg
 
+# Let small, striking colours (a red door, a yellow sign) into the palette
+palette-thief extract photo.jpg --vivid 1
+
 # Save 8 colours as CSS variables (the format follows the file extension)
 palette-thief extract sunset.jpg -k 8 -o colours.css --name sunset
 
@@ -88,6 +91,7 @@ from palette_thief import export, load_image, palette, save_image, transfer
 
 sunset = load_image("sunset.jpg", max_side=1024)
 colours, shares = palette(sunset, k=6)        # (6, 3) RGB floats in [0, 1], sorted by share
+accents, _ = palette(sunset, k=6, vivid=1)    # favour colourful pixels, so small striking colours get a slot
 print(export(colours, shares, "css", name="sunset"))
 
 forest = load_image("forest.jpg")
@@ -101,7 +105,7 @@ Images are NumPy arrays of shape `(height, width, 3)`: floats in `[0, 1]`, or 8-
 1. **Sample** 6,000 random pixels. That's plenty to find the main colours, and it's fast.
 2. **Convert to CIELAB**, written out from the sRGB/D65 formulas. L is lightness, a is green↔red, b is blue↔yellow.
 3. **k-means**, from scratch. It starts from *k* centres chosen by **k-means++**: the first at random, each next one with probability proportional to its squared distance from the nearest centre so far, so the starts spread out over the colours. Then it repeats: assign each pixel to its nearest centre, and move each centre to the mean of its pixels.
-4. **Palette.** The centres, sorted by how many pixels they cover.
+4. **Palette.** The centres, sorted by how many pixels they cover. k-means gives every pixel one vote, so a small red flower in a green field loses its slot to another shade of green. With `vivid` (0 to 1) the clustering sample is drawn with each pixel weighted by `(1 + chroma / 30) ** (4 * vivid)`, so striking colours win slots in proportion to how striking they are; shares are still counted on an unweighted sample, so they stay honest.
 5. **Transfer.** Cluster the *target* picture into the same number of colours, then decide which palette colour each cluster becomes by solving an **optimal transport** problem: move the target's colours onto the palette's at the least total cost, where each side has the share of its picture that the colour covers. A sky that fills half the target can't all become a colour that covers 5% of the source, so it is shared out, and each cluster moves to the mean of the colours it receives. The cost is the Lab distance with lightness counted three times, so shading order mostly survives. `transport_plan` solves it exactly as a min-cost flow (successive shortest paths); the tests check it against SciPy's linear-programming solver. Each pixel then moves by its cluster's offset in Lab, blended softly between nearby clusters: hue and colourfulness all the way, lightness halfway by default (`--lightness`), because a photo's shading lives in its lightness and matching it fully can turn a bright sky dark. `--match rank` is 0.1's pairing, darkest with darkest.
 6. **Smoothing.** On a noisy pixel the blend between clusters flickers, and a high-contrast palette turns that flicker into speckle. So the field of offsets goes through a **guided filter** (He, Sun and Tang, 2010) steered by the picture's own lightness: the offsets stay smooth across flat areas and grain, and change only at the picture's real edges. It runs on a copy at most 512 pixels across and is scaled back up (the *fast* guided filter, He and Sun, 2015), so a 10-megapixel photo takes about one second longer and no extra memory. `--no-smooth` turns it off.
 
@@ -118,20 +122,30 @@ The [browser demo](https://marrkann08-max.github.io/palette-thief/) is a JavaScr
 **Palettes.** Each method's palette redraws the photo (every pixel takes its closest palette colour) and the score is the mean CIEDE2000 left over. Lower is better. "Palette Thief closer on" is the share of photos where Palette Thief's palette beats that method's.
 
 <!-- photos:palettes -->
-| Method | 6 colours | 10 colours | Palette Thief closer on (6 / 10) | Time per photo |
-| --- | --- | --- | --- | --- |
-| scikit-learn KMeans in Lab | **5.42 ± 0.32** | **4.27 ± 0.25** | 44% / 40% | 52 ms |
-| **Palette Thief (k-means++ in Lab)** | 5.48 ± 0.33 | 4.31 ± 0.25 |  | 53 ms |
-| scikit-learn KMeans in RGB | 5.58 ± 0.35 | 4.43 ± 0.28 | 60% / 68% | 11 ms |
-| Palette Thief, clustering in RGB | 5.59 ± 0.34 | 4.48 ± 0.28 | 63% / 71% | 56 ms |
-| Palette Thief, clustering in OKLab | 5.70 ± 0.35 | 4.53 ± 0.28 | 73% / 81% | 58 ms |
-| Pillow fast octree | 6.03 ± 0.35 | 4.86 ± 0.29 | 90% / 97% | 9 ms |
-| Pillow median cut | 6.57 ± 0.34 | 5.29 ± 0.31 | 97% / 100% | 142 ms |
-| colorthief (modified median cut) | 7.57 ± 0.37 | 5.83 ± 0.29 | 100% / 100% | 310 ms |
-| Pillow maximum coverage | 12.50 ± 0.69 | 9.87 ± 0.59 | 100% / 100% | 65 ms |
+| Method | 6 colours | 10 colours | Palette Thief closer on (6 / 10) | Vivid colours (6) | Time per photo |
+| --- | --- | --- | --- | --- | --- |
+| scikit-learn KMeans in Lab | **5.42 ± 0.32** | **4.27 ± 0.25** | 44% / 40% | 7.93 ± 0.68 | 97 ms |
+| **Palette Thief (k-means++ in Lab)** | 5.48 ± 0.33 | 4.31 ± 0.26 |  | 7.80 ± 0.69 | 55 ms |
+| scikit-learn KMeans in RGB | 5.58 ± 0.34 | 4.43 ± 0.27 | 60% / 68% | 9.69 ± 1.01 | 11 ms |
+| Palette Thief, clustering in RGB | 5.59 ± 0.35 | 4.48 ± 0.28 | 63% / 71% | 9.56 ± 0.91 | 53 ms |
+| Palette Thief, clustering in OKLab | 5.70 ± 0.34 | 4.53 ± 0.28 | 73% / 81% | 10.41 ± 1.07 | 55 ms |
+| Palette Thief, vivid 0.5 | 5.77 ± 0.38 | 4.50 ± 0.29 | 79% / 82% | 6.30 ± 0.52 | 154 ms |
+| Pillow fast octree | 6.03 ± 0.35 | 4.86 ± 0.28 | 90% / 97% | 11.66 ± 1.46 | 8 ms |
+| Palette Thief, vivid 1 | 6.27 ± 0.43 | 4.88 ± 0.33 | 92% / 96% | **5.51 ± 0.46** | 146 ms |
+| Pillow median cut | 6.57 ± 0.36 | 5.29 ± 0.31 | 97% / 100% | 13.36 ± 1.32 | 136 ms |
+| colorthief (modified median cut) | 7.57 ± 0.38 | 5.83 ± 0.29 | 100% / 100% | 10.69 ± 1.05 | 295 ms |
+| Pillow maximum coverage | 12.50 ± 0.66 | 9.87 ± 0.56 | 100% / 100% | 11.69 ± 1.00 | 54 ms |
 <!-- /photos:palettes -->
 
-Palette Thief and scikit-learn's k-means in Lab are level: scikit-learn is slightly ahead on average, well inside the margin of error, and Palette Thief is closer on 40–44% of the photos. That is expected, since both run k-means in Lab; scikit-learn's compiled loops are faster. Against everything else Palette Thief wins on most photos: about 10% less error than Pillow's octree, 17–19% less than median cut, 26–28% less than colorthief, and less than half of Pillow's maximum coverage. Clustering in Lab instead of RGB helps by 2–4%. OKLab does slightly worse than Lab here, but this score is itself measured in Lab (CIEDE2000), which favours clustering in Lab.
+Palette Thief and scikit-learn's k-means in Lab are level: scikit-learn is slightly ahead on average, well inside the margin of error, and Palette Thief is closer on 40–44% of the photos. That is expected, since both run k-means in Lab. Against everything else Palette Thief wins on most photos: about 10% less error than Pillow's octree, 17–19% less than median cut, 26–28% less than colorthief, and less than half of Pillow's maximum coverage. Clustering in Lab instead of RGB helps by 2–4%. OKLab does slightly worse than Lab here, but this score is itself measured in Lab (CIEDE2000), which favours clustering in Lab.
+
+**Vivid colours.** A palette weighted by area can leave out the colours people notice first: a red door, a yellow sign, the blue in stained glass. The "Vivid colours" column scores each palette on the photo's most colourful 2% of pixels. With `vivid=0.5` that error drops by 19% (7.80 to 6.30) for 5% more overall error, and with `vivid=1` by 29%, the best of any method in the table. Shares are still measured on unweighted pixels, so a vivid accent shows up as the small share it really is.
+
+![Three photos, each with its 6 colours at vivid 0 and at vivid 1: the stained glass gains its gold, red and blue, the town its red timbers and green shutters.](assets/vivid.jpg)
+
+<!-- photos:vivid-credits -->
+<sub>Photos: [Saint Joseph Church (Macon, GA) - stained glass, Ss. Teresa of Ávila & Bridget of Kildare](https://commons.wikimedia.org/wiki/File:Saint_Joseph_Church_(Macon,_GA)_-_stained_glass,_Ss._Teresa_of_%C3%81vila_%26_Bridget_of_Kildare.jpg) by Nheyob (CC0); [Marktbreit BW 9](https://commons.wikimedia.org/wiki/File:Marktbreit_BW_9.jpg) by Berthold Werner (Public domain); [Reformierte Kirche Scuol. 15-09-2023. (actm.) 02](https://commons.wikimedia.org/wiki/File:Reformierte_Kirche_Scuol._15-09-2023._(actm.)_02.jpg) by Agnes Monkelbaan (CC0).</sub>
+<!-- /photos:vivid-credits -->
 
 **Recolouring.** 100 random pairs of photos, the target repainted in the source's colours, against the two classic methods: Reinhard's colour transfer (2001), which matches each Lab channel's mean and spread, and per-channel histogram matching. Two scores pull against each other: how close the result's colours are to the source's (sliced Wasserstein distance in Lab) and how much of the target's structure survives (SSIM on lightness). Every method can be dialled back, Palette Thief with `strength` or `lightness` and the others by mixing their result with the original, so the fair comparison is at equal structure:
 
@@ -140,30 +154,30 @@ Palette Thief and scikit-learn's k-means in Lab are level: scikit-learn is sligh
 <!-- photos:recolouring -->
 | Method | Colour distance to the source ↓ | Structure kept (SSIM) ↑ | Grain | Time per photo |
 | --- | --- | --- | --- | --- |
-| (photo left as it is) | 13.7 ± 1.1 | 1.000 | 1.00× | |
-| **Palette Thief (optimal transport)** | 5.8 ± 0.5 | 0.941 ± 0.016 | 0.95× | 0.77 s |
-| Palette Thief, lightness followed fully | 3.6 ± 0.4 | 0.843 ± 0.028 | 0.90× | 0.78 s |
-| Palette Thief, lightness kept | 9.0 ± 0.9 | 0.999 ± 0.001 | 1.00× | 0.78 s |
-| Palette Thief at strength 0.5 | 9.2 ± 0.7 | 0.974 ± 0.010 | 0.97× | 0.78 s |
-| Palette Thief, not smoothed | 5.6 ± 0.5 | 0.922 ± 0.017 | 0.98× | 0.37 s |
-| Palette Thief 0.1 (pairing by lightness rank) | 7.8 ± 0.9 | 0.917 ± 0.015 | 0.96× | 0.64 s |
-| Reinhard colour transfer | 5.1 ± 0.4 | 0.862 ± 0.026 | 0.99× | 0.19 s |
-| Reinhard at 50% | 8.5 ± 0.6 | 0.947 ± 0.015 | 0.99× | 0.34 s |
-| Lab histogram matching | 2.8 ± 0.2 | 0.731 ± 0.033 | 1.28× | 0.38 s |
-| Lab histogram matching at 50% | 7.5 ± 0.6 | 0.897 ± 0.018 | 1.08× | 0.52 s |
+| (photo left as it is) | 13.9 ± 1.0 | 1.000 | 1.00× | |
+| **Palette Thief (optimal transport)** | 6.0 ± 0.5 | 0.951 ± 0.010 | 0.94× | 0.55 s |
+| Palette Thief, lightness followed fully | 3.9 ± 0.3 | 0.852 ± 0.024 | 0.88× | 0.55 s |
+| Palette Thief, lightness kept | 9.1 ± 0.8 | 0.999 ± 0.000 | 1.00× | 0.57 s |
+| Palette Thief at strength 0.5 | 9.3 ± 0.6 | 0.982 ± 0.005 | 0.97× | 0.56 s |
+| Palette Thief, not smoothed | 5.8 ± 0.5 | 0.933 ± 0.011 | 0.97× | 0.25 s |
+| Palette Thief 0.1 (pairing by lightness rank) | 7.8 ± 0.8 | 0.932 ± 0.012 | 0.99× | 0.56 s |
+| Reinhard colour transfer | 5.5 ± 0.4 | 0.872 ± 0.022 | 0.97× | 0.13 s |
+| Reinhard at 50% | 8.7 ± 0.5 | 0.956 ± 0.010 | 0.98× | 0.25 s |
+| Lab histogram matching | 2.9 ± 0.3 | 0.731 ± 0.032 | 1.23× | 0.34 s |
+| Lab histogram matching at 50% | 7.7 ± 0.5 | 0.902 ± 0.014 | 1.05× | 0.46 s |
 <!-- /photos:recolouring -->
 
-Palette Thief's line is above and to the left of both others: at any amount of structure kept, its colours are closer to the source's. At its default it keeps as much structure as Reinhard at 50% (SSIM 0.94 against 0.95) and is about a third closer to the source (5.8 against 8.5); at Reinhard's full-strength structure (0.86) it is about a fifth closer. The default also beats 0.1's transfer on both scores at once (5.8 and 0.94 against 7.8 and 0.92). Histogram matching still gets closest to the source's colours, at the cost of about a quarter more grain and the least structure.
+Palette Thief's line is above and to the left of both others: at any amount of structure kept, its colours are closer to the source's. At its default it keeps about as much structure as Reinhard at 50% (SSIM 0.95 against 0.96) and is about 30% closer to the source (6.0 against 8.7); at Reinhard's full-strength structure (0.87) it is about a fifth closer. The default also beats 0.1's transfer on both scores at once (6.0 and 0.95 against 7.8 and 0.93). Histogram matching still gets closest to the source's colours, at the cost of about a fifth more grain and the least structure.
 
 **Speed and memory**, on the CPU of a mid-range laptop (Ryzen 7 5825U). Memory is the peak above the input image, including the result.
 
 <!-- photos:speed -->
 | Image | `palette` | `posterise` | `transfer` |
 | --- | --- | --- | --- |
-| 600 × 400 (0.25 MP) | 0.09 s, 2 MiB | 0.12 s, 73 MiB | 0.44 s, 63 MiB |
-| 1200 × 800 (1 MP) | 0.07 s, 2 MiB | 0.49 s, 85 MiB | 1.22 s, 89 MiB |
-| 2400 × 1600 (4 MP) | 0.05 s, 2 MiB | 1.97 s, 117 MiB | 4.18 s, 159 MiB |
-| 4200 × 2800 (12 MP) | 0.07 s, 2 MiB | 5.71 s, 359 MiB | 11.92 s, 339 MiB |
+| 600 × 400 (0.25 MP) | 0.08 s, 2 MiB | 0.04 s, 17 MiB | 0.27 s, 37 MiB |
+| 1200 × 800 (1 MP) | 0.07 s, 2 MiB | 0.16 s, 29 MiB | 0.62 s, 66 MiB |
+| 2400 × 1600 (4 MP) | 0.04 s, 2 MiB | 0.66 s, 117 MiB | 1.67 s, 158 MiB |
+| 4200 × 2800 (12 MP) | 0.08 s, 2 MiB | 2.06 s, 359 MiB | 4.53 s, 376 MiB |
 <!-- /photos:speed -->
 
 `palette` samples 6,000 pixels, so its cost doesn't grow with the picture. `posterise` and `transfer` touch every pixel, in chunks; a 12-megapixel result is itself 269 MiB.
@@ -206,7 +220,7 @@ Without smoothing, going from a muted palette to a high-contrast one tripled the
 - Clusters are paired by lightness alone, so a hue can land somewhere unexpected: in the neon row the sunset's sun becomes mint, because mint is the neon palette's colour of matching brightness.
 - Smoothing follows edges in lightness. Two neighbouring areas of equal lightness but different colour can blend slightly at their border.
 - Transfer averages the colours a cluster receives, so a palette with many similar colours can come out a little flatter than the source. Clusters are global: a colour is matched the same way everywhere in the picture, not by what it shows (sky, skin, foliage).
-- Everything is NumPy, with no compiled code. k-means is slower than scikit-learn's (54 against 38 ms per photo), and a 12-megapixel transfer takes about 12 seconds.
+- Everything is NumPy, with no compiled code. A 12-megapixel transfer takes about 4.5 seconds on a mid-range laptop CPU.
 - Scores are formulas (CIEDE2000, sliced Wasserstein distance, SSIM). Judgements from people would make the recolouring comparison stronger.
 
 ## Development
