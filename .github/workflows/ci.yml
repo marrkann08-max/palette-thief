@@ -41,7 +41,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           allow-prereleases: true
-      - run: pip install -e ".[app]" pytest
+      - run: pip install -e ".[app]" pytest hypothesis
       - run: pytest
       - name: Smoke-test the command
         run: |
