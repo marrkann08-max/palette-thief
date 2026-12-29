@@ -10,6 +10,7 @@ defaults, so a result looks the same whichever one made it.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -94,6 +95,15 @@ def compute(source: np.ndarray, target: np.ndarray, s: Settings):
     return colours, shares, result
 
 
+def free_name(stem: str = "palette_thief", folder: str = ".") -> str:
+    """The first of stem.png, stem-2.png, ... that doesn't exist yet, so saving never overwrites."""
+    name, n = f"{stem}.png", 1
+    while (Path(folder) / name).exists():
+        n += 1
+        name = f"{stem}-{n}.png"
+    return str(Path(folder) / name)
+
+
 def to_surface(img):
     small = Image.fromarray(to_uint8(img[..., :3]))
     small.thumbnail(PANE)
@@ -152,8 +162,9 @@ class App:
                 self.source = SCENES[names[self.scene_i]]()
                 self.target = SCENES[names[(self.scene_i + 1) % len(names)]]()
             elif key == "s":
-                save_image(self.result, "palette_thief.png")
-                self.message = "Saved palette_thief.png"
+                name = free_name()
+                save_image(self.result, name)
+                self.message = f"Saved {name}"
                 return
             else:
                 new = step(self.settings, key)

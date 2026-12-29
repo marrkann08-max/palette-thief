@@ -55,3 +55,11 @@ def test_window_opens_and_handles_keys(monkeypatch, tmp_path):
         assert app.message.startswith("Couldn't open")
     finally:
         pygame.quit()
+
+
+def test_saving_never_overwrites(tmp_path):
+    from palette_thief.app import free_name
+    assert free_name(folder=str(tmp_path)).endswith("palette_thief.png")
+    (tmp_path / "palette_thief.png").write_bytes(b"x")
+    (tmp_path / "palette_thief-2.png").write_bytes(b"x")
+    assert free_name(folder=str(tmp_path)).endswith("palette_thief-3.png")

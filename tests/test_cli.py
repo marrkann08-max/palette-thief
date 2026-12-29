@@ -142,3 +142,42 @@ def test_batch_gives_same_named_pictures_different_files(tmp_path, capsys):
     assert sorted(p.name.lower() for p in out.iterdir()) == ["photo-2.png", "photo.png"]
     assert main(["extract", a, b, "-d", str(out / "palettes")]) == 0
     assert len(list((out / "palettes").iterdir())) == 2
+
+
+def test_existing_output_is_not_overwritten(tmp_path, capsys):
+    out = tmp_path / "out.png"
+    out.write_bytes(b"keep me")
+    with pytest.raises(SystemExit):
+        main(["transfer", "scene:neon", "scene:sunset", "-o", str(out), "-k", "3"])
+    assert out.read_bytes() == b"keep me"
+    assert "--force" in capsys.readouterr().err
+    assert main(["transfer", "scene:neon", "scene:sunset", "-o", str(out), "-k", "3", "--force"]) == 0
+    assert out.read_bytes() != b"keep me"
+
+
+def test_existing_palette_file_is_not_overwritten(tmp_path):
+    out = tmp_path / "p.css"
+    out.write_text("old")
+    with pytest.raises(SystemExit):
+        main(["extract", "scene:neon", "-o", str(out)])
+    assert out.read_text() == "old"
+
+
+def test_output_never_replaces_an_input(tmp_path, capsys):
+    from palette_thief import save_image
+    from palette_thief.scenes import SCENES
+    pic = tmp_path / "pic.png"
+    save_image(SCENES["forest"](), pic)
+    before = pic.read_bytes()
+    with pytest.raises(SystemExit):
+        main(["transfer", "scene:neon", str(pic), "-o", str(pic), "--force", "-k", "3"])
+    assert pic.read_bytes() == before
+    assert "input" in capsys.readouterr().err
+
+
+def test_batch_skips_existing_outputs(tmp_path, capsys):
+    (tmp_path / "sunset.png").write_bytes(b"keep")
+    code = main(["transfer", "scene:neon", "scene:sunset", "scene:forest", "-d", str(tmp_path), "-k", "3"])
+    assert code == 1
+    assert (tmp_path / "sunset.png").read_bytes() == b"keep"
+    assert (tmp_path / "forest.png").exists()

@@ -105,6 +105,19 @@ def _out_paths(out_dir: str | None, images: list[str], suffix: str) -> list[Path
     return paths
 
 
+def _check_output(path, args, inputs) -> None:
+    """Refuse to overwrite a file unless --force, and never write over one of the input pictures."""
+    path = Path(path)
+    if not path.exists():
+        return
+    resolved = path.resolve()
+    for image in inputs:
+        if not image.startswith("scene:") and Path(image).exists() and Path(image).resolve() == resolved:
+            raise FileExistsError(f"{path} is one of the input pictures; choose another output name")
+    if not args.force:
+        raise FileExistsError(f"{path} already exists; use --force to overwrite it")
+
+
 def cmd_extract(args) -> int:
     if len(args.image) > 1 and args.output:
         raise ValueError("with several images, use -d/--out-dir instead of -o")
@@ -130,6 +143,7 @@ def cmd_extract(args) -> int:
         text = export(colours, shares, fmt, name=args.name or "palette")
         path = paths[i] or args.output
         if path:
+            _check_output(path, args, args.image)
             Path(path).write_text(text, encoding="utf-8")
             if len(args.image) == 1:
                 print(f"Wrote {len(colours)} colours to {path} ({fmt})", file=sys.stderr)
@@ -152,13 +166,14 @@ def _repaint(args, mode: str) -> int:
     paths = _out_paths(args.out_dir, args.target, ".png")
 
     def one(i, image):
+        path = paths[i] or args.output
+        _check_output(path, args, [args.source, *args.target])
         target = load_image(image, max_side=args.max_size, alpha=True)
         if mode == "transfer":
             result = transfer(target, colours, seed=args.seed, smooth=not args.no_smooth, strength=args.strength,
                               source_shares=shares, match=args.match, lightness=args.lightness, gamut=args.gamut)
         else:
             result = posterise(target, colours)
-        path = paths[i] or args.output
         save_image(result, path)
         if len(args.target) == 1:
             print(f"Saved {path}", file=sys.stderr)
@@ -186,6 +201,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("-k", "--colours", "--colors", type=_colour_count, default=6, metavar="N",
                         help="number of colours (default: 6)")
         sp.add_argument("--seed", type=int, default=0, help="random seed, for repeatable palettes (default: 0)")
+        sp.add_argument("--force", action="store_true", help="overwrite output files that already exist")
         sp.add_argument("--vivid", type=_strength, default=0.0, metavar="V",
                         help="favour colourful pixels, from 0 (colours by area, the default) to 1, so small striking "
                              "colours get a place in the palette")
