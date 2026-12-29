@@ -553,6 +553,8 @@ def transport_plan(a: np.ndarray, b: np.ndarray, cost: np.ndarray) -> np.ndarray
     cost = np.asarray(cost, dtype=float)
     if a.sum() <= 0 or b.sum() <= 0 or cost.shape != (len(a), len(b)):
         raise ValueError("transport_plan needs two non-empty sets of masses and a cost of shape (len(a), len(b))")
+    if not (np.isfinite(a).all() and np.isfinite(b).all() and np.isfinite(cost).all()):
+        raise ValueError("transport_plan needs finite masses and costs (found NaN or infinity)")
     a, b = a / a.sum(), b / b.sum()
     n, m = cost.shape
     flow = np.zeros((n, m))

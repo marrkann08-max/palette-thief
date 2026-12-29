@@ -2,7 +2,12 @@
 from __future__ import annotations
 
 import io
+import struct
+import zlib
+from collections.abc import Callable
+from functools import wraps
 from pathlib import Path
+from typing import TypeVar
 
 import numpy as np
 from PIL import Image, ImageCms, ImageOps
@@ -10,6 +15,25 @@ from PIL import Image, ImageCms, ImageOps
 from .scenes import SCENES
 
 SCENE_PREFIX = "scene:"
+
+# What Pillow's decoders raise on a damaged file besides OSError: found by fuzzing (tests/test_fuzz.py).
+_DECODE_ERRORS = (struct.error, zlib.error, SyntaxError, EOFError, IndexError, KeyError, TypeError, ZeroDivisionError,
+                  OverflowError, MemoryError, Image.DecompressionBombError)
+
+F = TypeVar("F", bound=Callable)
+
+
+def _readable(fn: F) -> F:
+    """A damaged or hostile file raises OSError naming the file, whatever the decoder tripped over inside."""
+
+    @wraps(fn)
+    def wrapper(source, *args, **kwargs):
+        try:
+            return fn(source, *args, **kwargs)
+        except _DECODE_ERRORS as e:
+            raise OSError(f"could not read {source}: the file is damaged or not a picture ({type(e).__name__}: {e})") from e
+
+    return wrapper  # type: ignore[return-value]
 
 _SRGB = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB"))
 
@@ -50,6 +74,7 @@ def to_srgb(img: Image.Image, keep_alpha: bool = False) -> Image.Image:
     return img.convert(mode)
 
 
+@_readable
 def load_image(source: str | Path, max_side: int | None = None, alpha: bool = False) -> np.ndarray:
     """Load an image file (or a demo scene such as ``"scene:sunset"``) as floats in [0, 1], in sRGB.
 
@@ -96,6 +121,7 @@ def save_image(img: np.ndarray, path: str | Path) -> None:
 _FRAME_TYPES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif"}
 
 
+@_readable
 def load_frames(source: str | Path, max_side: int | None = None) -> tuple[list[np.ndarray], dict]:
     """Every frame of an animated GIF, WebP or PNG, or every picture in a folder (sorted by name).
 
