@@ -62,7 +62,8 @@ self.onmessage = async ({ data }) => {
     } else {
       const out = job.kind === "posterise"
         ? posterise(rgb, job.colours)
-        : transfer(rgb, job.h, job.w, job.colours, { smooth: job.smooth, alpha, strength: job.strength });
+        : transfer(rgb, job.h, job.w, job.colours,
+          { smooth: job.smooth, alpha, strength: job.strength, lightness: job.lightness, shares: job.shares, match: job.match });
       const packed = pack(out, bytes);
       self.postMessage({ id, result: packed.buffer }, [packed.buffer]);
     }

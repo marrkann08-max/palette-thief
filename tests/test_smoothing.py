@@ -59,8 +59,9 @@ def _grain(img):
 def test_smoothed_transfer_does_not_amplify_grain():
     sunset, neon = SCENES["sunset"](), SCENES["neon"]()
     colours = palette(neon, 6)[0]
-    raw = transfer(sunset, colours, smooth=False)
-    smooth = transfer(sunset, colours)
+    # 0.1's pairing at full lightness, where the grain problem was found
+    raw = transfer(sunset, colours, smooth=False, match="rank", lightness=1)
+    smooth = transfer(sunset, colours, match="rank", lightness=1)
     assert _grain(raw) > 2 * _grain(sunset)
     assert _grain(smooth) < 1.3 * _grain(sunset)
 

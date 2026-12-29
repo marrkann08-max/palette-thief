@@ -21,10 +21,10 @@ out.fewPalette = P.palette(arr(few.rgb), 6, 0, few.alpha ? Float64Array.from(few
 out.fewTransfer = Array.from(P.transfer(arr(few.rgb), few.h, few.w, job.colours,
   { alpha: few.alpha ? Float64Array.from(few.alpha.flat()) : null }));
 const fewAlpha = few.alpha ? Float64Array.from(few.alpha.flat()) : null;
-out.fewMatches = Object.fromEntries(["transport", "spread", "lightness"].map((match) => [match,
-  Array.from(P.transfer(arr(few.rgb), few.h, few.w, job.colours, { alpha: fewAlpha, shares: job.shares, match, smooth: false }))]));
+out.fewMatches = Object.fromEntries(["transport", "rank"].flatMap((match) => [0, 0.5, 1].map((lightness) => [`${match}-${lightness}`,
+  Array.from(P.transfer(arr(few.rgb), few.h, few.w, job.colours, { alpha: fewAlpha, shares: job.shares, match, lightness, smooth: false }))])));
 out.plans = job.plans.map(({ a, b, cost }) => Array.from(P.transportPlan(a, b, Float64Array.from(cost.flat()))));
-out.spread = Array.from(P.transfer(img, h, w, job.colours, { shares: job.shares, match: "spread" }));
+out.rankFull = Array.from(P.transfer(img, h, w, job.colours, { shares: job.shares, match: "rank", lightness: 1 }));
 try { P.palette(arr(few.rgb), 3, 0, new Float64Array(few.h * few.w)); out.allTransparent = "no error"; }
 catch (e) { out.allTransparent = e.message; }
 process.stdout.write(JSON.stringify(out));

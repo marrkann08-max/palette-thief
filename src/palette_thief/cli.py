@@ -139,7 +139,7 @@ def _repaint(args, mode: str) -> int:
         target = load_image(image, max_side=args.max_size, alpha=True)
         if mode == "transfer":
             result = transfer(target, colours, seed=args.seed, smooth=not args.no_smooth, strength=args.strength,
-                              source_shares=shares, match=args.match)
+                              source_shares=shares, match=args.match, lightness=args.lightness)
         else:
             result = posterise(target, colours)
         path = _out_path(args.out_dir, image, ".png") if args.out_dir else args.output
@@ -199,12 +199,13 @@ def build_parser() -> argparse.ArgumentParser:
                             help="skip the edge-aware smoothing of colour shifts (faster, but grainier)")
             sp.add_argument("--strength", type=_strength, default=1.0, metavar="S",
                             help="how far to move towards the palette, from 0 (unchanged) to 1 (full, the default)")
-            sp.add_argument("--match", choices=["transport", "spread", "lightness"], default="transport",
+            sp.add_argument("--match", choices=["transport", "rank"], default="transport",
                             help="how target colours are paired with the palette: transport (optimal transport, weighted by how "
-                                 "much of each picture a colour covers; the default), spread (the same, but a colour can split "
-                                 "across several; closest to the source), lightness (darkest with darkest; the gentlest)")
+                                 "much of each picture a colour covers; the default) or rank (darkest with darkest, as in 0.1)")
+            sp.add_argument("--lightness", type=_strength, default=0.5, metavar="L",
+                            help="how far lightness follows the palette, from 0 (keep the picture's shading) to 1; default 0.5")
         else:
-            sp.set_defaults(no_smooth=False, strength=1.0, match="transport")
+            sp.set_defaults(no_smooth=False, strength=1.0, match="transport", lightness=0.5)
         common(sp)
         sp.set_defaults(func=lambda a, m=mode: _repaint(a, m))
 

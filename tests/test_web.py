@@ -86,10 +86,10 @@ def test_transfer_looks_the_same(run, smooth, strength, key):
     assert core.delta_e(js, transfer(image, colours, smooth=smooth, strength=strength), "ciede2000") < 1.5
 
 
-def test_spread_with_shares_looks_the_same(run):
+def test_rank_at_full_lightness_looks_the_same(run):
     _, out, _, _, image, colours, shares = run
-    js = np.reshape(out["spread"], image.shape)
-    assert core.delta_e(js, transfer(image, colours, source_shares=shares, match="spread"), "ciede2000") < 1.5
+    js = np.reshape(out["rankFull"], image.shape)
+    assert core.delta_e(js, transfer(image, colours, source_shares=shares, match="rank", lightness=1), "ciede2000") < 1.5
 
 
 def test_transport_plans_match_exactly(run):
@@ -99,12 +99,13 @@ def test_transport_plans_match_exactly(run):
         np.testing.assert_allclose(np.reshape(js, py.shape), py, atol=1e-12)
 
 
-@pytest.mark.parametrize("match", ["transport", "spread", "lightness"])
-def test_every_match_is_exact_when_the_clusters_are(run, match):
+@pytest.mark.parametrize("match", ["transport", "rank"])
+@pytest.mark.parametrize("lightness", [0, 0.5, 1])
+def test_every_match_is_exact_when_the_clusters_are(run, match, lightness):
     # FEW has three flat colours, so both sides find the same clusters and must agree exactly.
     job, out, *_, colours, shares = run
-    js = np.reshape(out["fewMatches"][match], (12, 12, 3))
-    py = transfer(FEW, colours, source_shares=shares, match=match, smooth=False)
+    js = np.reshape(out["fewMatches"][f"{match}-{lightness}"], (12, 12, 3))
+    py = transfer(FEW, colours, source_shares=shares, match=match, lightness=lightness, smooth=False)
     np.testing.assert_allclose(js, py[..., :3], atol=1e-6)
 
 

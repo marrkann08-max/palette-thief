@@ -85,6 +85,7 @@
   .compare:not(.ready) .divider, .compare:not(.ready) .tag, .compare:not(.ready) input { display: none; }
 
   .options { display: grid; gap: 10px; }
+  .options select { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-height: 32px; }
   .options[hidden] { display: none; }
   .status { font-size: 13px; color: var(--muted); min-height: 1.5em; }
   .toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
@@ -151,6 +152,11 @@
       </div>
       <div id="transfer-options" class="options">
         <div class="slider"><label for="strength">Strength</label><input type="range" id="strength" min="0" max="100" value="100" step="5"><output id="strength-out" for="strength">100%</output></div>
+        <div class="slider"><label for="lightness">Lightness</label><input type="range" id="lightness" min="0" max="100" value="50" step="5"><output id="lightness-out" for="lightness">50%</output></div>
+        <div class="slider"><label for="match">Matching</label><select id="match">
+          <option value="transport" selected>Optimal transport</option>
+          <option value="rank">By lightness rank (0.1)</option>
+        </select><span></span></div>
         <label class="toggle"><input type="checkbox" id="smooth" checked> Smooth grain (edge-aware guided filter)</label>
       </div>
       <div class="compare" id="compare">
@@ -165,7 +171,7 @@
 
   <section class="how" aria-label="How it works">
     <div><h3>Why Lab, not RGB</h3><p>Two greens can be far apart in RGB and look the same, while a small RGB step in the blues is very visible. Clustering in CIELAB gives palettes up to 14% closer to the picture on drawn scenes, and 2–4% closer across 100 real photos (CIEDE2000).</p></div>
-    <div><h3>k-means++</h3><p>Each starting centre is picked far from the ones already chosen, so the clusters spread over the picture's colours. Written from scratch, with no machine-learning library.</p></div>
+    <div><h3>Optimal transport</h3><p>Colours are paired by solving a transport problem: the cheapest way to turn the picture's colours into the palette's, in the amounts each picture uses. A sky that fills half the photo can't all become a colour that covers 5% of the source. Solved exactly, in your browser.</p></div>
     <div><h3>Transfer without grain</h3><p>Every pixel moves by its cluster's shift in Lab. A guided filter, steered by the picture's own lightness, smooths those shifts except at real edges, so noise isn't turned into speckle.</p></div>
   </section>
 

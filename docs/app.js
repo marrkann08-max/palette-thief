@@ -145,8 +145,8 @@ async function repaint() {
   const token = ++repaintToken, t0 = performance.now();
   const { rgba, w, h } = state.target;
   $("status").textContent = "Repainting…";
-  const job = { kind: state.mode, h, w, colours: state.pal.colours, smooth: $("smooth").checked,
-                strength: +$("strength").value / 100 };
+  const job = { kind: state.mode, h, w, colours: state.pal.colours, shares: state.pal.shares, smooth: $("smooth").checked,
+                strength: +$("strength").value / 100, lightness: +$("lightness").value / 100, match: $("match").value };
   const out = new Uint8ClampedArray(await run(job, rgba));
   if (token !== repaintToken) return;   // a newer request has started
   draw($("after"), out, w, h);
@@ -211,11 +211,12 @@ for (const mode of ["transfer", "posterise"]) {
   });
 }
 $("smooth").addEventListener("change", () => repaint().catch(report));
-let strengthTimer;
-$("strength").addEventListener("input", () => {
-  $("strength-out").textContent = `${$("strength").value}%`;
-  clearTimeout(strengthTimer);
-  strengthTimer = setTimeout(() => repaint().catch(report), 120);
+let sliderTimer;
+$("match").addEventListener("change", () => repaint().catch(report));
+for (const id of ["strength", "lightness"]) $(id).addEventListener("input", () => {
+  $(`${id}-out`).textContent = `${$(id).value}%`;
+  clearTimeout(sliderTimer);
+  sliderTimer = setTimeout(() => repaint().catch(report), 120);
 });
 
 $("tabs").addEventListener("click", (e) => {

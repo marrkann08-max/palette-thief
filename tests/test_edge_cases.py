@@ -57,7 +57,7 @@ def test_one_pixel_image():
 def test_transfer_onto_a_flat_or_two_colour_target():
     colours, _ = palette(SCENES["neon"](), 6)
     flat = np.full((30, 30, 3), 0.5)
-    out = transfer(flat, colours)
+    out = transfer(flat, colours, lightness=1)
     np.testing.assert_allclose(out, np.broadcast_to(colours[0], out.shape), atol=1e-6)   # takes the most common colour
     two = np.zeros((30, 30, 3))
     two[:, 15:] = 1.0

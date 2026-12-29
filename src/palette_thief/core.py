@@ -331,7 +331,7 @@ def _blended_shift(lab: np.ndarray, centres: np.ndarray, shift: np.ndarray) -> n
     return w @ shift
 
 
-_MATCHES = ("transport", "spread", "lightness")
+_MATCHES = ("transport", "rank")
 _LIGHTNESS_WEIGHT = 3.0   # in the matching cost, a step in lightness counts three times a step in hue
 
 
@@ -405,58 +405,26 @@ def transport_plan(a: np.ndarray, b: np.ndarray, cost: np.ndarray) -> np.ndarray
     return np.maximum(flow, 0)
 
 
-def _shift_function(lab_sample: np.ndarray, centres: np.ndarray, labels: np.ndarray, src: np.ndarray,
-                    shares: np.ndarray, match: str):
-    """Return f(lab (n, 3)) -> shift (n, 3): how far each pixel moves in Lab before smoothing."""
+def _cluster_shifts(centres: np.ndarray, labels: np.ndarray, src: np.ndarray, shares: np.ndarray, match: str) -> np.ndarray:
+    """How far each target cluster moves in Lab, (kt, 3), before strength and lightness scaling."""
     kt, k = len(centres), len(src)
-    if kt == 1 and match != "spread":
-        shift = src[np.argmax(shares)][None] - centres   # a one-colour target takes the palette's most common colour
-        return lambda lab: _blended_shift(lab, centres, shift)
-    if match == "lightness":
+    if kt == 1:
+        return src[np.argmax(shares)][None] - centres   # a one-colour target takes the palette's most common colour
+    if match == "rank":
         t_order, s_order = np.argsort(centres[:, 0]), np.argsort(src[:, 0])
         ranks = np.round(np.arange(kt) * (k - 1) / (kt - 1)).astype(int)
         shift = np.empty((kt, 3))
         shift[t_order] = src[s_order[ranks]] - centres[t_order]
-        return lambda lab: _blended_shift(lab, centres, shift)
-
+        return shift
     weight = np.array([_LIGHTNESS_WEIGHT, 1.0, 1.0])
     cost = (((centres[:, None] - src[None]) ** 2) * weight).sum(-1)
     plan = transport_plan(np.bincount(labels, minlength=kt) / len(labels), shares, cost)
-    if match == "transport":
-        shift = plan @ src / plan.sum(1, keepdims=True) - centres
-        return lambda lab: _blended_shift(lab, centres, shift)
-
-    # "spread": each cluster's pixels are shared out among the colours the plan sends them to,
-    # darker pixels to darker colours, along a smooth curve from the pixel's lightness rank in
-    # its cluster to a colour.
-    s_order = np.argsort(src[:, 0])
-    curves = []
-    for i in range(kt):
-        lightness = np.sort(lab_sample[labels == i, 0])
-        row = plan[i, s_order] / plan[i].sum()
-        edges = np.concatenate([[0.0], np.cumsum(row)])
-        keep = row > 1e-4
-        curves.append((lightness, ((edges[:-1] + edges[1:]) / 2)[keep], src[s_order][keep]))
-
-    def spread(lab):
-        d = _sq_dists(lab, centres)
-        w = np.exp(-(d - d.min(1, keepdims=True)) / 60.0)
-        w /= w.sum(1, keepdims=True)
-        out = np.zeros_like(lab)
-        for i, (lightness, at, colours) in enumerate(curves):
-            if len(at) == 1 or len(lightness) == 0:
-                colour = colours[:1]
-            else:
-                q = np.searchsorted(lightness, lab[:, 0]) / len(lightness)
-                colour = np.stack([np.interp(q, at, colours[:, c]) for c in range(3)], 1)
-            out += w[:, i:i + 1] * (colour - centres[i])
-        return out
-    return spread
+    return plan @ src / plan.sum(1, keepdims=True) - centres   # each cluster moves to the mean of what it receives
 
 
 def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = None, seed: int = 0,
              smooth: bool = True, strength: float = 1.0, source_shares: np.ndarray | None = None,
-             match: str = "transport") -> np.ndarray:
+             match: str = "transport", lightness: float = 0.5) -> np.ndarray:
     """Repaint ``target`` with another picture's palette, keeping its shading.
 
     Cluster the target into the same number of colours, decide which palette
@@ -473,11 +441,14 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
       average of the colours it receives. The cost of moving a cluster is its
       Lab distance, with lightness counted three times, so shading order mostly
       survives.
-    - ``"spread"``: the same plan, but a cluster sent to several colours is
-      spread across them by lightness instead of averaged. Closest to the
-      source's colours, at some cost to structure.
-    - ``"lightness"``: 0.1's pairing by lightness rank, darkest with darkest. The
-      gentlest change; ignores how much of each picture a colour covers.
+    - ``"rank"``: 0.1's pairing by lightness rank, darkest with darkest. It
+      ignores how much of each picture a colour covers.
+
+    ``lightness`` (0 to 1) is how far lightness follows the palette, while hue
+    and colourfulness move all the way. A photo's shading lives in its
+    lightness, and matching it fully can turn a bright sky dark because the
+    source is dark; 0.5, the default, keeps most of the shading. ``match="rank",
+    lightness=1`` is 0.1's pairing.
 
     Each pixel's shift blends the shifts of its nearest clusters. On a noisy
     pixel that blend flickers, and a high-contrast palette turns the flicker
@@ -495,6 +466,8 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
         raise ValueError("strength must be between 0 (unchanged) and 1 (full transfer)")
     if match not in _MATCHES:
         raise ValueError(f"match must be one of {', '.join(_MATCHES)}")
+    if not 0 <= lightness <= 1:
+        raise ValueError("lightness must be between 0 (keep the target's) and 1 (follow the palette's)")
     sample = sample_pixels(target, seed=seed)
     target, alpha = _as_image(target)
     source_colours = _check_colours(source_colours)
@@ -510,12 +483,11 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
         shares = shares / shares.sum()
     # A target with fewer distinct colours than the palette gets fewer clusters.
     kt = min(k, len(_distinct(sample)[1]))
-    lab_sample = rgb_to_lab(sample)
-    centres, labels, _ = kmeans(lab_sample, kt, seed=seed)
-    base = _shift_function(lab_sample, centres, labels, rgb_to_lab(source_colours), shares, match)
+    centres, labels, _ = kmeans(rgb_to_lab(sample), kt, seed=seed)
+    shift = _cluster_shifts(centres, labels, rgb_to_lab(source_colours), shares, match) * (np.array([lightness, 1.0, 1.0]) * strength)
 
     def shift_of(lab):
-        return base(lab) * strength
+        return _blended_shift(lab, centres, shift)
 
     h, w = target.shape[:2]
     out = np.empty_like(target)

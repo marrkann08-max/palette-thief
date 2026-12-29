@@ -69,7 +69,7 @@ def test_transport_follows_how_much_of_the_source_each_colour_covers():
     img = halves()
     colours = np.array([[0.1, 0.4, 0.1], [0.3, 0.6, 0.2], [0.95, 0.9, 0.2]])   # dark green, mid green, yellow
     shares = np.array([0.25, 0.25, 0.5])
-    out = rgb_to_lab(transfer(img, colours, source_shares=shares, smooth=False))
+    out = rgb_to_lab(transfer(img, colours, source_shares=shares, smooth=False, lightness=1))
     pal = rgb_to_lab(colours)
     # The dark half takes both greens (half the source between them) and the light half the yellow.
     np.testing.assert_allclose(out[0, 0], (pal[0] + pal[1]) / 2, atol=0.5)
@@ -78,17 +78,29 @@ def test_transport_follows_how_much_of_the_source_each_colour_covers():
 
 def test_matches_differ_and_strength_zero_changes_nothing():
     img, colours = SCENES["forest"](), palette(SCENES["sunset"](), 6)
-    results = {m: transfer(img, colours[0], source_shares=colours[1], match=m) for m in ("transport", "spread", "lightness")}
-    assert not np.allclose(results["transport"], results["lightness"])
-    assert not np.allclose(results["transport"], results["spread"])
+    results = {m: transfer(img, colours[0], source_shares=colours[1], match=m) for m in ("transport", "rank")}
+    assert not np.allclose(results["transport"], results["rank"])
     for m in results:
         np.testing.assert_allclose(transfer(img, colours[0], match=m, strength=0), img, atol=1e-9)
+
+
+def test_lightness_zero_keeps_the_shading_and_moves_the_colour():
+    img, (colours, shares) = SCENES["forest"](), palette(SCENES["sunset"](), 6)
+    before = rgb_to_lab(img)
+    after = rgb_to_lab(transfer(img, colours, source_shares=shares, lightness=0))
+    # Lightness can still move a little where a colour leaves the sRGB gamut and is clipped.
+    assert np.abs(after[..., 0] - before[..., 0]).mean() < 1.0
+    assert np.abs(after[..., 1:] - before[..., 1:]).mean() > 5
+    full = rgb_to_lab(transfer(img, colours, source_shares=shares, lightness=1))
+    assert np.abs(full[..., 0] - before[..., 0]).mean() > 5
 
 
 def test_bad_match_and_shares_are_refused():
     img, colours = halves(), np.array([[0, 0, 0], [1, 1, 1.0]])
     with pytest.raises(ValueError, match="match"):
         transfer(img, colours, match="closest")
+    with pytest.raises(ValueError, match="lightness"):
+        transfer(img, colours, lightness=1.5)
     for shares in ([1.0], [1, -1], [0, 0], [np.nan, 1]):
         with pytest.raises(ValueError, match="source_shares"):
             transfer(img, colours, source_shares=shares)

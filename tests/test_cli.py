@@ -80,10 +80,10 @@ def test_transfer_strength_flag(tmp_path):
         main(["transfer", "scene:neon", "scene:sunset", "--strength", "2"])
 
 
-@pytest.mark.parametrize("match", ["transport", "spread", "lightness"])
+@pytest.mark.parametrize("match", ["transport", "rank"])
 def test_transfer_match_flag(tmp_path, match):
     out = tmp_path / f"{match}.png"
-    assert main(["transfer", "scene:neon", "scene:sunset", "-o", str(out), "--match", match, "-k", "4"]) == 0
+    assert main(["transfer", "scene:neon", "scene:sunset", "-o", str(out), "--match", match, "--lightness", "1", "-k", "4"]) == 0
     assert Image.open(out).size == (480, 320)
 
 

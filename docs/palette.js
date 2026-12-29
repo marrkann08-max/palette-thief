@@ -331,25 +331,25 @@ export function transportPlan(a, b, cost) {
 }
 
 const LIGHTNESS_WEIGHT = 3;
-const MATCHES = ["transport", "spread", "lightness"];
+const MATCHES = ["transport", "rank"];
 
-/** A function (lab, i, out, o) that writes pixel i's shift (before strength and smoothing). */
-function shiftFunction(sampleLab, centres, labels, src, shares, match) {
-  const kt = centres.length / 3, k = src.length / 3;
-  const byL = (arr, n) => [...Array(n).keys()].sort((x, y) => arr[3 * x] - arr[3 * y]);
-  const fixed = (shift) => (lab, i, out, o) => blendedShift(lab, i, centres, shift, kt, out, o);
-  if (kt === 1 && match !== "spread") {
+/** How far each target cluster moves in Lab (3 * kt), before strength and lightness scaling. */
+function clusterShifts(centres, labels, src, shares, match) {
+  const kt = centres.length / 3, k = src.length / 3, shift = new Float64Array(3 * kt);
+  if (kt === 1) {
     let top = 0;
     shares.forEach((v, j) => { if (v > shares[top]) top = j; });
-    return fixed(Float64Array.from([0, 1, 2], (c) => src[3 * top + c] - centres[c]));
+    for (let c = 0; c < 3; c++) shift[c] = src[3 * top + c] - centres[c];   // the palette's most common colour
+    return shift;
   }
-  if (match === "lightness") {
-    const tOrder = byL(centres, kt), sOrder = byL(src, k), shift = new Float64Array(3 * kt);
+  if (match === "rank") {
+    const byL = (arr, n) => [...Array(n).keys()].sort((x, y) => arr[3 * x] - arr[3 * y]);
+    const tOrder = byL(centres, kt), sOrder = byL(src, k);
     tOrder.forEach((tj, n) => {
       const sj = sOrder[Math.round(n * (k - 1) / (kt - 1))];
       for (let c = 0; c < 3; c++) shift[3 * tj + c] = src[3 * sj + c] - centres[3 * tj + c];
     });
-    return fixed(shift);
+    return shift;
   }
   const wt = [LIGHTNESS_WEIGHT, 1, 1], cost = new Float64Array(kt * k);
   for (let i = 0; i < kt; i++) for (let j = 0; j < k; j++) {
@@ -360,80 +360,33 @@ function shiftFunction(sampleLab, centres, labels, src, shares, match) {
   const count = new Array(kt).fill(0);
   for (const l of labels) count[l]++;
   const plan = transportPlan(count.map((v) => v / labels.length), shares, cost);
-  const rowSum = (i) => { let t = 0; for (let j = 0; j < k; j++) t += plan[i * k + j]; return t; };
-  if (match === "transport") {
-    const shift = new Float64Array(3 * kt);
-    for (let i = 0; i < kt; i++) {
-      const r = rowSum(i);
-      for (let c = 0; c < 3; c++) {
-        let t = 0;
-        for (let j = 0; j < k; j++) t += plan[i * k + j] * src[3 * j + c];
-        shift[3 * i + c] = t / r - centres[3 * i + c];
-      }
+  for (let i = 0; i < kt; i++) {   // each cluster moves to the mean of the colours it receives
+    let r = 0;
+    for (let j = 0; j < k; j++) r += plan[i * k + j];
+    for (let c = 0; c < 3; c++) {
+      let t = 0;
+      for (let j = 0; j < k; j++) t += plan[i * k + j] * src[3 * j + c];
+      shift[3 * i + c] = t / r - centres[3 * i + c];
     }
-    return fixed(shift);
   }
-  // "spread": each cluster shared out among its colours by lightness rank, along a smooth curve
-  const sOrder = byL(src, k), curves = [];
-  for (let i = 0; i < kt; i++) {
-    const light = [];
-    labels.forEach((l, n) => { if (l === i) light.push(sampleLab[3 * n]); });
-    light.sort((x, y) => x - y);
-    const r = rowSum(i), at = [], cols = [];
-    let edge = 0;
-    for (const j of sOrder) {
-      const share = plan[i * k + j] / r;
-      if (share > 1e-4) { at.push(edge + share / 2); cols.push([src[3 * j], src[3 * j + 1], src[3 * j + 2]]); }
-      edge += share;
-    }
-    curves.push({ light, at, cols });
-  }
-  const d = new Float64Array(kt);
-  return (lab, i, out, o) => {
-    let dmin = Infinity, wsum = 0;
-    for (let j = 0; j < kt; j++) { d[j] = sqDist(lab, i, centres, 3 * j); if (d[j] < dmin) dmin = d[j]; }
-    out[o] = out[o + 1] = out[o + 2] = 0;
-    for (let j = 0; j < kt; j++) {
-      const wj = Math.exp(-(d[j] - dmin) / 60);
-      wsum += wj;
-      const { light, at, cols } = curves[j];
-      let colour = cols[0];
-      if (at.length > 1 && light.length > 0) {
-        let lo = 0, hi = light.length;   // searchsorted, left side
-        while (lo < hi) { const mid = (lo + hi) >> 1; if (light[mid] < lab[i]) lo = mid + 1; else hi = mid; }
-        const q = lo / light.length;
-        if (q <= at[0]) colour = cols[0];
-        else if (q >= at[at.length - 1]) colour = cols[cols.length - 1];
-        else {
-          let s2 = 0;
-          while (at[s2 + 1] < q) s2++;
-          const f = (q - at[s2]) / (at[s2 + 1] - at[s2]);
-          colour = [0, 1, 2].map((c) => cols[s2][c] + f * (cols[s2 + 1][c] - cols[s2][c]));
-        }
-      }
-      for (let c = 0; c < 3; c++) out[o + c] += wj * (colour[c] - centres[3 * j + c]);
-    }
-    out[o] /= wsum; out[o + 1] /= wsum; out[o + 2] /= wsum;
-  };
+  return shift;
 }
 
 /** Repaint an (h, w) image with another picture's colours, keeping its shading (same steps as transfer). */
-export function transfer(rgb, h, w, colours, { smooth = true, seed = 0, alpha = null, strength = 1, shares = null, match = "transport" } = {}) {
+export function transfer(rgb, h, w, colours,
+  { smooth = true, seed = 0, alpha = null, strength = 1, shares = null, match = "transport", lightness = 0.5 } = {}) {
   if (!(strength >= 0 && strength <= 1)) throw new Error("strength must be between 0 and 1");
+  if (!(lightness >= 0 && lightness <= 1)) throw new Error("lightness must be between 0 and 1");
   if (!MATCHES.includes(match)) throw new Error(`match must be one of ${MATCHES.join(", ")}`);
   const k = colours.length, sample = samplePixels(rgb, 6000, seed, alpha);
   const sh = shares ? shares.slice() : new Array(k).fill(1 / k);
   const total = sh.reduce((x, y) => x + y, 0);
   for (let j = 0; j < k; j++) sh[j] /= total;
   const kt = Math.min(k, distinct(sample).length);
-  const sampleLab = rgbToLab(sample);
-  const { centres, labels } = kmeans(sampleLab, kt, { seed });
-  const src = rgbToLab(Float64Array.from(colours.flat()));
-  const base = shiftFunction(sampleLab, centres, labels, src, sh, match);
-  const shiftAt = (lab, i, out, o) => {
-    base(lab, i, out, o);
-    out[o] *= strength; out[o + 1] *= strength; out[o + 2] *= strength;
-  };
+  const { centres, labels } = kmeans(rgbToLab(sample), kt, { seed });
+  const shift = clusterShifts(centres, labels, rgbToLab(Float64Array.from(colours.flat())), sh, match);
+  for (let i = 0; i < shift.length; i++) shift[i] *= strength * (i % 3 === 0 ? lightness : 1);
+  const shiftAt = (lab, i, out, o) => blendedShift(lab, i, centres, shift, kt, out, o);
   const lab = rgbToLab(rgb), off = new Float64Array(rgb.length);
 
   if (!smooth || Math.min(h, w) < 8) {
