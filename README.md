@@ -32,7 +32,7 @@ Perceptual palettes, optimal-transport colour transfer, contrast checking and de
 - **Design tools.** A WCAG 2.2 contrast grid with the nearest readable colour for each failing pair, colour harmonies in OKLCh, and exports for **CSS, Tailwind, SCSS, W3C design tokens (for Tokens Studio, Style Dictionary), Adobe ASE, GIMP and SVG**.
 - **Everywhere you work.** A Python library, a command line, a drag-and-drop window, an **installable offline browser app** with a palette editor, a **JavaScript package** and a **GitHub Action**: the same algorithms, tested against each other.
 - **Colour-managed.** Pictures with an embedded ICC profile (Display P3 from phones, Adobe RGB, CMYK) are converted to sRGB first, so their colours are measured as they look.
-- **Evidence, not adjectives.** Every claim here comes from a reproducible [benchmark](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md) on 100 public-domain and CC0 photos, against ten other methods (six for palettes, four for recolouring), with confidence intervals and an ablation of every part.
+- **Evidence, not adjectives.** Every claim here comes from a reproducible [benchmark](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md) on 1,000 public-domain and CC0 photos, 900 of them held out from all tuning, against eleven other methods (six for palettes, five for recolouring), with paired significance tests, effect sizes, an ablation of every part, and a list of where other methods win.
 
 ## Install
 
@@ -186,20 +186,43 @@ The [browser demo](https://marrkann08-max.github.io/palette-thief/) is a JavaScr
 
 The short version. The [full report](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md) has every table, method and confidence interval, and the
 [interactive benchmarks page](https://marrkann08-max.github.io/palette-thief/benchmarks.html) has the per-pair scores.
-All of it comes from scripts in [`benchmarks/`](https://github.com/marrkann08-max/palette-thief/tree/main/benchmarks) on 100 public-domain and CC0 photos.
+All of it comes from scripts in [`benchmarks/`](https://github.com/marrkann08-max/palette-thief/tree/main/benchmarks) on 1,000 public-domain and CC0 photos.
+The numbers below are from the 900-photo test split, which was never used to tune anything (the defaults were tuned on the other 100).
 
-![Colour distance against structure kept: the Palette Thief line lies above and to the left of the lines for Reinhard, histogram matching, Monge-Kantorovich and iterative distribution transfer at every setting.](https://raw.githubusercontent.com/marrkann08-max/palette-thief/main/assets/tradeoff.svg)
+![Colour distance against structure kept: the Palette Thief line lies above and to the left of the lines for Reinhard, histogram matching, Monge-Kantorovich, iterative distribution transfer and Chang et al. (2015) at every setting.](https://raw.githubusercontent.com/marrkann08-max/palette-thief/main/assets/tradeoff.svg)
 
-- **Recolouring**: against Reinhard, histogram matching, and Pitié's Monge-Kantorovich and iterative distribution transfer on 100 photo
-  pairs, Palette Thief keeps the best balance at every setting. At the same structure kept (SSIM 0.95) its colours are about 30% closer
-  to the source's (6.0 against 8.4–8.7). The methods that get closer still lose the most structure and add 23–45% more grain.
-- **Palettes**: level with scikit-learn's k-means in Lab (inside the margin of error), and 10–28% less error than Pillow's octree and
-  median cut and colorthief. With `vivid=1`, the colours people notice first are matched 29% better than by default.
+- **Recolouring**: against Reinhard, histogram matching, Pitié's Monge-Kantorovich and iterative distribution transfer, and Chang et al.'s
+  palette-based recolouring on 900 test pairs, Palette Thief keeps the best balance: no method is significantly better on colour distance
+  and structure at once. At about the same structure kept (SSIM 0.94) its colours are 27–30% closer to the source's than Reinhard's or
+  Monge-Kantorovich at 50% (6.0 against 8.6 and 8.2; Wilcoxon p < 1e-100, rank-biserial r ≥ +0.97), though Reinhard at 50% keeps
+  slightly more structure and edges. The methods that get closer lose the most structure and add 21–45% more grain.
+- **Where others win**: mostly on high-contrast photos, where the 50% blends keep a little more fine texture; see
+  [where others win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win).
+- **Palettes**: slightly ahead of scikit-learn's k-means in Lab (5.75 against 5.78; significant on 900 photos but small, r = +0.18), and
+  11–27% less error than Pillow's octree and median cut and colorthief. With `vivid=1`, the colours people notice first are matched 29%
+  better than by default.
 - **How many colours**: `k="auto"` finds the right number on 95% of test pictures, against 35% for the usual elbow method.
 - **Colours a screen can't show**: gamut mapping roughly halves how far hue and lightness move on those pixels.
 - **Video**: one plan for the whole clip removes the flicker that repainting each frame adds (4.42 → 3.22; the input itself is 3.24).
-- **Speed**: a palette takes under 0.1 s; a 12-megapixel transfer takes about 3.5 s on a laptop CPU.
+- **Speed**: a palette takes about 0.1 s; a 12-megapixel transfer takes 3.5–6 s on a laptop CPU, depending on what else it is running.
 - **Which parts matter**: optimal transport is the biggest single gain; see the [ablation](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#real-photographs).
+
+Paired comparisons on the test split (r > 0 favours Palette Thief; bold where the Holm-corrected p < 0.05; "a–b" is wins–losses for Palette Thief):
+
+<!-- photos:headline -->
+| Test split, 900 pairs: Palette Thief against | Colour distance to the source | Structure kept (SSIM) | Edges kept | Grain change |
+| --- | --- | --- | --- | --- |
+| Reinhard colour transfer | **r = -0.42**, 313–564, p 3e-26 | **r = +0.99**, 849–34, p 9e-143 | **r = +0.26**, 414–398, p 4e-10 | **r = +0.91**, 785–88, p 5e-122 |
+| Reinhard at 50% | **r = +0.99**, 867–29, p 2e-143 | **r = -0.43**, 245–561, p 5e-27 | **r = -0.60**, 147–644, p 1e-52 | **r = +0.27**, 486–344, p 3e-11 |
+| Lab histogram matching | **r = -0.91**, 88–802, p 5e-122 | **r = +1.00**, 900–0, p 7e-147 | **r = +1.00**, 900–0, p 7e-147 | **r = +0.82**, 714–162, p 4e-99 |
+| Lab histogram matching at 50% | **r = +0.82**, 729–142, p 6e-98 | **r = +0.97**, 834–35, p 5e-137 | **r = +1.00**, 884–9, p 5e-146 | **r = +0.35**, 501–354, p 3e-18 |
+| Monge-Kantorovich linear (Pitié 2007) | **r = -0.84**, 135–741, p 4e-103 | **r = +0.99**, 883–12, p 2e-145 | **r = +0.76**, 663–171, p 1e-84 | **r = +0.89**, 761–111, p 9e-116 |
+| Monge-Kantorovich linear at 50% | **r = +0.97**, 853–45, p 2e-139 | r = -0.02, 383–434, p 0.531 | **r = -0.19**, 286–481, p 9e-6 | **r = +0.25**, 474–375, p 1e-9 |
+| Iterative distribution transfer (Pitié 2005) | **r = -0.97**, 16–884, p 1e-139 | **r = +1.00**, 900–0, p 7e-147 | **r = +1.00**, 900–0, p 7e-147 | **r = +0.82**, 709–180, p 4e-100 |
+| Iterative distribution transfer at 50% | **r = +0.56**, 603–268, p 7e-47 | **r = +1.00**, 898–2, p 3e-146 | **r = +1.00**, 899–0, p 7e-147 | **r = +0.41**, 508–354, p 2e-25 |
+| Palette-based recolouring (Chang 2015) | **r = +0.86**, 770–118, p 2e-109 | **r = +0.80**, 763–131, p 2e-95 | **r = +0.99**, 880–14, p 6e-145 | **r = +0.43**, 558–316, p 2e-27 |
+| Palette-based recolouring at 50% | **r = +1.00**, 896–4, p 7e-147 | **r = -0.46**, 306–560, p 6e-31 | **r = +0.64**, 651–179, p 6e-61 | **r = -0.27**, 325–527, p 2e-11 |
+<!-- /photos:headline -->
 
 **Limitations.**
 
@@ -208,7 +231,7 @@ All of it comes from scripts in [`benchmarks/`](https://github.com/marrkann08-ma
 - Smoothing follows edges in lightness. Two neighbouring areas of equal lightness but different colour can blend slightly at their border.
 - Transfer averages the colours a cluster receives, so a palette with many similar colours can come out a little flatter than the source.
 - Everything is NumPy, with no compiled code or GPU. A 12-megapixel transfer takes about 3.5 seconds on a mid-range laptop CPU. The browser app works on copies up to 1,600 pixels across (3,200 for *Download large*).
-- The photo benchmark has 100 photos and the scores are formulas (CIEDE2000, sliced Wasserstein distance, SSIM, edge correlation). The [blind preference study](https://marrkann08-max.github.io/palette-thief/study/) is ready for people's judgements; its results will be added here once enough people have taken it (`python benchmarks/study.py answers/*.json`).
+- The photo benchmark's scores are formulas (CIEDE2000, sliced Wasserstein distance, SSIM, edge correlation), not people's judgements, and its photos are Commons "Quality images", which are sharper and better exposed than typical snapshots. The [blind preference study](https://marrkann08-max.github.io/palette-thief/study/) is ready for people's judgements; its results will be added here once enough people have taken it (`python benchmarks/study.py answers/*.json`).
 
 <!-- photos:study -->
 <!-- /photos:study -->
