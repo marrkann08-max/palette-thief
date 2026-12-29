@@ -139,6 +139,11 @@ def webp_size(w: int, h: int) -> bytes:
     return b"RIFF" + struct.pack("<I", 4 + 8 + len(vp8l)) + b"WEBP" + b"VP8L" + struct.pack("<I", len(vp8l)) + vp8l
 
 
+def gimp_brush(header_size: int = 0x47004946) -> bytes:
+    """A GIMP brush header (a format Pillow opens unasked) claiming a header of about 1.2 GB. Found by the fuzzer."""
+    return struct.pack(">II", header_size, 1) + b"\xff\xff\xff\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"
+
+
 P3 = display_p3_profile()
 
 
@@ -202,6 +207,7 @@ def corpus_files() -> dict[str, bytes]:
         "gif-many-frames.gif": animation("GIF", 64, 16),
         "webp-huge.webp": webp_size(16383, 16383),
         "webp-many-frames.webp": animation("WEBP", 64, 16),
+        "gbr-huge-header.bin": gimp_brush(),
         "hdr-lying-size.hdr": hdr("-Y 30000 +X 30000", b"\0" * 64),
         "hdr-rle.hdr": hdr("-Y 2 +X 8", (b"\x02\x02\x00\x08" + b"\x88\x80" * 4) * 2),
         "hdr-exposure-zero.hdr": hdr("-Y 2 +X 2", bytes([128, 128, 128, 129] * 4), "FORMAT=32-bit_rle_rgbe\nEXPOSURE=0\n"),
@@ -304,6 +310,17 @@ def test_load_frames_refuses_an_animation_too_big_in_total(tmp_path, small_pixel
     a frame-count bomb. Loading them all must be refused like one picture that size (iter_frames streams them)."""
     path = _write(tmp_path, f"bomb.{fmt.lower()}", animation(fmt, 600, 64))
     refused(lambda: load_frames(path), seconds=20)
+
+
+@pytest.mark.xfail(strict=True, reason="BUG: load_image/frame_info/iter_frames let Pillow try every format it knows; "
+                                       "its GIMP-brush reader allocates the ~1.2 GB a 29-byte header claims before "
+                                       "any size check")
+@pytest.mark.parametrize("entry", ["load_image", "frame_info", "iter_frames"])
+def test_a_tiny_file_in_an_exotic_format_cannot_allocate_a_gigabyte(tmp_path, entry):
+    path = _write(tmp_path, "brush.png", gimp_brush())
+    fn = {"load_image": lambda: load_image(path), "frame_info": lambda: frame_info(path),
+          "iter_frames": lambda: list(iter_frames(path))}[entry]
+    refused(fn)
 
 
 # ---------- Radiance HDR ----------
@@ -450,7 +467,7 @@ def _open_everything(path: str) -> None:
 
 
 _KNOWN_BAD = {   # corpus files that trip a bug reported above (their own tests are strict xfails)
-    "hdr-exposure-zero.hdr", "png16-icc-negative-gamma.png",
+    "hdr-exposure-zero.hdr", "png16-icc-negative-gamma.png", "gbr-huge-header.bin",
 }
 
 
