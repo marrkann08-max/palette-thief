@@ -153,6 +153,13 @@ jobs:
           cd js && npm pack --quiet && cd ..
           mkdir /tmp/use && cd /tmp/use && npm init -y >/dev/null && npm install --quiet "$GITHUB_WORKSPACE"/js/palette-thief-*.tgz
           node -e "import('palette-thief').then(P => { const c = P.palette(new Float64Array([1,0,0, 0,0,1]), 2); if (c.colours.length !== 2) process.exit(1); console.log('ok', c.colours.map(P.toHex)); })"
+          # Every file the package lists is in the tarball, and the typings resolve next to the module.
+          for f in palette.js palette-wasm.js palette.wasm palette.d.ts README.md LICENSE; do test -s "node_modules/palette-thief/$f"; done
+          node --input-type=module -e "import * as P from 'palette-thief'; for (const f of ['palette', 'transfer', 'toHex', 'exportPalette']) if (typeof P[f] !== 'function') { console.error('missing', f); process.exit(1); }"
+          # require() of this ES module works from Node 20.19 / 22.12 on (require(esm)); older Nodes must use import().
+          if node -e "process.exit(+process.versions.node.split('.')[0] >= 22 ? 0 : 1)"; then
+            node -e "const P = require('palette-thief'); const c = P.palette(new Float64Array([1,0,0, 0,0,1]), 2); if (c.colours.length !== 2) process.exit(1); console.log('require ok')"
+          fi
 
   reproducible:
     name: reproducible build
