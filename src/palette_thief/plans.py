@@ -120,6 +120,8 @@ def plan_to_dict(plan: TransferPlan | PlanFile, options: Mapping | None = None, 
         plan = plan.plan
     if not isinstance(plan, TransferPlan):
         raise PlanFormatError(f"expected a TransferPlan or PlanFile, got {type(plan).__name__}")
+    if options is None:
+        options = getattr(plan, "options", None)   # a TransferPlan that records its own options, if it ever does
     centres, shifts = np.asarray(plan.centres, dtype=np.float64), np.asarray(plan.shifts, dtype=np.float64)
     return {
         "format": FORMAT,
