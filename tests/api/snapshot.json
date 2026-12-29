@@ -1003,7 +1003,8 @@
     "--seed",
     "--space",
     "--together",
-    "--vivid"
+    "--vivid",
+    "--wide"
    ],
    "positional": [
     "image"
@@ -1030,6 +1031,7 @@
    "options": [
     "--colors",
     "--colours",
+    "--depth",
     "--force",
     "--gamut",
     "--help",
@@ -1044,7 +1046,8 @@
     "--spatial",
     "--strength",
     "--tolerance",
-    "--vivid"
+    "--vivid",
+    "--wide"
    ],
    "positional": [
     "source",
