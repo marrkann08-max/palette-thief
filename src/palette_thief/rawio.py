@@ -241,21 +241,77 @@ def write_hdr(img: np.ndarray) -> bytes:
     return head + rgbe.tobytes()
 
 
-def tone_map(lin: np.ndarray, white: float | None = None) -> np.ndarray:
+TONE_MAPS = ("reinhard", "aces", "hable", "clip")
+
+# Hable's filmic curve ("Filmic Tonemapping Operators", 2010, the Uncharted 2 constants): shoulder strength A,
+# linear strength B, linear angle C, toe strength D, toe numerator E and denominator F; white W; exposure bias.
+_HABLE = (0.15, 0.50, 0.10, 0.20, 0.02, 0.30)
+_HABLE_WHITE = 11.2
+_HABLE_BIAS = 2.0
+_ACES_SCALE = 0.6   # Narkowicz's exposure adjustment, so the fit matches the ACES reference at the same exposure
+
+
+def _hable(x):
+    a, b, c, d, e, f = _HABLE
+    return (x * (a * x + c * b) + d * e) / (x * (a * x + b) + d * f) - e / f
+
+
+def _aces(x):
+    return x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14)
+
+
+def tone_map(lin: np.ndarray, white: float | None = None, operator: str = "reinhard", exposure: float = 0.0) -> np.ndarray:
     """Scene light (linear, unbounded) -> display light, mostly within [0, 1].
 
-    Exposure is set so the 99th percentile of luminance lands at 1, then Reinhard's extended
-    operator (Reinhard et al., "Photographic Tone Reproduction for Digital Images", 2002, eq. 4)
-    compresses luminance, with ``white`` (by default the brightest pixel) mapping to 1. Colours are
-    scaled by the change in luminance, so hue and saturation are kept and colours beyond sRGB stay.
+    Exposure is set so the 99th percentile of luminance Y lands at 1, then multiplied by 2^``exposure``
+    (``exposure`` in stops: +1 is twice as bright). The operator then compresses luminance, L = 2^exposure Y / Y_99:
+
+    ``"reinhard"`` (the default)
+        Reinhard et al., "Photographic Tone Reproduction for Digital Images" (SIGGRAPH 2002), eq. 4, the
+        extended operator: L_d = L (1 + L / L_white²) / (1 + L), with ``white`` (by default the brightest pixel,
+        at least 1) mapping to 1.
+    ``"aces"``
+        Krzysztof Narkowicz's fit to the ACES reference rendering transform ("ACES Filmic Tone Mapping Curve",
+        2016): with x = 0.6 L, L_d = x (2.51 x + 0.03) / (x (2.43 x + 0.59) + 0.14), clipped to [0, 1]. A soft toe
+        and shoulder, more contrast than Reinhard's. If ``white`` is given, it is the L that maps to 1.
+    ``"hable"``
+        John Hable's filmic curve for Uncharted 2 ("Filmic Tonemapping Operators", 2010):
+        f(x) = (x (A x + C B) + D E) / (x (A x + B) + D F) - E / F with A = 0.15, B = 0.50, C = 0.10, D = 0.20,
+        E = 0.02, F = 0.30; L_d = f(2 L) / f(W), clipped to [0, 1]: Hable's exposure bias of 2, and ``white`` W = 11.2
+        by default (so L = W / 2 maps to 1).
+    ``"clip"``
+        No compression: L_d = min(L / white, 1), ``white`` 1 by default. Highlights burn out.
+
+    Colours are scaled by the change in luminance, L_d / L, so hue and saturation are kept and colours beyond
+    sRGB stay (the curves above are usually applied to each channel, which desaturates bright colours).
     """
+    if operator not in TONE_MAPS:
+        raise ValueError(f"unknown tone mapping {operator!r}: choose from {', '.join(TONE_MAPS)}")
+    exposure = float(exposure)
+    if not np.isfinite(exposure):
+        raise ValueError("exposure must be a finite number of stops")
+    if white is not None and not (np.isfinite(white) and white > 0):
+        raise ValueError("white must be a positive number")
     lin = np.maximum(np.asarray(lin, dtype=float), 0)
     lum = lin @ np.array([0.2126, 0.7152, 0.0722])
     key = np.percentile(lum, 99) if lum.size else 1.0
     if key <= 0:
         return np.zeros_like(lin)
     lum_s = lum / key
-    white = max(float(lum_s.max()), 1.0) if white is None else white
-    mapped = lum_s * (1 + lum_s / white ** 2) / (1 + lum_s)
+    if exposure:
+        lum_s = lum_s * 2.0 ** exposure
+    if operator == "reinhard":
+        white = max(float(lum_s.max()), 1.0) if white is None else white
+        mapped = lum_s * (1 + lum_s / white ** 2) / (1 + lum_s)
+    elif operator == "aces":
+        mapped = _aces(_ACES_SCALE * lum_s)
+        if white is not None:
+            mapped = mapped / _aces(_ACES_SCALE * white)
+        mapped = np.clip(mapped, 0, 1)
+    elif operator == "hable":
+        w = _HABLE_WHITE if white is None else white
+        mapped = np.clip(_hable(_HABLE_BIAS * lum_s) / _hable(np.float64(w)), 0, 1)
+    else:
+        mapped = np.minimum(lum_s / (1.0 if white is None else white), 1)
     ratio = np.divide(mapped, lum, out=np.zeros_like(lum), where=lum > 0)
     return lin * ratio[..., None]
