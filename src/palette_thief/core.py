@@ -1366,18 +1366,24 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
 
 
 def transfer_frames(frames, source_colours: np.ndarray, source_shares: np.ndarray | None = None, smooth: bool = True,
-                    gamut: str = "map", **options):
+                    gamut: str = "map", scenes: bool | float = False, **options):
     """Repaint a sequence of frames (a video, an animation) with one plan, so colours don't flicker.
 
     Repainting each frame on its own clusters each frame afresh, and the clusters (and so the
     colours) jump a little from frame to frame. Here the plan is made once from all the frames'
     pooled colours and applied to every frame. ``frames`` is a list of pictures; ``options``
     are ``plan_transfer``'s. Yields the repainted frames in order.
+
+    ``scenes=True`` makes one plan per scene instead, splitting the frames where the picture cuts
+    to another scene (``scene_cuts``), so each scene is matched with the palette on its own colours
+    and stays steady within itself. A number instead of ``True`` is a fixed cut threshold.
     """
+    from .temporal import _frame_plans
+
     frames = list(frames)
-    plan = plan_transfer(frames, source_colours, source_shares=source_shares, **options)
-    for frame in frames:
-        yield plan.apply(frame, smooth=smooth, gamut=gamut)
+    plan_of = _frame_plans(frames, source_colours, source_shares, scenes=scenes, **options)
+    for i, frame in enumerate(frames):
+        yield plan_of(i).apply(frame, smooth=smooth, gamut=gamut)
 
 
 def colour_mask(img: np.ndarray, colour, tolerance: float = 15.0, softness: float = 10.0) -> np.ndarray:
