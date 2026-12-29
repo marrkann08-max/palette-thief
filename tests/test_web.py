@@ -34,6 +34,8 @@ def run():
     colours, shares = palette(SCENES["neon"](), 5)
     job = {
         "rgb": rgb.tolist(),
+        # Lab colours far and slightly out of gamut, plus lighter than white and darker than black.
+        "wild": (rng.random((400, 3)) * [120, 300, 300] - [10, 150, 150]).tolist(),
         "box": {"a": box.tolist(), "h": 9, "w": 11, "ch": 3, "r": 2},
         "colours": colours.tolist(), "shares": shares.tolist(), "k": 5,
         "image": {"rgb": image.tolist(), "h": image.shape[0], "w": image.shape[1]},
@@ -51,6 +53,13 @@ def test_lab_conversion_matches(run):
     _, out, rgb, *_ = run
     np.testing.assert_allclose(np.reshape(out["lab"], (-1, 3)), core.rgb_to_lab(rgb), atol=1e-9)
     np.testing.assert_allclose(np.reshape(out["back"], (-1, 3)), rgb, atol=1e-9)
+
+
+def test_gamut_mapping_matches(run):
+    job, out, *_ = run
+    wild = np.array(job["wild"])
+    np.testing.assert_allclose(np.reshape(out["mapped"], (-1, 3)), core.lab_to_rgb(wild, gamut="map"), atol=1e-9)
+    np.testing.assert_allclose(np.reshape(out["clipped"], (-1, 3)), core.lab_to_rgb(wild), atol=1e-9)
 
 
 def test_box_mean_matches(run):

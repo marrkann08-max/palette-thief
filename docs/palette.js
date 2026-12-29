@@ -35,14 +35,50 @@ const finv = (f) => (f ** 3 > EPS ? f ** 3 : (116 * f - 16) / KAPPA);
 const gam = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.max(c, 0) ** (1 / 2.4) - 0.055);
 const clip01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-export function labToRgb(lab) {
+// OKLab (Ottosson, 2020), used only to bring colours a screen can't show back into range.
+const OK_M1 = [0.4122214708, 0.5363325363, 0.0514459929, 0.2119034982, 0.6806995451, 0.1073969566,
+  0.0883024619, 0.2817188376, 0.6299787005];
+const OK_M2 = [0.2104542553, 0.7936177850, -0.0040720468, 1.9779984951, -2.4285922050, 0.4505937099,
+  0.0259040371, 0.7827717662, -0.8086757660];
+const OK_M1_INV = invert3(OK_M1), OK_M2_INV = invert3(OK_M2);
+const GAMUT_JND = 0.02, GAMUT_STEPS = 14;
+
+const mul3 = (m, x, y, z, f = (v) => v) => [
+  f(m[0] * x + m[1] * y + m[2] * z), f(m[3] * x + m[4] * y + m[5] * z), f(m[6] * x + m[7] * y + m[8] * z)];
+const linearToOk = ([r, g, b]) => mul3(OK_M2, ...mul3(OK_M1, r, g, b, Math.cbrt));
+const okToLinear = ([l, a, b]) => mul3(OK_M1_INV, ...mul3(OK_M2_INV, l, a, b, (v) => v * v * v));
+const clip3 = (c) => c.map(clip01);
+const okDist2 = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2;
+
+/** Linear sRGB a screen can't show -> the nearest it can, keeping lightness and hue (CSS Color 4; see core.py). */
+function mapIntoGamut(rgbLin) {
+  const ok = linearToOk(rgbLin);
+  if (ok[0] >= 1) return [1, 1, 1];
+  if (ok[0] <= 0) return [0, 0, 0];
+  let out = clip3(okToLinear(ok));
+  if (okDist2(linearToOk(out), ok) < GAMUT_JND ** 2) return out;
+  let lo = 0, hi = 1;
+  for (let step = 0; step < GAMUT_STEPS; step++) {
+    const mid = (lo + hi) / 2, cand = [ok[0], ok[1] * mid, ok[2] * mid];
+    const lin = okToLinear(cand), clipped = clip3(lin);
+    const inside = lin.every((v, c) => v === clipped[c]);
+    const near = okDist2(linearToOk(clipped), cand) < GAMUT_JND ** 2;
+    if (inside || near) out = clipped;
+    if (near && !inside) break;
+    if (inside) lo = mid; else hi = mid;
+  }
+  return out;
+}
+
+/** CIELAB -> sRGB in [0, 1]. gamut "clip" clips each channel; "map" keeps hue and lightness (as core.lab_to_rgb). */
+export function labToRgb(lab, gamut = "clip") {
   const out = new Float64Array(lab.length);
   for (let i = 0; i < lab.length; i += 3) {
     const fy = (lab[i] + 16) / 116;
     const x = finv(fy + lab[i + 1] / 500) * WHITE[0], y = finv(fy) * WHITE[1], z = finv(fy - lab[i + 2] / 200) * WHITE[2];
-    out[i] = clip01(gam(M_INV[0] * x + M_INV[1] * y + M_INV[2] * z));
-    out[i + 1] = clip01(gam(M_INV[3] * x + M_INV[4] * y + M_INV[5] * z));
-    out[i + 2] = clip01(gam(M_INV[6] * x + M_INV[7] * y + M_INV[8] * z));
+    let c = mul3(M_INV, x, y, z);
+    if (gamut === "map" && c.some((v) => v < -1e-7 || v > 1 + 1e-7)) c = mapIntoGamut(c);
+    out[i] = clip01(gam(c[0])); out[i + 1] = clip01(gam(c[1])); out[i + 2] = clip01(gam(c[2]));
   }
   return out;
 }
@@ -396,7 +432,8 @@ function clusterShifts(centres, labels, src, shares, match) {
 
 /** Repaint an (h, w) image with another picture's colours, keeping its shading (same steps as transfer). */
 export function transfer(rgb, h, w, colours,
-  { smooth = true, seed = 0, alpha = null, strength = 1, shares = null, match = "transport", lightness = 0.5 } = {}) {
+  { smooth = true, seed = 0, alpha = null, strength = 1, shares = null, match = "transport", lightness = 0.5, gamut = "map" } = {}) {
+  if (!["clip", "map"].includes(gamut)) throw new Error("gamut must be 'clip' or 'map'");
   if (!(strength >= 0 && strength <= 1)) throw new Error("strength must be between 0 and 1");
   if (!(lightness >= 0 && lightness <= 1)) throw new Error("lightness must be between 0 and 1");
   if (!MATCHES.includes(match)) throw new Error(`match must be one of ${MATCHES.join(", ")}`);
@@ -435,7 +472,7 @@ export function transfer(rgb, h, w, colours,
     }
   }
   for (let i = 0; i < lab.length; i++) lab[i] += off[i];
-  return labToRgb(lab);
+  return labToRgb(lab, gamut);
 }
 
 // ---------- export (same text as export.py) ----------

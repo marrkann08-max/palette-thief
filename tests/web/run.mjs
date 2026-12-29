@@ -7,6 +7,8 @@ const arr = (a) => Float64Array.from(a.flat(Infinity));
 const out = {};
 out.lab = Array.from(P.rgbToLab(arr(job.rgb)));
 out.back = Array.from(P.labToRgb(P.rgbToLab(arr(job.rgb))));
+out.mapped = Array.from(P.labToRgb(arr(job.wild), "map"));
+out.clipped = Array.from(P.labToRgb(arr(job.wild), "clip"));
 out.box = Array.from(P.boxMean(arr(job.box.a), job.box.h, job.box.w, job.box.ch, job.box.r));
 out.exports = Object.fromEntries(Object.keys(P.FORMATS).map((f) => [f, P.exportPalette(job.colours, job.shares, f, "test")]));
 const { h, w } = job.image;
