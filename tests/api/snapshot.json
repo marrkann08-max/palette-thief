@@ -512,6 +512,47 @@
     }
    ]
   },
+  "plan_scenes": {
+   "type": "function",
+   "params": [
+    {
+     "name": "frames",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "source_colours",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "source_shares",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "threshold",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "min_length",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1"
+     }
+    },
+    {
+     "name": "options",
+     "kind": "VAR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
   "plan_transfer": {
    "type": "function",
    "params": [
@@ -580,6 +621,27 @@
      "default": {
       "value": "0.0"
      }
+    },
+    {
+     "name": "mask",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "strictness",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1.0"
+     }
+    },
+    {
+     "name": "fraction",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0.8"
+     }
     }
    ]
   },
@@ -595,6 +657,13 @@
      "name": "colours",
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": null
+    },
+    {
+     "name": "dither",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
     }
    ]
   },
@@ -690,6 +759,59 @@
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": {
       "value": "8"
+     }
+    }
+   ]
+  },
+  "scene_cuts": {
+   "type": "function",
+   "params": [
+    {
+     "name": "frames",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "threshold",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "min_length",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1"
+     }
+    }
+   ]
+  },
+  "temporal_flicker": {
+   "type": "function",
+   "params": [
+    {
+     "name": "before",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "after",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "cuts",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "()"
+     }
+    },
+    {
+     "name": "still",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1.0"
      }
     }
    ]
@@ -830,6 +952,27 @@
      "default": {
       "value": "0.0"
      }
+    },
+    {
+     "name": "plan_on",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'picture'"
+     }
+    },
+    {
+     "name": "strictness",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1.0"
+     }
+    },
+    {
+     "name": "fraction",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0.8"
+     }
     }
    ]
   },
@@ -887,6 +1030,13 @@
      }
     },
     {
+     "name": "scenes",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "False"
+     }
+    },
+    {
      "name": "options",
      "kind": "VAR_KEYWORD",
      "default": null
@@ -928,6 +1078,13 @@
      }
     },
     {
+     "name": "scenes",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "False"
+     }
+    },
+    {
      "name": "options",
      "kind": "VAR_KEYWORD",
      "default": null
@@ -964,6 +1121,20 @@
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": {
       "value": "0.01"
+     }
+    },
+    {
+     "name": "reg_m",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1.0"
+     }
+    },
+    {
+     "name": "mass",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1.0"
      }
     }
    ]
@@ -1014,6 +1185,7 @@
    "options": [
     "--colors",
     "--colours",
+    "--dither",
     "--force",
     "--help",
     "--max-size",
@@ -1033,6 +1205,7 @@
     "--colours",
     "--depth",
     "--force",
+    "--fraction",
     "--gamut",
     "--help",
     "--lightness",
@@ -1045,6 +1218,7 @@
     "--seed",
     "--spatial",
     "--strength",
+    "--strictness",
     "--tolerance",
     "--vivid",
     "--wide"
@@ -1059,6 +1233,7 @@
     "--colors",
     "--colours",
     "--force",
+    "--fraction",
     "--gamut",
     "--help",
     "--lightness",
@@ -1066,9 +1241,11 @@
     "--max-size",
     "--no-smooth",
     "--output",
+    "--scenes",
     "--seed",
     "--spatial",
     "--strength",
+    "--strictness",
     "--vivid"
    ],
    "positional": [
