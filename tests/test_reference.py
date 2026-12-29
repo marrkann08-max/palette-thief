@@ -1,0 +1,157 @@
+"""Independent verification: each algorithm against an established implementation written by someone else.
+
+    pip install -e . --group verify      # colour-science, scikit-image, POT, SciPy, scikit-learn
+
+Skipped when those libraries are missing (they are large, and none is needed to use the package); CI runs them
+in their own job. The tolerances are stated per test and are not loosened to make a test pass: where two correct
+implementations legitimately differ (a matrix rounded differently, k-means finding another local optimum), the
+reason is given and the tolerance is set from it.
+"""
+from __future__ import annotations
+
+import warnings
+
+import numpy as np
+import pytest
+
+from palette_thief import ciede2000, kmeans, relative_luminance, rgb_to_lab, rgb_to_oklab, transport_plan
+from palette_thief.core import _box, lab_to_rgb
+
+rng = np.random.default_rng(2000)
+RGB = np.concatenate([rng.random((2000, 3)), np.eye(3), 1 - np.eye(3), [[0, 0, 0], [1, 1, 1], [0.5, 0.5, 0.5]]])
+
+
+def _colour():
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return pytest.importorskip("colour")
+
+
+# ---------- colour conversions ----------
+
+def test_lab_matches_colour_science():
+    colour = _colour()
+    from palette_thief.core import _M, _WHITE
+
+    # Two conventions differ between correct implementations: colour-science builds the sRGB matrix from the
+    # primaries and takes D65 from its chromaticity, while Palette Thief (like scikit-image) uses the matrix as
+    # IEC 61966-2-1 publishes it, rounded to 7 places, and that matrix's white. Together they move Lab by up to
+    # 0.02. So the formula is checked exactly, with Palette Thief's matrix and white given to colour-science ...
+    xyz = colour.cctf_decoding(RGB, function="sRGB") @ _M.T
+    np.testing.assert_allclose(rgb_to_lab(RGB), colour.XYZ_to_Lab(xyz, colour.XYZ_to_xy(_WHITE)), atol=1e-9)
+    # ... and the matrix is checked against colour-science's. Palette Thief's is Lindbloom's, derived from the D65
+    # white rounded to 4 digits as IEC 61966-2-1 gives it; colour-science's comes from the full chromaticity. They
+    # agree to 2e-4 (one entry; the rest closer), which is the 0.02 in Lab above.
+    np.testing.assert_allclose(_M, colour.RGB_COLOURSPACES["sRGB"].matrix_RGB_to_XYZ, atol=2.5e-4)
+
+
+def test_lab_matches_scikit_image():
+    skc = pytest.importorskip("skimage.color")
+    np.testing.assert_allclose(rgb_to_lab(RGB), skc.rgb2lab(RGB[None])[0], atol=5e-3)
+    lab = rgb_to_lab(RGB)
+    np.testing.assert_allclose(lab_to_rgb(lab), np.clip(skc.lab2rgb(lab[None])[0], 0, 1), atol=1e-4)
+
+
+def test_oklab_matches_colour_science():
+    colour = _colour()
+    want = colour.XYZ_to_Oklab(colour.sRGB_to_XYZ(RGB))
+    # Ottosson's published matrices are for linear sRGB; colour-science goes through XYZ, which differs only by rounding.
+    np.testing.assert_allclose(rgb_to_oklab(RGB), want, atol=2e-4)
+
+
+def test_relative_luminance_matches_colour_science():
+    colour = _colour()
+    got = np.array([relative_luminance(c) for c in RGB[:300]])
+    np.testing.assert_allclose(got, colour.sRGB_to_XYZ(RGB[:300])[:, 1], atol=1e-4)
+
+
+# ---------- CIEDE2000 ----------
+
+def _hue_pairs(n=3000):
+    """Lab pairs covering every hue relation, including pairs more than 180 degrees apart (the formula's wrap-arounds)
+    and pairs whose mean hue is near 275 degrees (where its rotation term matters most)."""
+    r = np.random.default_rng(1)
+    h1, h2 = r.uniform(0, 360, n), r.uniform(0, 360, n)
+    h2[: n // 4] = (h1[: n // 4] + r.uniform(181, 359, n // 4)) % 360          # more than 180 apart
+    h1[n // 4: n // 2], h2[n // 4: n // 2] = r.uniform(0, 30, n // 4), r.uniform(190, 215, n // 4)  # mean hue near 285
+    c1, c2 = r.uniform(0, 100, n), r.uniform(0, 100, n)
+    c1[:50] = 0   # greys
+    lab1 = np.stack([r.uniform(0, 100, n), c1 * np.cos(np.radians(h1)), c1 * np.sin(np.radians(h1))], -1)
+    lab2 = np.stack([r.uniform(0, 100, n), c2 * np.cos(np.radians(h2)), c2 * np.sin(np.radians(h2))], -1)
+    return lab1, lab2
+
+
+def test_ciede2000_matches_colour_science_on_every_hue_relation():
+    colour = _colour()
+    lab1, lab2 = _hue_pairs()
+    np.testing.assert_allclose(ciede2000(lab1, lab2), colour.delta_E(lab1, lab2, method="CIE 2000"), atol=1e-9)
+
+
+def test_ciede2000_matches_scikit_image():
+    skc = pytest.importorskip("skimage.color")
+    lab1, lab2 = _hue_pairs()
+    np.testing.assert_allclose(ciede2000(lab1, lab2), skc.deltaE_ciede2000(lab1, lab2), atol=1e-6)
+
+
+# ---------- optimal transport ----------
+
+def _problems(count=60):
+    r = np.random.default_rng(7)
+    for i in range(count):
+        n, m = int(r.integers(1, 25)), int(r.integers(1, 25))
+        a, b = r.random(n) + 1e-3, r.random(m) + 1e-3
+        cost = r.random((n, m)) * 100 if i % 3 else r.integers(0, 4, (n, m)).astype(float)   # ties: many optimal plans
+        yield a / a.sum(), b / b.sum(), cost
+
+
+def test_transport_cost_matches_pot_network_simplex():
+    ot = pytest.importorskip("ot")
+    for a, b, cost in _problems():
+        mine = transport_plan(a, b, cost)
+        want = ot.emd(a, b, cost)
+        # Optimal plans need not be unique (ties), but the optimal cost is.
+        assert (mine * cost).sum() == pytest.approx((want * cost).sum(), abs=1e-9)
+        np.testing.assert_allclose(mine.sum(1), a, atol=1e-12)
+        np.testing.assert_allclose(mine.sum(0), b, atol=1e-12)
+
+
+def test_transport_cost_matches_a_linear_programme():
+    linprog = pytest.importorskip("scipy.optimize").linprog
+    for a, b, cost in list(_problems(25)):
+        n, m = cost.shape
+        rows = np.kron(np.eye(n), np.ones(m))
+        cols = np.kron(np.ones(n), np.eye(m))
+        res = linprog(cost.ravel(), A_eq=np.vstack([rows, cols]), b_eq=np.concatenate([a, b]), bounds=(0, None), method="highs")
+        assert res.status == 0
+        assert (transport_plan(a, b, cost) * cost).sum() == pytest.approx(res.fun, abs=1e-8)
+
+
+# ---------- clustering ----------
+
+def test_kmeans_objective_is_as_good_as_scikit_learns():
+    km = pytest.importorskip("sklearn.cluster").KMeans
+    r = np.random.default_rng(3)
+    worse = []
+    for trial in range(12):
+        centres = r.random((6, 3)) * [100, 160, 160] - [0, 80, 80]
+        x = np.concatenate([c + r.normal(0, r.uniform(2, 15), (400, 3)) for c in centres])
+        mine, labels, _ = kmeans(x, 6, seed=trial, restarts="auto")   # as palette() and transfer() run it
+        inertia = ((x - mine[labels]) ** 2).sum()
+        best = km(6, n_init=10, random_state=trial).fit(x).inertia_
+        worse.append(inertia / best - 1)
+    # Adaptive restarts against scikit-learn's best of ten runs: within 5% on every trial, and as good on the median.
+    # (A single run, either library's, lands 18% to 81% worse on some of these trials: a poor local optimum.)
+    assert max(worse) < 0.05, worse
+    assert np.median(worse) < 0.005, worse
+
+
+# ---------- filtering ----------
+
+def test_box_mean_matches_scipy():
+    nd = pytest.importorskip("scipy.ndimage")
+    a = np.random.default_rng(4).random((23, 31, 3))
+    for r in (1, 2, 5):
+        size = (2 * r + 1, 2 * r + 1, 1)
+        # A mean over the part of the window inside the picture: windowed sums of the picture over those of ones.
+        want = nd.uniform_filter(a, size, mode="constant") / nd.uniform_filter(np.ones_like(a), size, mode="constant")
+        np.testing.assert_allclose(_box(a, r), want, atol=1e-12)
