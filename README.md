@@ -108,6 +108,7 @@ Images are NumPy arrays of shape `(height, width, 3)`: floats in `[0, 1]`, or 8-
 4. **Palette.** The centres, sorted by how many pixels they cover. k-means gives every pixel one vote, so a small red flower in a green field loses its slot to another shade of green. With `vivid` (0 to 1) the clustering sample is drawn with each pixel weighted by `(1 + chroma / 30) ** (4 * vivid)`, so striking colours win slots in proportion to how striking they are; shares are still counted on an unweighted sample, so they stay honest.
 5. **Transfer.** Cluster the *target* picture into the same number of colours, then decide which palette colour each cluster becomes by solving an **optimal transport** problem: move the target's colours onto the palette's at the least total cost, where each side has the share of its picture that the colour covers. A sky that fills half the target can't all become a colour that covers 5% of the source, so it is shared out, and each cluster moves to the mean of the colours it receives. The cost is the Lab distance with lightness counted three times, so shading order mostly survives. `transport_plan` solves it exactly as a min-cost flow (successive shortest paths); the tests check it against SciPy's linear-programming solver. Each pixel then moves by its cluster's offset in Lab, blended softly between nearby clusters: hue and colourfulness all the way, lightness halfway by default (`--lightness`), because a photo's shading lives in its lightness and matching it fully can turn a bright sky dark. `--match rank` is 0.1's pairing, darkest with darkest.
 6. **Smoothing.** On a noisy pixel the blend between clusters flickers, and a high-contrast palette turns that flicker into speckle. So the field of offsets goes through a **guided filter** (He, Sun and Tang, 2010) steered by the picture's own lightness: the offsets stay smooth across flat areas and grain, and change only at the picture's real edges. It runs on a copy at most 512 pixels across and is scaled back up (the *fast* guided filter, He and Sun, 2015), so a 10-megapixel photo takes about one second longer and no extra memory. `--no-smooth` turns it off.
+7. **Gamut mapping.** Shifted colours can fall outside what a screen can show. Instead of clipping each RGB channel, which turns hues, they are brought in the way CSS Color 4 specifies: in OKLCh, keep lightness and hue and binary-search the chroma down to the gamut's edge, stopping early once a plain clip would be within a just-noticeable difference (0.02 in OKLab). `--gamut clip` turns it off.
 
 Whole-image steps run in chunks, so large photos don't need large amounts of memory.
 
@@ -169,6 +170,19 @@ Palette Thief and scikit-learn's k-means in Lab are level: scikit-learn is sligh
 
 Palette Thief's line is above and to the left of both others: at any amount of structure kept, its colours are closer to the source's. At its default it keeps about as much structure as Reinhard at 50% (SSIM 0.95 against 0.96) and is about 30% closer to the source (6.0 against 8.7); at Reinhard's full-strength structure (0.87) it is about a fifth closer. The default also beats 0.1's transfer on both scores at once (6.0 and 0.95 against 7.8 and 0.93). Histogram matching still gets closest to the source's colours, at the cost of about a fifth more grain and the least structure.
 
+**Colours a screen can't show.** Moving a picture's colours towards another's can ask for colours outside the sRGB gamut, such as a red more saturated than a screen can light. 0.1 clipped each RGB channel, which can turn the hue (an intense blue drifts towards purple) and shift lightness. Palette Thief now maps them the way CSS Color 4 specifies: keep the colour's lightness and hue in OKLCh and reduce only its chroma until it fits, stopping as soon as a plain clip would be within a just-noticeable difference. Measured on the out-of-gamut pixels of the same 100 repaints (`python benchmarks/gamut.py`):
+
+<!-- photos:gamut -->
+| Lightness | Pixels off screen | Method | Hue moved, ΔH* ↓ | Lightness moved, ΔL* ↓ | CIEDE2000 ↓ |
+| --- | --- | --- | --- | --- | --- |
+| 0.5 | 3.1% ± 0.9% | Clip each channel (0.1) | 2.27 ± 0.40 | 0.40 ± 0.06 | 3.16 ± 0.36 |
+| 0.5 | 3.1% ± 0.9% | **Gamut mapping (CSS Color 4, the default)** | 1.27 ± 0.29 (93% of pairs better) | 0.19 ± 0.03 (93% of pairs better) | 3.80 ± 0.48 (25% of pairs better) |
+| 1 | 4.9% ± 1.3% | Clip each channel (0.1) | 2.02 ± 0.33 | 0.39 ± 0.06 | 3.24 ± 0.30 |
+| 1 | 4.9% ± 1.3% | **Gamut mapping (CSS Color 4, the default)** | 1.15 ± 0.23 (94% of pairs better) | 0.17 ± 0.03 (99% of pairs better) | 3.88 ± 0.41 (23% of pairs better) |
+<!-- /photos:gamut -->
+
+About 3–5% of a repaint's pixels land off screen. On those, mapping roughly halves how far hue and lightness move, on more than 9 in 10 pairs. It costs colourfulness, and CIEDE2000 counts that as a bigger difference than the hue turn clipping causes, so by that single score clipping is closer on most pairs. Which looks better is a judgement about the picture: mapping is the default because a sky should stay the sky's blue and a face shouldn't turn orange, and `--gamut clip` (`gamut="clip"`) keeps 0.1's behaviour.
+
 **Speed and memory**, on the CPU of a mid-range laptop (Ryzen 7 5825U). Memory is the peak above the input image, including the result.
 
 <!-- photos:speed -->
@@ -217,7 +231,7 @@ Without smoothing, going from a muted palette to a high-contrast one tripled the
 
 **Limitations.**
 
-- Clusters are paired by lightness alone, so a hue can land somewhere unexpected: in the neon row the sunset's sun becomes mint, because mint is the neon palette's colour of matching brightness.
+- Transport counts lightness three times as heavily as hue and colourfulness, so shading order survives but a hue can still land somewhere unexpected when the palette's colour of matching brightness has a different hue.
 - Smoothing follows edges in lightness. Two neighbouring areas of equal lightness but different colour can blend slightly at their border.
 - Transfer averages the colours a cluster receives, so a palette with many similar colours can come out a little flatter than the source. Clusters are global: a colour is matched the same way everywhere in the picture, not by what it shows (sky, skin, foliage).
 - Everything is NumPy, with no compiled code. A 12-megapixel transfer takes about 4.5 seconds on a mid-range laptop CPU.
