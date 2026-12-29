@@ -790,7 +790,7 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     (the default) brings them back keeping their hue and lightness, giving up
     only colourfulness (CSS Color 4's gamut mapping); ``"clip"`` clips each
     channel, as 0.1 did, which keeps the colour error lowest on average but
-    can turn hues (see the README's numbers).
+    can turn hues (see the numbers in BENCHMARKS.md).
     """
     if gamut not in ("clip", "map"):
         raise ValueError("gamut must be 'clip' or 'map'")

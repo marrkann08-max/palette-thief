@@ -1,7 +1,7 @@
 // Offline support: the page, its code and the demo scenes are cached on the first visit.
 // Each request is answered from the cache at once and refreshed from the network in the
 // background, so the app works offline and picks up a new version on the next visit.
-const CACHE = "palette-thief-v1";
+const CACHE = "palette-thief-v2";
 const SHELL = ["./", "index.html", "app.js", "palette.js", "worker.js", "manifest.webmanifest",
   "scenes/sunset.jpg", "scenes/forest.jpg", "scenes/neon.jpg", "icons/icon-192.png", "icons/icon-512.png", "icons/logo.svg"];
 

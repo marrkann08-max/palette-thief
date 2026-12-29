@@ -39,7 +39,7 @@ CI runs all of these, plus the tests against a built wheel, a dependency audit a
 Some ground rules that keep the project trustworthy:
 
 - **The browser demo must compute what the package computes.** A change to an algorithm in `src/palette_thief/core.py` needs the same change in `docs/palette.js`; `tests/test_web.py` checks the two against each other.
-- **Claims need numbers.** If a change is meant to make results better, run `python benchmarks/photos.py` (about 25 minutes; it downloads 100 photos once) and include the before and after. The script writes the README's tables, so never edit those by hand.
+- **Claims need numbers.** If a change is meant to make results better, run `python benchmarks/photos.py` (about an hour; it downloads 100 photos once) and include the before and after. The scripts write the tables in BENCHMARKS.md, so never edit those by hand.
 - **Keep the default behaviour stable,** or say clearly in the pull request and in `CHANGELOG.md` under *Unreleased* what changes and how to get the old behaviour back.
 - **Add a test** for every bug fixed: the smallest input that showed it.
 - Keep dependencies to NumPy and Pillow. Anything else belongs in an optional extra.
