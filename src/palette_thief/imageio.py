@@ -1,18 +1,60 @@
 """Reading and writing images as float RGB arrays."""
 from __future__ import annotations
 
+import io
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageOps
+from PIL import Image, ImageCms, ImageOps
 
 from .scenes import SCENES
 
 SCENE_PREFIX = "scene:"
 
+_SRGB = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB"))
+
+
+def _is_srgb(profile: ImageCms.ImageCmsProfile) -> bool:
+    description = ImageCms.getProfileDescription(profile) or ""
+    return "srgb" in description.lower().replace(" ", "")
+
+
+def to_srgb(img: Image.Image, keep_alpha: bool = False) -> Image.Image:
+    """Convert a picture to sRGB (RGB, or RGBA with ``keep_alpha``) using its embedded ICC colour profile.
+
+    Pictures from cameras, phones and design tools are often in a wider colour space (Display P3, Adobe RGB,
+    ProPhoto RGB) or in CMYK. Read as plain numbers, their colours come out duller or shifted, so a picture
+    with a profile is converted to sRGB (relative colorimetric, the way browsers show it) before any colour
+    maths. Pictures with no profile, or an sRGB one, are taken as sRGB already; so is a profile that cannot
+    be read.
+    """
+    mode = "RGBA" if keep_alpha else "RGB"
+    icc = img.info.get("icc_profile")
+    if icc:
+        try:
+            source = ImageCms.ImageCmsProfile(io.BytesIO(icc))
+            if not _is_srgb(source):
+                if img.mode not in ("RGB", "RGBA", "CMYK"):
+                    img = img.convert("RGBA" if keep_alpha else "RGB")
+                alpha = img.getchannel("A") if img.mode == "RGBA" else None
+                base = img.convert("RGB") if img.mode == "RGBA" else img
+                out = ImageCms.profileToProfile(
+                    base, source, _SRGB, renderingIntent=ImageCms.Intent.RELATIVE_COLORIMETRIC, outputMode="RGB"
+                )
+                assert out is not None
+                if alpha is not None and keep_alpha:
+                    out.putalpha(alpha)
+                return out.convert(mode)
+        except (ImageCms.PyCMSError, OSError, ValueError):
+            pass
+    return img.convert(mode)
+
 
 def load_image(source: str | Path, max_side: int | None = None, alpha: bool = False) -> np.ndarray:
-    """Load an image file (or a demo scene such as ``"scene:sunset"``) as floats in [0, 1].
+    """Load an image file (or a demo scene such as ``"scene:sunset"``) as floats in [0, 1], in sRGB.
+
+    A picture with an embedded ICC colour profile (Display P3, Adobe RGB, CMYK, ...) is converted to sRGB
+    first, so its colours are measured as they look; see ``to_srgb``.
 
     ``max_side`` shrinks the image, keeping its proportions, so its longest side is at most that many pixels.
     The result is RGB, shape (height, width, 3). With ``alpha=True``, a picture with transparency comes back
@@ -28,7 +70,7 @@ def load_image(source: str | Path, max_side: int | None = None, alpha: bool = Fa
         with Image.open(source) as opened:
             img = ImageOps.exif_transpose(opened)
             transparent = img.mode in ("RGBA", "LA", "PA") or "transparency" in img.info
-            img = img.convert("RGBA" if alpha and transparent else "RGB")
+            img = to_srgb(img, keep_alpha=alpha and transparent)
     if max_side and max(img.size) > max_side:
         img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
     return np.asarray(img, dtype=float) / 255
@@ -73,7 +115,7 @@ def load_frames(source: str | Path, max_side: int | None = None) -> tuple[list[n
         n = getattr(img, "n_frames", 1)
         for i in range(n):
             img.seek(i)
-            frame = img.convert("RGB")
+            frame = to_srgb(img.copy())
             if max_side and max(frame.size) > max_side:
                 frame.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
             frames.append(np.asarray(frame, dtype=float) / 255)
