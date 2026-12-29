@@ -236,9 +236,14 @@ _RESTART_MAX = 8
 
 def _lloyd(x: np.ndarray, k: int, iters: int, rng: np.random.Generator, init: str):
     centres = kmeans_pp_init(x, k, rng) if init == "++" else x[rng.choice(len(x), k, replace=False)].copy()
+    xx = (x * x).sum(1)[:, None]
     for _ in range(iters):
-        labels = _sq_dists(x, centres).argmin(1)
-        new = np.array([x[labels == j].mean(0) if np.any(labels == j) else centres[j] for j in range(k)])
+        # |x - c|^2 = |x|^2 - 2 x.c + |c|^2: one matrix product instead of an (n, k, d) array. Only the argmin is
+        # used here; the final labels and inertia below are computed exactly.
+        labels = (xx - 2 * x @ centres.T + (centres * centres).sum(1)).argmin(1)
+        counts = np.bincount(labels, minlength=k)
+        sums = np.stack([np.bincount(labels, weights=x[:, c], minlength=k) for c in range(x.shape[1])], 1)
+        new = np.where(counts[:, None] > 0, sums / np.maximum(counts, 1)[:, None], centres)   # an empty cluster stays put
         converged = np.allclose(new, centres, atol=1e-4)
         centres = new
         if converged:
