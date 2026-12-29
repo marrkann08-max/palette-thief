@@ -38,6 +38,15 @@ palette-thief extract sunset.jpg -f tailwind --name sunset
 # Repaint a forest in the sunset's colours, keeping its shading
 palette-thief transfer sunset.jpg forest.jpg -o forest-at-dusk.png
 
+# Go halfway: keep more of the forest's own colours
+palette-thief transfer sunset.jpg forest.jpg --strength 0.5 -o forest-half.png
+
+# Repaint a whole folder in the sunset's colours (a bad file is reported and skipped)
+palette-thief transfer sunset.jpg photos/*.jpg -d repainted/
+
+# Save each photo's palette as CSS
+palette-thief extract photos/*.jpg -f css -d palettes/
+
 # Redraw the forest using only the sunset's colours
 palette-thief posterise sunset.jpg forest.jpg -o forest-poster.png
 
