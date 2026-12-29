@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://marrkann08-max.github.io/palette-thief/schemas/palette.schema.json",
+  "title": "Palette Thief palette",
+  "description": "A palette as Palette.to_dict() writes it (the .palette.json format): colours with their shares, where they came from, and every float exactly.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "colours"
+  ],
+  "properties": {
+    "format": {
+      "const": "palette-thief.palette"
+    },
+    "version": {
+      "const": 1,
+      "description": "The format version. Readers refuse versions newer than theirs."
+    },
+    "name": {
+      "type": "string"
+    },
+    "colours": {
+      "description": "RGB in [0, 1], or extended sRGB in [-1, 2] for a wide (gamut p3) palette. Most common first unless re-sorted.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/rgb"
+      }
+    },
+    "shares": {
+      "description": "How much of the picture each colour covers; one per colour. Missing or null means equal shares.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "number",
+        "minimum": 0
+      }
+    },
+    "hex": {
+      "description": "The colours as #rrggbb (gamut-mapped into sRGB for a wide palette). Written for people; readers use colours.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/hex"
+      }
+    },
+    "space": {
+      "enum": [
+        "lab",
+        "oklab",
+        "rgb"
+      ],
+      "description": "The colour space it was clustered in."
+    },
+    "gamut": {
+      "enum": [
+        "srgb",
+        "p3"
+      ]
+    },
+    "provenance": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "k": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "const": "auto"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "method": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The clustering method (palette_thief.plugins)."
+        },
+        "vivid": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "library_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "rgb": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number",
+        "minimum": -1,
+        "maximum": 2
+      }
+    },
+    "hex": {
+      "type": "string",
+      "pattern": "^#[0-9a-f]{6}$"
+    }
+  },
+  "if": {
+    "properties": {
+      "gamut": {
+        "const": "p3"
+      }
+    },
+    "required": [
+      "gamut"
+    ]
+  },
+  "else": {
+    "properties": {
+      "colours": {
+        "items": {
+          "items": {
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      }
+    }
+  }
+}

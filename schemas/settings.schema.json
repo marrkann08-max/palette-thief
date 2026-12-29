@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://marrkann08-max.github.io/palette-thief/schemas/settings.schema.json",
+  "title": "Palette Thief processing settings",
+  "description": "The settings of a palette extraction and colour transfer, as the command line, the desktop app and the browser app offer them. Every property is optional; a missing one takes the default shown.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string" },
+    "palette": {
+      "description": "The colours to repaint with: hex codes or [r, g, b] in [0, 1] (extended sRGB in [-1, 2] for a wide palette).",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "anyOf": [
+          { "type": "string", "pattern": "^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" },
+          { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number", "minimum": -1, "maximum": 2 } }
+        ]
+      }
+    },
+    "shares": {
+      "description": "How much of the source picture each palette colour covers; one per colour. Equal if missing.",
+      "type": "array",
+      "items": { "type": "number", "minimum": 0 }
+    },
+    "colours": {
+      "description": "How many colours to take from the source picture (-k / --colours).",
+      "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 32 }, { "const": "auto" }],
+      "default": 6
+    },
+    "space": { "enum": ["lab", "oklab", "rgb"], "default": "lab", "description": "The colour space to cluster in." },
+    "seed": { "type": "integer", "default": 0 },
+    "vivid": { "type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "Favour colourful pixels when taking the palette." },
+    "match": { "type": "string", "default": "transport", "description": "transport, sinkhorn, rank, or a matching plugin's name.",
+               "examples": ["transport", "sinkhorn", "rank"] },
+    "strength": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+    "lightness": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5 },
+    "gamut": { "enum": ["map", "clip", "p3"], "default": "map" },
+    "spatial": { "type": "number", "minimum": 0, "maximum": 2, "default": 0 },
+    "smooth": { "type": "boolean", "default": true }
+  },
+  "additionalProperties": false,
+  "dependentRequired": { "shares": ["palette"] }
+}
