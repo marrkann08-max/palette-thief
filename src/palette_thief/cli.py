@@ -50,6 +50,16 @@ def _colour_count(text: str) -> int:
     return k
 
 
+def _strength(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number") from None
+    if not 0 <= value <= 1:
+        raise argparse.ArgumentTypeError("strength must be between 0 and 1")
+    return value
+
+
 def _fmt_for(path: str | None, fmt: str | None) -> str | None:
     if fmt or not path:
         return fmt
@@ -80,7 +90,10 @@ def _repaint(args, mode: str) -> int:
     source = load_image(args.source, max_side=ANALYSIS_SIDE, alpha=True)
     target = load_image(args.target, max_side=args.max_size, alpha=True)
     colours, shares = palette(source, args.colours, seed=args.seed)
-    result = transfer(target, colours, seed=args.seed, smooth=not args.no_smooth) if mode == "transfer" else posterise(target, colours)
+    if mode == "transfer":
+        result = transfer(target, colours, seed=args.seed, smooth=not args.no_smooth, strength=args.strength)
+    else:
+        result = posterise(target, colours)
     save_image(result, args.output)
     print(_swatches(colours, shares))
     print(f"Saved {args.output}", file=sys.stderr)
@@ -129,8 +142,10 @@ def build_parser() -> argparse.ArgumentParser:
         if mode == "transfer":
             sp.add_argument("--no-smooth", action="store_true",
                             help="skip the edge-aware smoothing of colour shifts (faster, but grainier)")
+            sp.add_argument("--strength", type=_strength, default=1.0, metavar="S",
+                            help="how far to move towards the palette, from 0 (unchanged) to 1 (full, the default)")
         else:
-            sp.set_defaults(no_smooth=False)
+            sp.set_defaults(no_smooth=False, strength=1.0)
         common(sp)
         sp.set_defaults(func=lambda a, m=mode: _repaint(a, m))
 

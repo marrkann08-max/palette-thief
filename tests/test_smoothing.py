@@ -78,3 +78,16 @@ def test_tiny_images_skip_smoothing():
     img = np.random.default_rng(5).random((4, 4, 3))
     colours = np.array([[0.1, 0.1, 0.1], [0.9, 0.5, 0.2]])
     np.testing.assert_allclose(transfer(img, colours), transfer(img, colours, smooth=False))
+
+
+@pytest.mark.parametrize("smooth", [True, False])
+def test_strength_scales_the_transfer(smooth):
+    img = SCENES["forest"]()
+    colours = palette(SCENES["sunset"](), 6)[0]
+    none = transfer(img, colours, strength=0, smooth=smooth)
+    np.testing.assert_allclose(none, img, atol=1e-6)
+    half, full = transfer(img, colours, strength=0.5, smooth=smooth), transfer(img, colours, smooth=smooth)
+    d_half, d_full = core.delta_e(half, img), core.delta_e(full, img)
+    assert 0.3 * d_full < d_half < 0.7 * d_full
+    with pytest.raises(ValueError):
+        transfer(img, colours, strength=1.5)

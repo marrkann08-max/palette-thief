@@ -301,7 +301,7 @@ def _blended_shift(lab: np.ndarray, centres: np.ndarray, shift: np.ndarray) -> n
 
 
 def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = None, seed: int = 0,
-             smooth: bool = True) -> np.ndarray:
+             smooth: bool = True, strength: float = 1.0) -> np.ndarray:
     """Repaint ``target`` with another picture's palette, keeping its shading.
 
     Cluster the target into the same number of colours, then pair its clusters
@@ -316,7 +316,13 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     the picture's edges but not on its grain. The filter runs on a copy at
     most about 512 pixels across and is scaled back up (He and Sun's fast
     guided filter, 2015), so memory stays small for large photos.
+
+    ``strength`` scales every shift: 0 leaves the picture as it is, 1 moves each
+    cluster all the way to its palette colour. Values between trade colour
+    fidelity for the picture's own look (see benchmarks/photos.md).
     """
+    if not 0 <= strength <= 1:
+        raise ValueError("strength must be between 0 (unchanged) and 1 (full transfer)")
     sample = sample_pixels(target, seed=seed)
     target, alpha = _as_image(target)
     source_colours = _check_colours(source_colours)
@@ -335,6 +341,7 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
         ranks = np.round(np.arange(kt) * (k - 1) / (kt - 1)).astype(int)
         shift = np.empty((kt, 3))
         shift[t_order] = src[s_order[ranks]] - centres[t_order]
+    shift = shift * strength
     h, w = target.shape[:2]
     out = np.empty_like(target)
 

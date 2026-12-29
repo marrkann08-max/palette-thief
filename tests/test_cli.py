@@ -71,3 +71,10 @@ def test_transfer_no_smooth_flag(tmp_path):
     out = tmp_path / "raw.png"
     assert main(["transfer", "scene:neon", "scene:sunset", "-o", str(out), "--no-smooth", "-k", "4"]) == 0
     assert out.exists()
+
+
+def test_transfer_strength_flag(tmp_path):
+    out = tmp_path / "half.png"
+    assert main(["transfer", "scene:neon", "scene:sunset", "-o", str(out), "--strength", "0.5", "-k", "4"]) == 0
+    with pytest.raises(SystemExit):
+        main(["transfer", "scene:neon", "scene:sunset", "--strength", "2"])
