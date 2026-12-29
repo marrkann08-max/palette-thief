@@ -27,8 +27,10 @@ save_image(transfer(forest, colours, source_shares=shares), "forest-at-sunset.pn
 - **Design**: `contrast_ratio`, `contrast_table`, `readable`, `best_text_colour`,
   `relative_luminance` (WCAG 2.2), `harmonies` (OKLCh).
 - **Colour science**: `rgb_to_lab`, `lab_to_rgb` (with CSS Color 4 gamut mapping), `rgb_to_oklab`,
-  `oklab_to_rgb`, `ciede2000`, `delta_e`, `transport_plan` (exact optimal transport),
+  `oklab_to_rgb`, `ciede2000`, `delta_e`, `transport_plan` (exact optimal transport, or Sinkhorn),
   `guided_filter`.
+- **Wide gamut**: `WideImage` (pictures and palettes with colours beyond sRGB, in extended sRGB),
+  `to_display_p3`, `from_display_p3`; `palette(..., gamut="p3")` and `transfer(..., gamut="p3")`.
 - **Files**: `load_image`, `save_image`, `load_frames`, `save_frames`, `iter_frames`, `frame_info` and
   `transfer_animation` (long animations, one frame in memory at a time), `to_srgb` (colour profiles), `export` and `FORMATS`,
   `to_ase` (Adobe Swatch Exchange), `to_hex`.
@@ -74,9 +76,12 @@ try:
 except PackageNotFoundError:  # running from a source checkout without installing
     __version__ = "0.0.0"
 
+from .wide import WideImage, from_display_p3, to_display_p3
+
 __all__ = [
     "FORMATS",
     "TransferPlan",
+    "WideImage",
     "__version__",
     "best_text_colour",
     "choose_k",
@@ -87,6 +92,7 @@ __all__ = [
     "delta_e",
     "export",
     "frame_info",
+    "from_display_p3",
     "guided_filter",
     "harmonies",
     "iter_frames",
@@ -105,6 +111,7 @@ __all__ = [
     "save_frames",
     "save_image",
     "to_ase",
+    "to_display_p3",
     "to_hex",
     "to_srgb",
     "transfer",

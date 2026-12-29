@@ -79,6 +79,17 @@
     ]
    }
   },
+  "WideImage": {
+   "type": "class",
+   "init": [
+    {
+     "name": "array",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ],
+   "methods": {}
+  },
   "__version__": {
    "type": "value"
   },
@@ -264,6 +275,16 @@
    "params": [
     {
      "name": "source",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
+  "from_display_p3": {
+   "type": "function",
+   "params": [
+    {
+     "name": "p3",
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": null
     }
@@ -474,6 +495,13 @@
      "default": {
       "value": "0.0"
      }
+    },
+    {
+     "name": "gamut",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'srgb'"
+     }
     }
    ]
   },
@@ -666,6 +694,16 @@
      "default": {
       "value": "'palette'"
      }
+    }
+   ]
+  },
+  "to_display_p3": {
+   "type": "function",
+   "params": [
+    {
+     "name": "rgb",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
     }
    ]
   },

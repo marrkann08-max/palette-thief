@@ -58,6 +58,8 @@ def _float(a) -> np.ndarray:
 def rgb_to_lab(rgb: np.ndarray) -> np.ndarray:
     """sRGB floats in [0, 1], shape (..., 3) -> CIELAB (L in 0..100), same shape.
 
+    Extended sRGB (values beyond [0, 1], for colours beyond sRGB; see ``wide``) converts too.
+
     float32 input is converted in float32 (about 40% faster, to within 1e-4 in Lab);
     anything else in float64.
     """
@@ -65,6 +67,9 @@ def rgb_to_lab(rgb: np.ndarray) -> np.ndarray:
     t = rgb.dtype.type
     lin = rgb / t(12.92)
     np.power((rgb + t(0.055)) / t(1.055), t(2.4), out=lin, where=rgb > 0.04045)   # only where the curve applies
+    if rgb.size and rgb.min() < -0.04045:   # extended sRGB (a WideImage): the curve mirrored below 0
+        below = rgb < -0.04045
+        lin[below] = -(((t(0.055) - rgb[below]) / t(1.055)) ** t(2.4))
     xyz = lin @ (_M.T / _WHITE).astype(rgb.dtype)
     f = (t(24389 / 27) * xyz + 16) / 116
     np.cbrt(xyz, out=f, where=xyz > 216 / 24389)
@@ -184,7 +189,8 @@ def _map_into_gamut(lin: np.ndarray) -> np.ndarray:
 def rgb_to_oklab(rgb: np.ndarray) -> np.ndarray:
     """sRGB floats in [0, 1], shape (..., 3) -> OKLab (L in 0..1), a newer perceptual space than CIELAB."""
     rgb = np.asarray(rgb, dtype=float)
-    lin = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+    a = np.abs(rgb)   # extended sRGB (colours beyond sRGB) mirrors the curve below 0
+    lin = np.sign(rgb) * np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)
     return _linear_to_oklab(lin)
 
 
@@ -299,8 +305,12 @@ def _as_image(img) -> tuple[np.ndarray, np.ndarray | None]:
     """Split an image into float RGB (h, w, 3) and alpha (h, w), or ``None`` if it has no alpha.
 
     Accepts grey (h, w), grey + alpha (h, w, 2), RGB (h, w, 3) and RGBA (h, w, 4).
-    Integer arrays (8- or 16-bit) are scaled to [0, 1]; float arrays must already be in [0, 1].
+    Integer arrays (8- or 16-bit) are scaled to [0, 1]; float arrays must already be in [0, 1], except a
+    ``WideImage`` (extended sRGB), whose colours may go beyond it.
     """
+    from .wide import _RANGE, WideImage
+
+    lo_ok, hi_ok = _RANGE if isinstance(img, WideImage) else (0.0, 1.0)
     arr = np.asarray(img)
     if arr.size == 0:
         raise ValueError("the image is empty")
@@ -317,10 +327,11 @@ def _as_image(img) -> tuple[np.ndarray, np.ndarray | None]:
         lo, hi = arr.min(), arr.max()
         if not (np.isfinite(lo) and np.isfinite(hi)):
             raise ValueError("the image contains NaN or infinite values")
-        if lo < -1e-6 or hi > 1 + 1e-6:
-            raise ValueError("float images must have values in [0, 1]; pass 0-255 images as uint8")
-        if lo < 0 or hi > 1:
-            arr = np.clip(arr, 0, 1)
+        if lo < lo_ok - 1e-6 or hi > hi_ok + 1e-6:
+            raise ValueError("float images must have values in [0, 1]; pass 0-255 images as uint8 "
+                             "(or a picture with colours beyond sRGB as a WideImage)")
+        if lo < lo_ok or hi > hi_ok:
+            arr = np.clip(arr, lo_ok, hi_ok)
     colour = arr[..., :-1] if arr.shape[-1] in (2, 4) else arr
     alpha = arr[..., -1] if arr.shape[-1] in (2, 4) else None
     if colour.shape[-1] == 1:
@@ -414,7 +425,21 @@ def choose_k(img, k_max: int = _AUTO_K_MAX, distinct: float = _AUTO_DISTINCT, mi
     return len(cols)
 
 
-def palette(img, k: int | str = 6, space: str = "lab", seed: int = 0, sample: int = 6000, vivid: float = 0.0):
+def _wide_colours(centres: np.ndarray, space: str, gamut: str) -> np.ndarray:
+    """Cluster centres in ``space`` -> extended sRGB inside ``gamut``, for pictures with colours beyond sRGB."""
+    from .wide import encode_srgb, lab_to_wide
+
+    if space == "oklab":
+        lab = rgb_to_lab(encode_srgb(_oklab_to_linear(centres)))
+    elif space == "rgb":
+        lab = rgb_to_lab(centres)
+    else:
+        lab = centres
+    return lab_to_wide(lab, gamut)
+
+
+def palette(img, k: int | str = 6, space: str = "lab", seed: int = 0, sample: int = 6000, vivid: float = 0.0,
+            gamut: str = "srgb"):
     """Dominant colours of an image.
 
     Returns ``(colours, shares)``: ``colours`` is (k, 3) RGB in [0, 1] and ``shares``
@@ -440,9 +465,20 @@ def palette(img, k: int | str = 6, space: str = "lab", seed: int = 0, sample: in
     Mostly transparent pixels are ignored. A picture with ``k`` or fewer distinct
     colours (pixel art, a logo, a tiny image) gets exactly those colours back,
     so the result can have fewer than ``k`` rows.
+
+    ``gamut`` is where the colours must fit: ``"srgb"`` (the default; every
+    colour can be shown anywhere and written as a hex code) or ``"p3"``
+    (Display P3): with a ``WideImage`` (``load_image(..., wide=True)``), colours
+    beyond sRGB that a phone or a modern laptop can show are kept, in extended
+    sRGB, so they can run outside [0, 1] (returned as a ``WideImage``, which
+    ``transfer`` and the exports accept). Exports write them as CSS
+    ``color(display-p3 ...)`` with a hex fallback. Colours beyond the gamut are
+    brought into it keeping their lightness and hue (CSS Color 4's mapping).
     """
     if space not in _SPACES:
         raise ValueError(f"space must be one of {', '.join(_SPACES)}")
+    if gamut not in ("srgb", "p3"):
+        raise ValueError("gamut must be 'srgb' or 'p3'")
     if k == "auto":
         k = choose_k(img, seed=seed, sample=sample)
     if not isinstance(k, (int, np.integer)) or isinstance(k, bool):
@@ -468,8 +504,14 @@ def palette(img, k: int | str = 6, space: str = "lab", seed: int = 0, sample: in
             centres, _, _ = kmeans(x[pick], k, seed=seed, restarts="auto")
             labels = _sq_dists(x, centres).argmin(1)
         share = np.bincount(labels, minlength=k) / len(labels)
-        colours = back(centres)
+        colours = back(centres) if gamut == "srgb" and px.min() >= 0 and px.max() <= 1 else _wide_colours(centres, space, gamut)
+    if len(counts) <= k and (gamut == "p3" or means.min() < 0 or means.max() > 1):
+        colours = _wide_colours(means, "rgb", gamut)
     order = np.argsort(-share, kind="stable")
+    if gamut == "p3":
+        from .wide import WideImage
+
+        return WideImage(colours[order]), share[order]
     return colours[order], share[order]
 
 
@@ -490,11 +532,15 @@ def posterise(img: np.ndarray, colours: np.ndarray) -> np.ndarray:
 
 
 def _check_colours(colours) -> np.ndarray:
+    """Palette colours as (n, 3) floats: in [0, 1], or within a ``WideImage``'s range for a wide palette."""
+    from .wide import _RANGE, WideImage
+
+    lo, hi = _RANGE if isinstance(colours, WideImage) else (0.0, 1.0)
     colours = np.asarray(colours, dtype=float)
     if colours.ndim != 2 or colours.shape[1] != 3 or len(colours) == 0:
         raise ValueError(f"expected palette colours of shape (n, 3), got {colours.shape}")
-    if not np.isfinite(colours).all() or colours.min() < 0 or colours.max() > 1:
-        raise ValueError("palette colours must be RGB floats in [0, 1]")
+    if not np.isfinite(colours).all() or colours.min() < lo or colours.max() > hi:
+        raise ValueError("palette colours must be RGB floats in [0, 1] (or a WideImage, from palette(..., gamut='p3'))")
     return colours
 
 
@@ -754,6 +800,26 @@ def _cluster_shifts(centres: np.ndarray, mass: np.ndarray, src: np.ndarray, shar
     return plan @ src / plan.sum(1, keepdims=True) - centres   # each cluster moves to the mean of what it receives
 
 
+_TRANSFER_GAMUTS = ("map", "clip", "p3")
+
+
+def _from_lab(lab: np.ndarray, gamut: str) -> np.ndarray:
+    if gamut == "p3":
+        from .wide import lab_to_wide
+
+        return lab_to_wide(lab, "p3")
+    return lab_to_rgb(lab, gamut)
+
+
+def _result(out: np.ndarray, alpha, gamut: str) -> np.ndarray:
+    res = _with_alpha(out, alpha)
+    if gamut == "p3":
+        from .wide import WideImage
+
+        return WideImage(res)
+    return res
+
+
 @dataclass(frozen=True)
 class TransferPlan:
     """How ``transfer`` moves a picture's colours: its clusters in Lab and each one's offset.
@@ -778,8 +844,8 @@ class TransferPlan:
 
     def apply(self, img: np.ndarray, smooth: bool = True, gamut: str = "map", mask: np.ndarray | None = None) -> np.ndarray:
         """Repaint ``img`` with this plan; see ``transfer`` for ``smooth``, ``gamut`` and ``mask``."""
-        if gamut not in ("clip", "map"):
-            raise ValueError("gamut must be 'clip' or 'map'")
+        if gamut not in _TRANSFER_GAMUTS:
+            raise ValueError("gamut must be 'map', 'clip' or 'p3'")
         target, alpha = _as_image(img)
         h, w = target.shape[:2]
         m = None if mask is None else _check_mask(mask, h, w)
@@ -794,8 +860,8 @@ class TransferPlan:
                 off = self.shift_of(lab, xy)
                 if mflat is not None:
                     off *= mflat[i:i + _CHUNK]
-                res[i:i + _CHUNK] = lab_to_rgb(lab + off, gamut)
-            return _with_alpha(out, alpha)
+                res[i:i + _CHUNK] = _from_lab(lab + off, gamut)
+            return _result(out, alpha, gamut)
 
         s = max(1, -(-max(h, w) // _GUIDE_SIDE))
         small = rgb_to_lab(_shrink(target, s))
@@ -819,8 +885,8 @@ class TransferPlan:
             if m is not None:
                 off *= m[y:y1, :, None]
             lab += off
-            out[y:y1] = lab_to_rgb(lab, gamut)
-        return _with_alpha(out, alpha)
+            out[y:y1] = _from_lab(lab, gamut)
+        return _result(out, alpha, gamut)
 
 
 def _check_mask(mask, h: int, w: int) -> np.ndarray:
@@ -1064,10 +1130,13 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     (the default) brings them back keeping their hue and lightness, giving up
     only colourfulness (CSS Color 4's gamut mapping); ``"clip"`` clips each
     channel, as 0.1 did, which keeps the colour error lowest on average but
-    can turn hues (see the numbers in BENCHMARKS.md).
+    can turn hues (see the numbers in BENCHMARKS.md). ``"p3"`` maps into
+    Display P3 instead and returns a ``WideImage`` (extended sRGB), keeping the
+    colours beyond sRGB that wide-gamut screens show; ``save_image`` writes it
+    with a Display P3 profile.
     """
-    if gamut not in ("clip", "map"):
-        raise ValueError("gamut must be 'clip' or 'map'")
+    if gamut not in _TRANSFER_GAMUTS:
+        raise ValueError("gamut must be 'map', 'clip' or 'p3'")
     plan = plan_transfer(target, source_colours, k=k, seed=seed, strength=strength, source_shares=source_shares,
                          match=match, lightness=lightness, spatial=spatial)
     return plan.apply(target, smooth=smooth, gamut=gamut, mask=mask)
