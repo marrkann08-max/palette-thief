@@ -208,7 +208,7 @@ All of it comes from scripts in [`benchmarks/`](https://github.com/marrkann08-ma
 - Smoothing follows edges in lightness. Two neighbouring areas of equal lightness but different colour can blend slightly at their border.
 - Transfer averages the colours a cluster receives, so a palette with many similar colours can come out a little flatter than the source.
 - Everything is NumPy, with no compiled code or GPU. A 12-megapixel transfer takes about 3.5 seconds on a mid-range laptop CPU. The browser app works on copies up to 1,600 pixels across (3,200 for *Download large*).
-- The photo benchmark has 100 photos and the scores are formulas (CIEDE2000, sliced Wasserstein distance, SSIM, edge correlation). The [blind preference study](https://marrkann08-max.github.io/palette-thief/study/) is ready for people's judgements; its results will be added here once enough people have taken it (`python benchmarks/study.py answers/*.json`).
+- The photo benchmark has 100 photos and the scores are formulas (CIEDE2000, sliced Wasserstein distance, SSIM, edge correlation). The [blind preference study](https://marrkann08-max.github.io/palette-thief/study/) is ready for people's judgements, but **nobody has taken part yet, so there are no results**. Its [protocol](docs/study/PROTOCOL.md) fixes the hypotheses, exclusions, sample size (120 participants, from a power simulation) and analysis in advance; results will be added here once that many people have taken it (`python benchmarks/study.py answers/*.json`).
 
 <!-- photos:study -->
 <!-- /photos:study -->
