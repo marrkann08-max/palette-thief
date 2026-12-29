@@ -14,7 +14,8 @@
     "prepack": "node copy.mjs",
     "build:wasm": "node build-wasm.mjs",
     "bench": "node bench.mjs",
-    "test": "node copy.mjs && node smoke.mjs && node app.test.mjs && node parity.mjs && node parity.mjs --js"
+    "test": "node copy.mjs && node smoke.mjs && node app.test.mjs && node sw-version.mjs --check && node parity.mjs && node parity.mjs --js",
+    "sw-version": "node sw-version.mjs"
   },
   "keywords": ["color", "colour", "palette", "color-transfer", "optimal-transport", "cielab", "oklab", "wcag", "contrast", "design-tokens"],
   "author": "Keshav Markan",
