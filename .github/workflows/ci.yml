@@ -273,4 +273,6 @@ jobs:
       - run: pip install -e . pytest playwright
       - run: python -m playwright install --with-deps ${{ matrix.browser }}
       - name: Drive the demo on desktop, tablet and phone sizes, online and offline; overlapping and abandoned jobs
-        run: pytest -m e2e --e2e-browser ${{ matrix.browser }} -rxX
+        run: pytest -m e2e -rxX
+        env:
+          E2E_BROWSER: ${{ matrix.browser }}

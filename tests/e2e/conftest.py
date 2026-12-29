@@ -1,6 +1,10 @@
 """Choose the browser engine for the end-to-end tests: Chromium (the default), Firefox or WebKit.
 
-    pytest -m e2e --e2e-browser firefox        (or E2E_BROWSER=webkit pytest -m e2e)
+    E2E_BROWSER=webkit pytest -m e2e
+    pytest -m e2e tests/e2e --e2e-browser firefox
+
+(The option is only known when tests/e2e is named on the command line, as pytest reads this file late
+otherwise; the environment variable always works.)
 
 The tests launch ``p.chromium``; here ``sync_playwright()`` is wrapped so that name gives the chosen engine
 instead, and a few options one engine lacks are adapted (Firefox has no ``is_mobile``: the phone layout is
@@ -27,7 +31,10 @@ def pytest_addoption(parser):
 
 
 def _engine(config) -> str:
-    return config.getoption("--e2e-browser")
+    engine = config.getoption("--e2e-browser", default=None) or os.environ.get("E2E_BROWSER", "chromium")
+    if engine not in ENGINES:
+        raise pytest.UsageError(f"E2E_BROWSER must be one of {', '.join(ENGINES)}, not {engine!r}")
+    return engine
 
 
 def pytest_report_header(config):
