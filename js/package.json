@@ -13,7 +13,7 @@
   "scripts": {
     "prepack": "node copy.mjs",
     "build:wasm": "node build-wasm.mjs",
-    "test": "node copy.mjs && node smoke.mjs && node parity.mjs"
+    "test": "node copy.mjs && node smoke.mjs && node parity.mjs && node parity.mjs --js"
   },
   "keywords": ["color", "colour", "palette", "color-transfer", "optimal-transport", "cielab", "oklab", "wcag", "contrast", "design-tokens"],
   "author": "Keshav Markan",

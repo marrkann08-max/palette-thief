@@ -1,9 +1,11 @@
 // Checks docs/palette.js against tests/fixtures/parity.json: the Python package's answers to the same inputs
 // (written by tools/make_fixtures.py). Run from a source checkout: node js/parity.mjs (also part of `npm test`).
+// With --js (or PALETTE_THIEF_WASM=0) it checks the plain JavaScript path instead of the WebAssembly kernels.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as P from "../docs/palette.js";
 
+if (process.argv.includes("--js") || process.env.PALETTE_THIEF_WASM === "0") P.setAcceleration(false);
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const fix = JSON.parse(readFileSync(here("../tests/fixtures/parity.json"), "utf8"));
 const { exact: E, perceptual: Q } = fix;
@@ -114,5 +116,55 @@ const labs = (rgb) => { const l = P.rgbToLab(Float64Array.from(rgb.flat(Infinity
     if (!(mean < t.maxDeltaE)) { failures++; console.error(`transfer ${JSON.stringify(c.options)}: mean CIEDE2000 ${mean.toFixed(2)} (tolerance ${t.maxDeltaE})`); }
   }
 }
+// The WebAssembly kernels against the plain JavaScript, on pictures with more going on than the fixtures (odd sizes, a
+// row wider than one band of the kernels, masks, both gamut modes, locked and vivid palettes): k-means must find the
+// same clusters, and colours may differ only by rounding.
+if (P.acceleration() !== "js") {
+  const picture = (w, h, seed) => {
+    const rand = P.rng(seed), rgb = new Float64Array(3 * w * h);
+    for (let p = 0; p < w * h; p++) {
+      const x = (p % w) / w, y = Math.floor(p / w) / h, band = Math.floor(5 * x + 3 * y) % 4;
+      for (let c = 0; c < 3; c++) rgb[3 * p + c] = Math.min(1, Math.max(0, [[0.9, 0.2, 0.1], [0.1, 0.5, 0.9], [0.2, 0.8, 0.3], [0.95, 0.9, 0.85]][band][c] * (0.6 + 0.4 * y) + 0.08 * (rand() - 0.5)));
+    }
+    return rgb;
+  };
+  const both = (f) => { P.setAcceleration(false); const js = f(); P.setAcceleration(true); return [js, f()]; };
+  const cols = [[0.95, 0.85, 0.3], [0.2, 0.1, 0.3], [0.1, 0.6, 0.6], [0.8, 0.3, 0.5]];
+  for (const [w, h] of [[97, 61], [17000, 9], [300, 200]]) {
+    const rgb = picture(w, h, w), mask = P.colourMask(rgb, [0.9, 0.2, 0.1], 25);
+    for (const k of [5, "auto"]) {
+      const [a, b] = both(() => P.palette(rgb, k));
+      same(`paths: palette ${w}x${h} k=${k}`, b.shares, a.shares);
+      close(`paths: palette ${w}x${h} k=${k}`, b.colours.flat(), a.colours.flat(), 1e-12);
+    }
+    {
+      const [a, b] = both(() => P.palette(rgb, 6, 3, null, 0.7, [[0.5, 0.5, 0.5]]));
+      same(`paths: locked palette ${w}x${h}`, b.shares, a.shares);
+      close(`paths: locked palette ${w}x${h}`, b.colours.flat(), a.colours.flat(), 1e-12);
+    }
+    {
+      const [a, b] = both(() => P.palette(rgb, 6, 1, null, 0.8));
+      same(`paths: vivid palette ${w}x${h}`, b.shares, a.shares);
+    }
+    {
+      const lab = P.rgbToLab(rgb).map((v, i) => (i % 3 ? 1.6 * v : v));
+      for (const gamut of ["clip", "map"]) {
+        const [a, b] = both(() => P.labToRgb(lab, gamut));
+        close(`paths: labToRgb ${gamut} ${w}x${h}`, b, Array.from(a), 1e-12);
+      }
+    }
+    for (const options of [{}, { gamut: "clip" }, { mask }, { smooth: false, mask }, { match: "rank", strength: 0.7 }, { match: "sinkhorn" }]) {
+      const [a, b] = both(() => P.transfer(rgb, h, w, cols, options));
+      close(`paths: transfer ${w}x${h} ${JSON.stringify(Object.keys(options))}`, b, Array.from(a), 1e-9);
+    }
+  }
+  const x = P.rgbToLab(picture(301, 1, 4));
+  for (const fixed of [null, P.rgbToLab(Float64Array.from([0.5, 0.5, 0.5, 0.1, 0.1, 0.1]))]) {
+    const [a, b] = both(() => P.kmeans(x, 7, { seed: 2, fixed, restarts: 3 }));
+    same(`paths: kmeans labels fixed=${!!fixed}`, Array.from(b.labels), Array.from(a.labels));
+    same(`paths: kmeans centres fixed=${!!fixed}`, Array.from(b.centres), Array.from(a.centres));
+    same(`paths: kmeans inertia fixed=${!!fixed}`, b.inertia, a.inertia);
+  }
+}
 if (failures) { console.error(`${failures} of ${checks} parity checks failed`); process.exit(1); }
-console.log(`ok: ${checks} parity checks against the Python package's answers`);
+console.log(`ok: ${checks} parity checks against the Python package's answers (${P.acceleration()})`);
