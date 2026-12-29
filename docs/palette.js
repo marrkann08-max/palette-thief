@@ -113,17 +113,25 @@ function nearest(x, i, centres, k) {
 }
 
 /** k-means++ then Lloyd iterations on n points in 3-D. Returns {centres, labels, inertia}. */
-export function kmeans(x, k, { iters = 30, seed = 0 } = {}) {
-  const n = x.length / 3;
+export function kmeans(x, k, { iters = 30, seed = 0, fixed = null } = {}) {
+  // fixed: flat Lab centres that stay where they are (locked palette colours); the rest are found around them.
+  const n = x.length / 3, nf = fixed ? fixed.length / 3 : 0;
   if (k < 1) throw new Error("k must be at least 1");
-  if (k > n) throw new Error(`k=${k} is more than the ${n} points to cluster`);
+  if (k > n + nf) throw new Error(`k=${k} is more than the ${n} points to cluster`);
   const rand = rng(seed);
   const centres = new Float64Array(3 * k);
-  let first = Math.floor(rand() * n);
-  centres.set(x.subarray(3 * first, 3 * first + 3), 0);
   const d2 = new Float64Array(n);
-  for (let i = 0; i < n; i++) d2[i] = sqDist(x, 3 * i, centres, 0);
-  for (let j = 1; j < k; j++) {
+  let start = 1;
+  if (nf) {
+    centres.set(fixed, 0);
+    for (let i = 0; i < n; i++) d2[i] = nearest(x, 3 * i, centres, nf)[1];
+    start = nf;
+  } else {
+    const first = Math.floor(rand() * n);
+    centres.set(x.subarray(3 * first, 3 * first + 3), 0);
+    for (let i = 0; i < n; i++) d2[i] = sqDist(x, 3 * i, centres, 0);
+  }
+  for (let j = start; j < k; j++) {
     let total = 0;
     for (let i = 0; i < n; i++) total += d2[i];
     let idx = Math.floor(rand() * n);
@@ -143,7 +151,7 @@ export function kmeans(x, k, { iters = 30, seed = 0 } = {}) {
       sum[3 * j] += x[3 * i]; sum[3 * j + 1] += x[3 * i + 1]; sum[3 * j + 2] += x[3 * i + 2];
     }
     let moved = false;
-    for (let j = 0; j < k; j++) {
+    for (let j = nf; j < k; j++) {
       if (!count[j]) continue;
       for (let c = 0; c < 3; c++) {
         const v = sum[3 * j + c] / count[j];
@@ -197,8 +205,10 @@ function distinct(px) {
 const VIVID_CHROMA = 30, VIVID_POWER = 4;
 
 /** Dominant colours (same steps as palette). vivid (0 to 1) favours colourful pixels; shares stay unweighted. */
-export function palette(rgb, k = 6, seed = 0, alpha = null, vivid = 0) {
+export function palette(rgb, k = 6, seed = 0, alpha = null, vivid = 0, locked = []) {
   if (!(vivid >= 0 && vivid <= 1)) throw new Error("vivid must be between 0 and 1");
+  if (k === "auto") k = chooseK(rgb, seed, alpha);
+  if (locked.length) return paletteAround(rgb, Math.max(k, locked.length), seed, alpha, locked);
   const px = samplePixels(rgb, vivid === 0 ? 6000 : 60000, seed, alpha);
   const groups = distinct(px);
   let colours, count;
@@ -233,6 +243,118 @@ export function palette(rgb, k = 6, seed = 0, alpha = null, vivid = 0) {
   const total = count.reduce((a, b) => a + b, 0);
   const order = [...colours.keys()].sort((a, b) => count[b] - count[a] || a - b);
   return { colours: order.map((j) => colours[j]), shares: order.map((j) => count[j] / total) };
+}
+
+/** A palette that keeps the locked colours exactly and finds the rest around them (the demo's editor). */
+function paletteAround(rgb, k, seed, alpha, locked) {
+  const px = samplePixels(rgb, 6000, seed, alpha), lab = rgbToLab(px), n = px.length / 3;
+  const fixed = rgbToLab(Float64Array.from(locked.flat()));
+  const kk = Math.min(k, n + locked.length);
+  const { centres, labels } = kmeans(lab, kk, { seed, fixed });
+  const flat = labToRgb(centres);
+  const colours = [...Array(kk).keys()].map((j) => (j < locked.length ? locked[j].slice() : [flat[3 * j], flat[3 * j + 1], flat[3 * j + 2]]));
+  const count = new Array(kk).fill(0);
+  for (const l of labels) count[l]++;
+  const order = [...colours.keys()].sort((a, b) => count[b] - count[a] || a - b);
+  return { colours: order.map((j) => colours[j]), shares: order.map((j) => count[j] / n) };
+}
+
+// ---------- how many colours (as core.choose_k) ----------
+
+const AUTO_K_MAX = 12, AUTO_DISTINCT = 0.06, AUTO_MIN_SHARE = 0.01;
+const rgbToOk = (c) => linearToOk([lin(c[0]), lin(c[1]), lin(c[2])]);
+
+/** How many colours a picture has that a person would tell apart (same steps as choose_k). */
+export function chooseK(rgb, seed = 0, alpha = null) {
+  const px = samplePixels(rgb, 6000, seed, alpha), groups = distinct(px);
+  let cols, share;
+  if (groups.length <= AUTO_K_MAX) {
+    cols = groups.map((g) => rgbToOk([g[0] / g[3], g[1] / g[3], g[2] / g[3]]));
+    const total = groups.reduce((t, g) => t + g[3], 0);
+    share = groups.map((g) => g[3] / total);
+  } else {
+    const { centres, labels } = kmeans(rgbToLab(px), AUTO_K_MAX, { seed });
+    const flat = labToRgb(centres);
+    cols = [...Array(AUTO_K_MAX).keys()].map((j) => rgbToOk([flat[3 * j], flat[3 * j + 1], flat[3 * j + 2]]));
+    share = new Array(AUTO_K_MAX).fill(0);
+    for (const l of labels) share[l] += 1 / labels.length;
+  }
+  while (cols.length > 1) {
+    let bi = 0, bj = 1, bd = Infinity;
+    for (let i = 0; i < cols.length; i++) {
+      for (let j = 0; j < cols.length; j++) {
+        if (i === j) continue;
+        const d = Math.sqrt(okDist2(cols[i], cols[j]));
+        if (d < bd) { bd = d; bi = i; bj = j; }
+      }
+    }
+    let small = 0;
+    for (let i = 1; i < share.length; i++) if (share[i] < share[small]) small = i;
+    if (bd < AUTO_DISTINCT) {
+      const t = share[bi] + share[bj];
+      cols[bi] = cols[bi].map((v, c) => (v * share[bi] + cols[bj][c] * share[bj]) / t);
+      share[bi] = t;
+      cols.splice(bj, 1); share.splice(bj, 1);
+    } else if (share[small] < AUTO_MIN_SHARE) {
+      cols.splice(small, 1); share.splice(small, 1);
+    } else break;
+  }
+  return cols.length;
+}
+
+// ---------- selecting part of a picture (as core.colour_mask) ----------
+
+/** 1 near colour, 0 more than tolerance + softness away (CIELAB distance), smooth between. */
+export function colourMask(rgb, colour, tolerance = 15, softness = 10) {
+  const lab = rgbToLab(rgb), t = rgbToLab(Float64Array.from(colour)), out = new Float64Array(rgb.length / 3);
+  for (let i = 0, p = 0; i < lab.length; i += 3, p++) {
+    const d = Math.sqrt((lab[i] - t[0]) ** 2 + (lab[i + 1] - t[1]) ** 2 + (lab[i + 2] - t[2]) ** 2);
+    const x = Math.min(1, Math.max(0, (tolerance + softness - d) / Math.max(softness, 1e-6)));
+    out[p] = x * x * (3 - 2 * x);
+  }
+  return out;
+}
+
+// ---------- contrast and harmony (as design.py) ----------
+
+export const AA = 4.5, AA_LARGE = 3, AAA = 7;
+export const luminance = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+export function contrastRatio(a, b) {
+  const la = luminance(a), lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+export const bestTextColour = (bg) => (contrastRatio([0, 0, 0], bg) >= contrastRatio([1, 1, 1], bg) ? [0, 0, 0] : [1, 1, 1]);
+
+function fromOklch(L, C, h) {
+  let c = okToLinear([L, C * Math.cos(h), C * Math.sin(h)]);
+  if (c.some((v) => v < -1e-7 || v > 1 + 1e-7)) c = mapIntoGamut(c);
+  return c.map((v) => gam(clip01(v)));
+}
+
+/** The colour nearest to colour, changed only in OKLCh lightness, that reaches ratio on background. */
+export function readable(colour, bg, ratio = AA) {
+  if (contrastRatio(colour, bg) >= ratio) return colour.slice();
+  const [L, a, b] = rgbToOk(colour), C = Math.hypot(a, b), h = Math.atan2(b, a);
+  let best = null;
+  for (const end of [0, 1]) {
+    if (contrastRatio(fromOklch(end, C, h), bg) < ratio) continue;
+    let lo = end === 0 ? end : L, hi = end === 0 ? L : end;
+    for (let s = 0; s < 30; s++) {
+      const mid = (lo + hi) / 2, passes = contrastRatio(fromOklch(mid, C, h), bg) >= ratio;
+      if (end === 0) { if (passes) lo = mid; else hi = mid; } else if (passes) hi = mid; else lo = mid;
+    }
+    const found = end === 0 ? lo : hi;
+    if (best === null || Math.abs(found - L) < Math.abs(best - L)) best = found;
+  }
+  return best === null ? bestTextColour(bg) : fromOklch(best, C, h);
+}
+
+export const HARMONIES = { complementary: [180], analogous: [-30, 30], triadic: [120, 240], "split-complementary": [150, 210], tetradic: [90, 180, 270] };
+/** Partners turned around the OKLCh hue circle at the same lightness and chroma (as design.harmonies). */
+export function harmonies(colour) {
+  const [L, a, b] = rgbToOk(colour), C = Math.hypot(a, b), h = Math.atan2(b, a);
+  return Object.fromEntries(Object.entries(HARMONIES).map(([name, turns]) =>
+    [name, [colour.slice(), ...turns.map((t) => fromOklch(L, C, h + (t * Math.PI) / 180))]]));
 }
 
 /** Repaint every pixel with its nearest palette colour (measured in Lab). */
@@ -432,7 +554,7 @@ function clusterShifts(centres, labels, src, shares, match) {
 
 /** Repaint an (h, w) image with another picture's colours, keeping its shading (same steps as transfer). */
 export function transfer(rgb, h, w, colours,
-  { smooth = true, seed = 0, alpha = null, strength = 1, shares = null, match = "transport", lightness = 0.5, gamut = "map" } = {}) {
+  { smooth = true, seed = 0, alpha = null, strength = 1, shares = null, match = "transport", lightness = 0.5, gamut = "map", mask = null } = {}) {
   if (!["clip", "map"].includes(gamut)) throw new Error("gamut must be 'clip' or 'map'");
   if (!(strength >= 0 && strength <= 1)) throw new Error("strength must be between 0 and 1");
   if (!(lightness >= 0 && lightness <= 1)) throw new Error("lightness must be between 0 and 1");
@@ -471,6 +593,7 @@ export function transfer(rgb, h, w, colours,
       }
     }
   }
+  if (mask) for (let i = 0; i < lab.length; i++) off[i] *= mask[(i / 3) | 0];
   for (let i = 0; i < lab.length; i++) lab[i] += off[i];
   return labToRgb(lab, gamut);
 }
@@ -488,6 +611,15 @@ export const FORMATS = {
   json: (cs, sh, name) => JSON.stringify({
     name, colours: cs.map((c, i) => ({ hex: toHex(c), rgb: c.map(to255), share: Math.round(sh[i] * 1e4) / 1e4 })),
   }, null, 2) + "\n",
+  tokens: (cs, sh, name) => JSON.stringify({
+    [name]: {
+      $type: "color", $description: `Palette Thief palette: ${name}`,
+      ...Object.fromEntries(cs.map((c, i) => [String(i + 1), {
+        $value: { colorSpace: "srgb", components: c.map((v) => Math.round(clip01(v) * 1e4) / 1e4), hex: toHex(c) },
+        $description: `${(sh[i] * 100).toFixed(1)}% of the picture`,
+      }])),
+    },
+  }, null, 2) + "\n",
   gpl: (cs, sh, name) => ["GIMP Palette", `Name: ${name}`, "Columns: 0", "#",
     ...cs.map((c) => c.map((v) => String(to255(v)).padStart(3)).join(" ") + "\t" + toHex(c))].join("\n") + "\n",
 };
@@ -495,4 +627,36 @@ export const FORMATS = {
 export function exportPalette(colours, shares, fmt = "hex", name = "palette") {
   if (!FORMATS[fmt]) throw new Error(`unknown format ${fmt}`);
   return FORMATS[fmt](colours, shares, name);
+}
+
+/** Adobe Swatch Exchange bytes, as export.to_ase. */
+export function toAse(colours, name = "palette") {
+  const text = (t) => {
+    const u = [...(t + "\0")].map((ch) => ch.charCodeAt(0));
+    const b = new Uint8Array(2 + 2 * u.length), v = new DataView(b.buffer);
+    v.setUint16(0, u.length);
+    u.forEach((c, i) => v.setUint16(2 + 2 * i, c));
+    return b;
+  };
+  const block = (type, body) => {
+    const b = new Uint8Array(6 + body.length), v = new DataView(b.buffer);
+    v.setUint16(0, type); v.setUint32(2, body.length); b.set(body, 6);
+    return b;
+  };
+  const blocks = [block(0xc001, text(name))];
+  for (const c of colours) {
+    const nm = text(toHex(c)), body = new Uint8Array(nm.length + 4 + 12 + 2), v = new DataView(body.buffer);
+    body.set(nm, 0); body.set([82, 71, 66, 32], nm.length);   // "RGB "
+    c.forEach((x, i) => v.setFloat32(nm.length + 4 + 4 * i, clip01(x)));
+    v.setUint16(nm.length + 16, 2);
+    blocks.push(block(1, body));
+  }
+  blocks.push(block(0xc002, new Uint8Array(0)));
+  const head = new Uint8Array(12), hv = new DataView(head.buffer);
+  head.set([65, 83, 69, 70]); hv.setUint16(4, 1); hv.setUint16(6, 0); hv.setUint32(8, blocks.length);
+  const out = new Uint8Array(12 + blocks.reduce((t, b) => t + b.length, 0));
+  out.set(head);
+  let pos = 12;
+  for (const b of blocks) { out.set(b, pos); pos += b.length; }
+  return out;
 }

@@ -1,6 +1,6 @@
 // Runs the heavy work off the page's main thread, so the page stays responsive.
 // The page sends raw RGBA bytes; conversion to and from numbers happens here too.
-import { palette, posterise, transfer } from "./palette.js";
+import { colourMask, palette, posterise, transfer } from "./palette.js";
 
 function unpack(bytes) {
   const n = bytes.length / 4, rgb = new Float64Array(3 * n), alpha = new Float64Array(n);
@@ -58,12 +58,14 @@ self.onmessage = async ({ data }) => {
     const bytes = new Uint8ClampedArray(data.rgba);
     const [rgb, alpha] = unpack(bytes);
     if (job.kind === "palette") {
-      self.postMessage({ id, result: palette(rgb, job.k, 0, alpha, job.vivid || 0) });
+      self.postMessage({ id, result: palette(rgb, job.k, 0, alpha, job.vivid || 0, job.locked || []) });
     } else {
       const out = job.kind === "posterise"
         ? posterise(rgb, job.colours)
-        : transfer(rgb, job.h, job.w, job.colours,
-          { smooth: job.smooth, alpha, strength: job.strength, lightness: job.lightness, shares: job.shares, match: job.match });
+        : transfer(rgb, job.h, job.w, job.colours, {
+          smooth: job.smooth, alpha, strength: job.strength, lightness: job.lightness, shares: job.shares, match: job.match,
+          mask: job.pick ? colourMask(rgb, job.pick, job.tolerance) : null,
+        });
       const packed = pack(out, bytes);
       self.postMessage({ id, result: packed.buffer }, [packed.buffer]);
     }

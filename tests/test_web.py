@@ -8,7 +8,9 @@ import numpy as np
 import pytest
 from test_vivid import field_with_a_flower
 
-from palette_thief import core, export, palette, posterise, transfer
+from palette_thief import core, design, export, palette, posterise, transfer
+from palette_thief.export import export as export_text
+from palette_thief.export import to_ase, to_hex
 from palette_thief.scenes import SCENES
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,6 +25,12 @@ FEW[:6, :, :3] = [0.9, 0.2, 0.1]
 FEW[6:, :6, :3] = [0.1, 0.3, 0.8]
 FEW[6:, 6:, :3] = [0.95, 0.9, 0.3]
 FEW[:3, :3] = [0.0, 1.0, 0.0, 0.0]
+
+
+# Five well-separated colours with noise, for the automatic palette size.
+_rng = np.random.default_rng(5)
+AUTO_TEST = np.clip(np.array([[0.9, 0.1, 0.1], [0.1, 0.6, 0.2], [0.15, 0.2, 0.85], [0.95, 0.85, 0.2], [0.1, 0.1, 0.1]])[
+    _rng.permutation(np.repeat(np.arange(5), 20 * 20 // 5))].reshape(20, 20, 3) + _rng.normal(0, 0.02, (20, 20, 3)), 0, 1)
 
 
 @pytest.fixture(scope="module")
@@ -41,6 +49,9 @@ def run():
         "image": {"rgb": image.tolist(), "h": image.shape[0], "w": image.shape[1]},
         "few": {"rgb": FEW[..., :3].tolist(), "alpha": FEW[..., 3].tolist(), "h": 12, "w": 12},
         "flower": {"rgb": field_with_a_flower().tolist()},
+        "autoK": [SCENES[n]()[::2, ::2].tolist() for n in SCENES] + [AUTO_TEST.tolist()],
+        "pairs": rng.random((40, 2, 3)).tolist(),
+        "fewMask": np.linspace(0, 1, 144).tolist(),
         "plans": [{"a": rng.random(n).tolist(), "b": rng.random(m).tolist(), "cost": (rng.random((n, m)) * 100).tolist()}
                   for n, m in [(1, 4), (5, 5), (6, 3), (9, 12)]],
     }
@@ -70,7 +81,10 @@ def test_box_mean_matches(run):
 def test_exports_match_python_text(run):
     _, out, *_, colours, shares = run
     for fmt, text in out["exports"].items():
-        assert text == export(colours, shares, fmt, name="test"), fmt
+        if fmt == "tokens":   # JavaScript puts keys like "1" before "$type", so compare the data
+            assert json.loads(text) == json.loads(export(colours, shares, fmt, name="test"))
+        else:
+            assert text == export(colours, shares, fmt, name="test"), fmt
 
 
 def test_posterise_matches(run):
@@ -136,3 +150,53 @@ def test_vivid_palette_finds_the_flower_in_the_browser_too(run):
     _, out, _, _, image, *_ = run
     assert core.rgb_to_lab(np.array(out["vividFlower"]["colours"]))[:, 1].max() > 50
     assert out["vividZero"] == out["palette"]   # vivid 0 is the ordinary palette
+
+
+def test_auto_k_matches(run):
+    job, out, *_ = run
+    want = [core.choose_k(np.array(im)) for im in job["autoK"]]
+    # The browser clusters with its own random numbers, so on photo-like pictures a borderline
+    # count can differ by one; on clearly separated colours it must agree exactly.
+    assert all(abs(a - b) <= 1 for a, b in zip(out["autoK"], want))
+    assert out["autoK"][-1] == want[-1] == 5
+
+
+def test_colour_mask_matches(run):
+    job, out, rgb, *_ = run
+    want = core.colour_mask(rgb.reshape(-1, 1, 3), job["colours"][0], 12, 8).reshape(-1)
+    np.testing.assert_allclose(out["mask"], want, atol=1e-5)
+
+
+def test_contrast_readable_and_harmonies_match(run):
+    job, out, *_ = run
+    for (a, b), got, r45, r7 in zip(job["pairs"], out["contrast"], out["readable"], out["readableAAA"]):
+        assert got == pytest.approx(float(design.contrast_ratio(a, b)), abs=1e-12)
+        np.testing.assert_allclose(r45, design.readable(a, b, 4.5), atol=1e-9)
+        np.testing.assert_allclose(r7, design.readable(a, b, 7), atol=1e-9)
+    for c, got in zip(job["colours"], out["harmonies"]):
+        want = design.harmonies(c)
+        assert set(got) == set(want)
+        for name in want:
+            np.testing.assert_allclose(got[name], want[name], atol=1e-9)
+
+
+def test_tokens_and_ase_match(run):
+    job, out, *_ = run
+    assert json.loads(out["tokens"]) == json.loads(export_text(job["colours"], job["shares"], "tokens", "test"))
+    assert bytes(out["ase"]) == to_ase(job["colours"], "test")
+
+
+def test_masked_transfer_matches(run):
+    job, out, *_ = run
+    mask = np.array(job["fewMask"]).reshape(12, 12)
+    want = transfer(FEW, np.array(job["colours"]), source_shares=job["shares"], smooth=False, mask=mask)
+    np.testing.assert_allclose(np.reshape(out["fewMasked"], (12, 12, 3)), want[..., :3], atol=1e-6)
+
+
+def test_locked_colours_stay_in_the_palette(run):
+    job, out, *_ = run
+    got = [to_hex(c) for c in out["locked"]["colours"]]
+    assert len(got) == 5
+    for j in (0, 2):
+        assert to_hex(job["colours"][j]) in got
+    assert sum(out["locked"]["shares"]) == pytest.approx(1)

@@ -5,7 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Palette Thief: steal the colours of one picture, repaint another</title>
 <meta name="description" content="Find a picture's main colours with k-means in CIELAB, copy them as CSS or Tailwind, and repaint another picture in them. Runs in your browser; nothing is uploaded.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='8' height='32' fill='%23342c5c'/%3E%3Crect x='8' width='8' height='32' fill='%23623d53'/%3E%3Crect x='16' width='8' height='32' fill='%2397594f'/%3E%3Crect x='24' width='8' height='32' fill='%23f9d98a'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f1014">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta property="og:title" content="Palette Thief">
+<meta property="og:description" content="Steal the colours of one picture and repaint another. Optimal transport in perceptual colour space, in your browser.">
+<meta property="og:image" content="https://marrkann08-max.github.io/palette-thief/icons/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icons/logo.svg" type="image/svg+xml">
 <style>
   :root {
     --bg: #0f1014; --panel: #17181e; --panel-2: #1e1f27; --line: #2a2c36;
@@ -13,6 +20,7 @@
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
   a { color: var(--text); }
   .wrap { max-width: 1120px; margin: 0 auto; padding: 32px 20px 56px; }
@@ -100,6 +108,44 @@
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); background: var(--text); color: var(--bg);
            padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; opacity: 0; transition: .2s; pointer-events: none; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  .swatch { cursor: default; }
+  .swatch .pick { position: relative; width: 30px; height: 30px; flex: none; border-radius: 7px; overflow: hidden; cursor: pointer;
+                  box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+  .swatch .pick i { position: absolute; inset: 0; width: auto; height: auto; border-radius: 0; }
+  .swatch .pick input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
+  .swatch .meta { flex: 1; min-width: 0; }
+  .swatch .hexbtn { all: unset; cursor: pointer; display: block; }
+  .swatch .hexbtn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+  .swatch .lock { padding: 3px 7px; font-size: 12px; line-height: 1; min-width: 30px; min-height: 30px; }
+  .swatch.locked { border-color: var(--accent); }
+  .tools { margin-top: 16px; display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 860px) { .tools { grid-template-columns: 1fr; } }
+  .contrast { overflow-x: auto; }
+  .contrast table { border-collapse: separate; border-spacing: 4px; font-size: 12px; }
+  .contrast th { font: 500 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); padding: 0 2px; }
+  .contrast th i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px;
+                   box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
+  .contrast td { padding: 0; }
+  .contrast td button { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 64px; height: 50px; border-radius: 8px;
+                        cursor: pointer; font-weight: 700; font-size: 15px; position: relative; }
+  .contrast td button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .contrast td button small { position: absolute; bottom: 3px; left: 0; right: 0; text-align: center; font-size: 10px; font-weight: 600;
+                              background: rgba(0,0,0,.55); color: #fff; margin: 0 6px; border-radius: 4px; }
+  .contrast td.self { opacity: .25; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+  .fix { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); min-height: 32px; }
+  .fix .sample { padding: 4px 10px; border-radius: 6px; font-weight: 600; }
+  .harmony { display: grid; gap: 8px; }
+  .harmony .line { display: grid; grid-template-columns: 9.5em 1fr auto; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+  .harmony .chips { display: flex; height: 28px; border-radius: 7px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+  .harmony .chips span { flex: 1; }
+  select { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+                                     padding: 6px 8px; min-height: 32px; }
+  .compare.picking, .compare.picking canvas { cursor: crosshair; }
+  .compare.picking input[type=range] { pointer-events: none; }
+  .picked { display: inline-block; width: 18px; height: 18px; border-radius: 5px; vertical-align: -4px; box-shadow: 0 0 0 1px var(--line); }
+  .offline { font-size: 12px; color: var(--muted); }
   @media (max-width: 560px) { .wrap { padding: 22px 14px 40px; } h1 { font-size: 23px; } .panel { padding: 14px; } }
 </style>
 </head>
@@ -110,7 +156,7 @@
       <div class="brand-strip" id="brand" aria-hidden="true"><span style="background:#342c5c"></span><span style="background:#623d53"></span><span style="background:#97594f"></span><span style="background:#f9d98a"></span></div>
       <h1>Palette Thief</h1>
     </div>
-    <p class="tagline">Steal the colours of one picture and repaint another with them. The palette comes from k-means clustering in CIELAB, a colour space where equal distances look equally different.</p>
+    <p class="tagline">Steal the colours of one picture and repaint another with them. Edit and lock the palette, check its contrast, find harmonies, and export it for CSS, Tailwind, Figma tokens or Adobe apps. Everything runs in your browser.</p>
     <div class="links">
       <a href="https://github.com/marrkann08-max/palette-thief">Code on GitHub</a>
       <a href="https://pypi.org/project/palette-thief/">PyPI</a>
@@ -129,10 +175,13 @@
         <button data-scene="sunset" data-for="source">Sunset</button><button data-scene="forest" data-for="source">Forest</button><button data-scene="neon" data-for="source">Neon city</button>
       </div>
       <div class="slider"><label for="k">Colours</label><input type="range" id="k" min="2" max="12" value="6"><output id="k-out" for="k">6</output></div>
+      <label class="toggle"><input type="checkbox" id="auto-k"> Auto: as many colours as a person would tell apart</label>
       <div class="slider"><label for="vivid" title="Favour colourful pixels, so small striking colours get a place">Vivid</label><input type="range" id="vivid" min="0" max="100" value="0" step="25"><output id="vivid-out" for="vivid">0%</output></div>
       <div class="status" id="k-note" role="status"></div>
       <div class="strip" id="strip" aria-hidden="true"></div>
-      <div class="swatches" id="swatches" aria-label="Palette colours, with each one's share of the picture; click one to copy its hex code"></div>
+      <div class="swatches" id="swatches" aria-label="Palette colours: click a colour square to edit it, the hex code to copy it, the lock to keep it when the palette changes"></div>
+      <div class="row"><span class="status" id="edit-note">Click a colour square to edit it. Edited and locked colours stay when you change the sliders.</span>
+        <button id="unlock-all" hidden>Unlock all</button></div>
       <div class="tabs" role="tablist" aria-label="Export format" id="tabs"></div>
       <pre id="code" aria-live="polite"></pre>
       <div class="row"><button class="primary" id="copy">Copy</button><button id="download-code">Download</button></div>
@@ -159,6 +208,12 @@
           <option value="rank">By lightness rank (0.1)</option>
         </select><span></span></div>
         <label class="toggle"><input type="checkbox" id="smooth" checked> Smooth grain (edge-aware guided filter)</label>
+        <div class="slider"><label for="region">Recolour</label><select id="region">
+          <option value="all" selected>The whole picture</option>
+          <option value="pick">Only a colour I pick</option>
+        </select><span></span></div>
+        <div class="slider" id="tolerance-row" hidden><label for="tolerance">Tolerance</label><input type="range" id="tolerance" min="4" max="60" value="15"><output id="tolerance-out" for="tolerance">15</output></div>
+        <div class="status" id="pick-note" hidden>Click the picture to choose the colour to recolour.</div>
       </div>
       <div class="compare" id="compare">
         <canvas class="before" id="before"></canvas><canvas class="after" id="after"></canvas>
@@ -166,7 +221,25 @@
         <input type="range" min="0" max="100" value="50" id="cut" aria-label="Drag to compare before and after">
         <div class="empty">Choose both pictures to see the result</div>
       </div>
-      <div class="row"><button class="primary" id="download-image" disabled>Download PNG</button><span class="status" id="status" role="status"></span></div>
+      <div class="row"><button class="primary" id="download-image" disabled>Download PNG</button>
+        <button id="download-large" disabled title="Repaint the original file again at up to 3,200 pixels across">Download large</button>
+        <span class="status" id="status" role="status"></span></div>
+    </section>
+  </div>
+
+  <div class="tools">
+    <section class="panel" aria-labelledby="h-contrast">
+      <h2 id="h-contrast"><span class="step">3</span>Check contrast (WCAG 2.2)</h2>
+      <p class="status">Text in each row's colour on each column's background. Choose a cell to get the nearest colour that is readable there.</p>
+      <div class="contrast" id="contrast"></div>
+      <div class="legend"><span><b>AAA</b> 7:1, any text</span><span><b>AA</b> 4.5:1, body text</span><span><b>AA large</b> 3:1, large text and icons</span></div>
+      <div class="fix" id="fix" role="status"></div>
+    </section>
+    <section class="panel" aria-labelledby="h-harmony">
+      <h2 id="h-harmony"><span class="step">4</span>Harmonies</h2>
+      <p class="status">Partners at the same perceived lightness, turned around the OKLCh hue circle.</p>
+      <div class="slider"><label for="harmony-base">Start from</label><select id="harmony-base"></select><span></span></div>
+      <div class="harmony" id="harmony"></div>
     </section>
   </div>
 
@@ -176,7 +249,7 @@
     <div><h3>Transfer without grain</h3><p>Every pixel moves by its cluster's shift in Lab. A guided filter, steered by the picture's own lightness, smooths those shifts except at real edges, so noise isn't turned into speckle.</p></div>
   </section>
 
-  <footer>Your pictures never leave this page: everything runs in your browser. Large pictures are repainted at up to 1600 pixels across; the Python package works at full size.</footer>
+  <footer>Your pictures never leave this page: everything runs in your browser, and after the first visit it works offline too. The preview is repainted at up to 1,600 pixels across and <i>Download large</i> at up to 3,200; the Python package works at any size. You can also paste a picture (Ctrl+V or ⌘V) to repaint it. <span class="offline" id="offline"></span></footer>
 </div>
 <div class="toast" id="toast" role="status"></div>
 <script type="module" src="app.js"></script>
