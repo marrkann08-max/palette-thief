@@ -9,7 +9,7 @@
   "exports": {
     ".": { "types": "./palette.d.ts", "default": "./palette.js" }
   },
-  "files": ["palette.js", "palette.d.ts", "README.md", "LICENSE"],
+  "files": ["palette.js", "palette-wasm.js", "palette.wasm", "palette.d.ts", "README.md", "LICENSE"],
   "scripts": {
     "prepack": "node copy.mjs",
     "build:wasm": "node build-wasm.mjs",

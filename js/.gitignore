@@ -2,3 +2,5 @@ palette.js
 LICENSE
 node_modules/
 *.tgz
+palette-wasm.js
+palette.wasm

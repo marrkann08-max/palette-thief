@@ -56,3 +56,10 @@ export const FORMATS: Record<Format, (colours: number[][], shares: number[], nam
 export function exportPalette(colours: number[][], shares?: number[] | null, fmt?: Format, name?: string): string;
 /** Adobe Swatch Exchange (.ase) bytes. */
 export function toAse(colours: number[][], name?: string): Uint8Array;
+
+/** Which engine does the heavy lifting: WebAssembly with SIMD where the runtime has it, else plain JavaScript. */
+export type Acceleration = "wasm-simd" | "js";
+/** The engine in use (compiling the WebAssembly kernels on first call). */
+export function acceleration(): Acceleration;
+/** Use WebAssembly where available (true, the default) or always plain JavaScript (false); returns acceleration(). */
+export function setAcceleration(enabled: boolean): Acceleration;
