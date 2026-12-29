@@ -640,7 +640,7 @@ def thirds(values: np.ndarray) -> list[tuple[str, np.ndarray]]:
     f = (lambda x: f"{x:.0f}") if integer else (lambda x: f"{x:.1f}")   # noqa: E731
     if integer:
         groups = [("≤ " + f(lo), values <= lo), (f"{f(lo + 1)}–{f(hi)}", (values > lo) & (values <= hi)), ("> " + f(hi), values > hi)]
-        if lo + 1 > hi:
+        if lo + 1 >= hi:
             groups[1] = (f"= {f(hi)}", (values > lo) & (values <= hi))
     else:
         groups = [("< " + f(lo), values < lo), (f"{f(lo)}–{f(hi)}", (values >= lo) & (values < hi)), ("≥ " + f(hi), values >= hi)]
