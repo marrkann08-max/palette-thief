@@ -181,3 +181,66 @@ def test_batch_skips_existing_outputs(tmp_path, capsys):
     assert code == 1
     assert (tmp_path / "sunset.png").read_bytes() == b"keep"
     assert (tmp_path / "forest.png").exists()
+
+
+def test_auto_colours(capsys):
+    assert main(["extract", "scene:neon", "-k", "auto", "-f", "hex"]) == 0
+    assert 2 <= len(capsys.readouterr().out.split()) <= 6
+
+
+def test_rejects_words_other_than_auto(capsys):
+    with pytest.raises(SystemExit):
+        main(["extract", "scene:neon", "-k", "many"])
+    assert "auto" in capsys.readouterr().err
+
+
+def test_together_makes_one_palette(tmp_path):
+    out = tmp_path / "set.json"
+    assert main(["extract", "scene:neon", "scene:forest", "--together", "-k", "4", "-o", str(out)]) == 0
+    assert len(json.loads(out.read_text())["colours"]) == 4
+
+
+def test_ase_and_tokens_files(tmp_path):
+    ase, tokens = tmp_path / "p.ase", tmp_path / "p.tokens.json"
+    assert main(["extract", "scene:neon", "-k", "3", "-o", str(ase)]) == 0
+    assert ase.read_bytes()[:4] == b"ASEF"
+    assert main(["extract", "scene:neon", "-k", "3", "-o", str(tokens), "--name", "brand"]) == 0
+    assert json.loads(tokens.read_text())["brand"]["$type"] == "color"
+
+
+def test_ase_needs_a_file(capsys):
+    with pytest.raises(SystemExit):
+        main(["extract", "scene:neon", "-f", "ase"])
+    assert "binary" in capsys.readouterr().err
+
+
+def test_only_repaints_the_picked_colour(tmp_path):
+    from palette_thief import load_image
+    out = tmp_path / "only.png"
+    assert main(["transfer", "scene:neon", "scene:sunset", "-o", str(out), "--only", "#f9d98a", "--tolerance", "10"]) == 0
+    before, after = load_image("scene:sunset"), load_image(out)
+    changed = np.abs(after - before).max(-1) > 0.02
+    assert 0 < changed.mean() < 0.3
+
+
+def test_contrast_command(capsys):
+    assert main(["contrast", "scene:sunset", "-k", "4"]) == 0
+    out = capsys.readouterr().out
+    assert "AA" in out and "on #" in out
+
+
+def test_video_from_an_animated_gif(tmp_path):
+    from PIL import Image
+
+    from palette_thief.scenes import SCENES
+    base = (SCENES["sunset"]()[::4, ::4] * 255).astype(np.uint8)
+    frames = [Image.fromarray(np.roll(base, 4 * i, axis=1)) for i in range(4)]
+    clip = tmp_path / "clip.gif"
+    frames[0].save(clip, save_all=True, append_images=frames[1:], duration=80, loop=0)
+    out = tmp_path / "out.gif"
+    assert main(["video", "scene:neon", str(clip), "-o", str(out), "-k", "4"]) == 0
+    with Image.open(out) as img:
+        assert img.n_frames == 4
+    folder = tmp_path / "frames"
+    assert main(["video", "scene:neon", str(clip), "-o", str(folder), "-k", "4"]) == 0
+    assert len(list(folder.glob("frame-*.png"))) == 4

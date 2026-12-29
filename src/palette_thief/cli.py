@@ -6,14 +6,18 @@ import os
 import sys
 from pathlib import Path
 
+import numpy as np
+
 from . import __version__
-from .core import palette, posterise, transfer
-from .export import EXTENSIONS, FORMATS, export, to_hex
+from .core import colour_mask, palette, plan_transfer, posterise, rgb_to_oklab, transfer
+from .design import AA, AA_LARGE, AAA, best_text_colour, contrast_table, readable
+from .export import EXTENSIONS, FORMATS, export, to_ase, to_hex
 from .imageio import load_image, save_image
 from .scenes import SCENES
 
 # File extension for each format when -d/--out-dir names the files.
 _EXT = {fmt: ext.lstrip(".") for ext, fmt in EXTENSIONS.items()} | {"tailwind": "json"}
+_ALL_FORMATS = [*FORMATS, "ase"]
 
 # Palettes are found on a sample of pixels, so a smaller copy gives the same colours much faster.
 ANALYSIS_SIDE = 1024
@@ -46,8 +50,13 @@ def _swatches(colours, shares) -> str:
     return "\n".join(lines)
 
 
-def _colour_count(text: str) -> int:
-    k = int(text)
+def _colour_count(text: str) -> int | str:
+    if text == "auto":
+        return text
+    try:
+        k = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number of colours or 'auto'") from None
     if not 1 <= k <= 32:
         raise argparse.ArgumentTypeError("choose between 1 and 32 colours")
     return k
@@ -66,7 +75,34 @@ def _strength(text: str) -> float:
 def _fmt_for(path: str | None, fmt: str | None) -> str | None:
     if fmt or not path:
         return fmt
+    if path.lower().endswith(".tokens.json"):
+        return "tokens"
     return EXTENSIONS.get(Path(path).suffix.lower(), "hex")
+
+
+def _hex_colour(text: str) -> tuple[float, float, float]:
+    t = text.strip().lstrip("#")
+    if len(t) == 3:
+        t = "".join(ch * 2 for ch in t)
+    try:
+        if len(t) != 6:
+            raise ValueError
+        return tuple(int(t[i:i + 2], 16) / 255 for i in (0, 2, 4))  # type: ignore[return-value]
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a hex colour such as #3a7bd5") from None
+
+
+def _note_fewer(image, colours, k) -> None:
+    if k != "auto" and len(colours) < k:
+        n = len(colours)
+        print(f"{image}: the picture has only {n} distinct colour{'s' if n != 1 else ''}, so the palette has {n}.", file=sys.stderr)
+
+
+def _write_palette(path, colours, shares, fmt, name) -> None:
+    if fmt == "ase":
+        Path(path).write_bytes(to_ase(colours, name))
+    else:
+        Path(path).write_text(export(colours, shares, fmt, name=name), encoding="utf-8")
 
 
 def _batch(items, work, label) -> int:
@@ -119,9 +155,13 @@ def _check_output(path, args, inputs) -> None:
 
 
 def cmd_extract(args) -> int:
+    if args.together:
+        return _extract_together(args)
     if len(args.image) > 1 and args.output:
-        raise ValueError("with several images, use -d/--out-dir instead of -o")
+        raise ValueError("with several images, use -d/--out-dir instead of -o (or --together for one palette)")
     fmt = _fmt_for(args.output, args.format)
+    if fmt == "ase" and not (args.output or args.out_dir):
+        raise ValueError("ASE is a binary format: give a file with -o")
     if args.out_dir:
         fmt = fmt or "json"
         Path(args.out_dir).mkdir(parents=True, exist_ok=True)
@@ -131,27 +171,100 @@ def cmd_extract(args) -> int:
     def one(i, image):
         img = load_image(image, max_side=ANALYSIS_SIDE, alpha=True)
         colours, shares = palette(img, args.colours, space=args.space, seed=args.seed, vivid=args.vivid)
-        if len(colours) < args.colours:
-            n = len(colours)
-            print(f"{image}: the picture has only {n} distinct colour{'s' if n != 1 else ''}, so the palette has {n}.",
-                  file=sys.stderr)
+        _note_fewer(image, colours, args.colours)
         if fmt is None:
             if len(args.image) > 1:
                 print(f"{image}")
             print(_swatches(colours, shares))
             return None
-        text = export(colours, shares, fmt, name=args.name or "palette")
         path = paths[i] or args.output
         if path:
             _check_output(path, args, args.image)
-            Path(path).write_text(text, encoding="utf-8")
+            _write_palette(path, colours, shares, fmt, args.name or "palette")
             if len(args.image) == 1:
                 print(f"Wrote {len(colours)} colours to {path} ({fmt})", file=sys.stderr)
             return path
-        sys.stdout.write(text)
+        sys.stdout.write(export(colours, shares, fmt, name=args.name or "palette"))
         return None
 
     return _batch(args.image, one, "palettes")
+
+
+def _extract_together(args) -> int:
+    """One palette for a whole set of pictures, each counting equally."""
+    if args.out_dir:
+        raise ValueError("--together makes one palette: use -o for its file, not -d")
+    images = [load_image(image, max_side=ANALYSIS_SIDE, alpha=True) for image in args.image]
+    colours, shares = palette(images, args.colours, space=args.space, seed=args.seed, vivid=args.vivid)
+    fmt = _fmt_for(args.output, args.format)
+    if fmt is None:
+        print(_swatches(colours, shares))
+        return 0
+    if args.output:
+        _check_output(args.output, args, args.image)
+        _write_palette(args.output, colours, shares, fmt, args.name or "palette")
+        print(f"Wrote {len(colours)} colours from {len(images)} pictures to {args.output} ({fmt})", file=sys.stderr)
+    elif fmt == "ase":
+        raise ValueError("ASE is a binary format: give a file with -o")
+    else:
+        sys.stdout.write(export(colours, shares, fmt, name=args.name or "palette"))
+    return 0
+
+
+def cmd_contrast(args) -> int:
+    """Print which palette colours can be read on which, and suggest readable versions."""
+    img = load_image(args.image, max_side=ANALYSIS_SIDE, alpha=True)
+    colours, _ = palette(img, args.colours, seed=args.seed, vivid=args.vivid)
+    hexes = [to_hex(c) for c in colours]
+    table = contrast_table(colours)
+    width = 9
+    print("Contrast ratio, text (row) on background (column). AA needs 4.5 (3 for large text), AAA needs 7.")
+    print(" " * width + "".join(f"{h:>{width}}" for h in hexes))
+    for i, h in enumerate(hexes):
+        cells = []
+        for j in range(len(hexes)):
+            r = table[i, j]
+            mark = "" if i == j else ("***" if r >= AAA else "**" if r >= AA else "*" if r >= AA_LARGE else "")
+            cells.append(f"{'-' if i == j else f'{r:.1f}{mark}':>{width}}")
+        print(f"{h:>{width}}" + "".join(cells))
+    print("*** AAA   ** AA   * AA large text only")
+    target = {"AA": AA, "AAA": AAA, "large": AA_LARGE}[args.level]
+    print(f"\nFor each background, the palette colour that needs the least change to be readable ({args.level}, "
+          f"ratio {target:g}), changed only in lightness:")
+    for k, (bg, h) in enumerate(zip(colours, hexes)):
+        options = []
+        for j, c in enumerate(colours):
+            if j != k:
+                fixed = readable(c, bg, target)
+                options.append((float(np.abs(rgb_to_oklab(fixed) - rgb_to_oklab(c)).sum()), hexes[j], fixed))
+        if options:
+            _, was, fixed = min(options, key=lambda o: o[0])
+            change = "already readable" if to_hex(fixed) == was else f"from {was}"
+            print(f"  on {h}: {to_hex(fixed)} ({change}; contrast {float(contrast_table([fixed, bg])[0, 1]):.1f})")
+        else:
+            print(f"  on {h}: {to_hex(best_text_colour(bg))}")
+    return 0
+
+
+def cmd_video(args) -> int:
+    """Repaint every frame of an animation, or a folder of frames, with one plan so nothing flickers."""
+    from .imageio import load_frames, save_frames
+
+    source = load_image(args.source, max_side=ANALYSIS_SIDE, alpha=True)
+    colours, shares = palette(source, args.colours, seed=args.seed, vivid=args.vivid)
+    print(_swatches(colours, shares))
+    frames, info = load_frames(args.input, max_side=args.max_size)
+    _check_output(args.output, args, [args.source, args.input])
+    plan = plan_transfer(frames, colours, source_shares=shares, seed=args.seed, strength=args.strength,
+                         match=args.match, lightness=args.lightness)
+    out = []
+    for i, frame in enumerate(frames, 1):
+        out.append(plan.apply(frame, smooth=not args.no_smooth, gamut=args.gamut))
+        print(f"\rframe {i}/{len(frames)}", end="", file=sys.stderr)
+    print(file=sys.stderr)
+    save_frames(out, args.output, info)
+    print(f"Saved {len(out)} frames to {args.output}", file=sys.stderr)
+    return 0
 
 
 def _repaint(args, mode: str) -> int:
@@ -160,6 +273,7 @@ def _repaint(args, mode: str) -> int:
     source = load_image(args.source, max_side=ANALYSIS_SIDE, alpha=True)
     colours, shares = palette(source, args.colours, seed=args.seed, vivid=args.vivid)
     print(_swatches(colours, shares))
+    _note_fewer(args.source, colours, args.colours)
     if args.out_dir:
         Path(args.out_dir).mkdir(parents=True, exist_ok=True)
 
@@ -170,8 +284,9 @@ def _repaint(args, mode: str) -> int:
         _check_output(path, args, [args.source, *args.target])
         target = load_image(image, max_side=args.max_size, alpha=True)
         if mode == "transfer":
+            mask = None if args.only is None else colour_mask(target, args.only, tolerance=args.tolerance)
             result = transfer(target, colours, seed=args.seed, smooth=not args.no_smooth, strength=args.strength,
-                              source_shares=shares, match=args.match, lightness=args.lightness, gamut=args.gamut)
+                              source_shares=shares, match=args.match, lightness=args.lightness, gamut=args.gamut, mask=mask)
         else:
             result = posterise(target, colours)
         save_image(result, path)
@@ -199,19 +314,36 @@ def build_parser() -> argparse.ArgumentParser:
 
     def common(sp):
         sp.add_argument("-k", "--colours", "--colors", type=_colour_count, default=6, metavar="N",
-                        help="number of colours (default: 6)")
+                        help="number of colours, or 'auto' for as many as a person would tell apart (default: 6)")
         sp.add_argument("--seed", type=int, default=0, help="random seed, for repeatable palettes (default: 0)")
         sp.add_argument("--force", action="store_true", help="overwrite output files that already exist")
         sp.add_argument("--vivid", type=_strength, default=0.0, metavar="V",
                         help="favour colourful pixels, from 0 (colours by area, the default) to 1, so small striking "
                              "colours get a place in the palette")
 
+    def transfer_options(sp):
+        sp.add_argument("--no-smooth", action="store_true",
+                        help="skip the edge-aware smoothing of colour shifts (faster, but grainier)")
+        sp.add_argument("--strength", type=_strength, default=1.0, metavar="S",
+                        help="how far to move towards the palette, from 0 (unchanged) to 1 (full, the default)")
+        sp.add_argument("--match", choices=["transport", "rank"], default="transport",
+                        help="how target colours are paired with the palette: transport (optimal transport, weighted by how "
+                             "much of each picture a colour covers; the default) or rank (darkest with darkest, as in 0.1)")
+        sp.add_argument("--lightness", type=_strength, default=0.5, metavar="L",
+                        help="how far lightness follows the palette, from 0 (keep the picture's shading) to 1; default 0.5")
+        sp.add_argument("--gamut", choices=["map", "clip"], default="map",
+                        help="colours a screen can't show: map (keep hue and lightness, lose some colourfulness; the "
+                             "default) or clip (clip each channel, as in 0.1)")
+
     ex = sub.add_parser("extract", help="print or save an image's palette",
                         description="Find an image's main colours with k-means in CIELAB.")
     ex.add_argument("image", metavar="IMAGE", nargs="+", help="one or more pictures")
     common(ex)
-    ex.add_argument("-f", "--format", choices=list(FORMATS),
-                    help="output format (default: colour swatches, or picked from the -o extension)")
+    ex.add_argument("-f", "--format", choices=_ALL_FORMATS,
+                    help="output format (default: colour swatches, or picked from the -o extension; .ase is Adobe "
+                         "Swatch Exchange, .tokens.json W3C design tokens)")
+    ex.add_argument("--together", action="store_true",
+                    help="make one palette for all the IMAGEs together, each counting equally")
     ex.add_argument("-o", "--output", metavar="FILE", help="write to a file instead of the terminal")
     ex.add_argument("-d", "--out-dir", metavar="DIR",
                     help="write one palette file per image into DIR, named after the image (json unless -f says otherwise)")
@@ -230,22 +362,36 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--max-size", type=int, default=None, metavar="PX",
                         help="shrink TARGET so its longest side is at most PX pixels")
         if mode == "transfer":
-            sp.add_argument("--no-smooth", action="store_true",
-                            help="skip the edge-aware smoothing of colour shifts (faster, but grainier)")
-            sp.add_argument("--strength", type=_strength, default=1.0, metavar="S",
-                            help="how far to move towards the palette, from 0 (unchanged) to 1 (full, the default)")
-            sp.add_argument("--match", choices=["transport", "rank"], default="transport",
-                            help="how target colours are paired with the palette: transport (optimal transport, weighted by how "
-                                 "much of each picture a colour covers; the default) or rank (darkest with darkest, as in 0.1)")
-            sp.add_argument("--lightness", type=_strength, default=0.5, metavar="L",
-                            help="how far lightness follows the palette, from 0 (keep the picture's shading) to 1; default 0.5")
-            sp.add_argument("--gamut", choices=["map", "clip"], default="map",
-                            help="colours a screen can't show: map (keep hue and lightness, lose some colourfulness; the "
-                                 "default) or clip (clip each channel, as in 0.1)")
+            transfer_options(sp)
+            sp.add_argument("--only", type=_hex_colour, metavar="COLOUR",
+                            help="repaint only the parts of TARGET near this colour (a hex code such as '#3a7bd5')")
+            sp.add_argument("--tolerance", type=float, default=15.0, metavar="D",
+                            help="with --only, how far from COLOUR still counts, as a CIELAB distance (default: 15)")
         else:
-            sp.set_defaults(no_smooth=False, strength=1.0, match="transport", lightness=0.5, gamut="map")
+            sp.set_defaults(no_smooth=False, strength=1.0, match="transport", lightness=0.5, gamut="map", only=None)
         common(sp)
         sp.set_defaults(func=lambda a, m=mode: _repaint(a, m))
+
+    ct = sub.add_parser("contrast", help="check which palette colours can be read on which (WCAG)",
+                        description="Print the WCAG contrast ratio of every palette colour on every other, and the "
+                                    "nearest readable text colour for each background.")
+    ct.add_argument("image", metavar="IMAGE", help="picture to take the palette from")
+    common(ct)
+    ct.add_argument("--level", choices=["AA", "AAA", "large"], default="AA",
+                    help="contrast to reach: AA (4.5, the default), AAA (7) or large (3, for large text)")
+    ct.set_defaults(func=cmd_contrast)
+
+    vd = sub.add_parser("video", help="repaint every frame of an animation or a folder of frames, without flicker",
+                        description="Repaint an animated GIF, WebP or PNG, or a folder of frames, in SOURCE's colours. "
+                                    "One plan is made from all the frames, so colours don't flicker.")
+    vd.add_argument("source", metavar="SOURCE", help="picture to take the colours from")
+    vd.add_argument("input", metavar="INPUT", help="an animated GIF/WebP/PNG, or a folder of frames (sorted by name)")
+    vd.add_argument("-o", "--output", required=True, metavar="OUT",
+                    help="an animated .gif/.webp/.png, or a folder to write numbered PNG frames into")
+    vd.add_argument("--max-size", type=int, default=None, metavar="PX", help="shrink frames so the longest side is at most PX")
+    transfer_options(vd)
+    common(vd)
+    vd.set_defaults(func=cmd_video)
 
     app = sub.add_parser("app", help="open the drag-and-drop window (needs: pip install 'palette-thief[app]')")
     app.set_defaults(func=cmd_app)

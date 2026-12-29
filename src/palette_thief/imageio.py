@@ -49,3 +49,49 @@ def save_image(img: np.ndarray, path: str | Path) -> None:
         flat.paste(out, mask=out.getchannel("A"))
         out = flat
     out.save(path)
+
+
+_FRAME_TYPES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif"}
+
+
+def load_frames(source: str | Path, max_side: int | None = None) -> tuple[list[np.ndarray], dict]:
+    """Every frame of an animated GIF, WebP or PNG, or every picture in a folder (sorted by name).
+
+    Returns the frames as float RGB and a dict of what ``save_frames`` needs to write them back
+    the same way (frame durations and looping).
+    """
+    path = Path(source)
+    frames = []
+    if path.is_dir():
+        files = sorted(p for p in path.iterdir() if p.suffix.lower() in _FRAME_TYPES)
+        if not files:
+            raise ValueError(f"no pictures in {path}")
+        frames = [load_image(f, max_side=max_side) for f in files]
+        return frames, {"duration": [100] * len(frames), "loop": 0}
+    durations = []
+    with Image.open(path) as img:
+        n = getattr(img, "n_frames", 1)
+        for i in range(n):
+            img.seek(i)
+            frame = img.convert("RGB")
+            if max_side and max(frame.size) > max_side:
+                frame.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+            frames.append(np.asarray(frame, dtype=float) / 255)
+            durations.append(int(img.info.get("duration", 100)) or 100)
+        loop = int(img.info.get("loop", 0))
+    return frames, {"duration": durations, "loop": loop}
+
+
+def save_frames(frames: list[np.ndarray], target: str | Path, info: dict | None = None) -> None:
+    """Write frames as an animation (.gif, .webp or .png, by extension) or, for a folder, as numbered PNGs."""
+    info = info or {"duration": [100] * len(frames), "loop": 0}
+    path = Path(target)
+    if path.suffix.lower() in (".gif", ".webp", ".png"):
+        images = [Image.fromarray(to_uint8(f)) for f in frames]
+        extra: dict = {"lossless": True} if path.suffix.lower() == ".webp" else {}
+        images[0].save(path, save_all=True, append_images=images[1:], duration=info["duration"], loop=info["loop"], **extra)
+        return
+    path.mkdir(parents=True, exist_ok=True)
+    width = max(4, len(str(len(frames))))
+    for i, f in enumerate(frames, 1):
+        save_image(f, path / f"frame-{i:0{width}d}.png")
