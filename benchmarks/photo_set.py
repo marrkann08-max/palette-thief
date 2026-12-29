@@ -2,6 +2,11 @@
 
     python benchmarks/photo_set.py            # build photo_set.json (about 10 minutes, it pauses between requests)
     python benchmarks/photo_set.py --check    # download every photo in photo_set.json and check its SHA-256
+    python benchmarks/photo_set.py --grow 1000  # add a held-out test set, up to 1,000 photos in all (about an hour)
+
+Splits. The first 100 photos are the development set: every default in Palette Thief was tuned while looking
+at results on them. The rest are the test set, added later and never used to tune anything; BENCHMARKS.md
+reports the two separately, and the test set is the one to believe.
 
 The candidates are Commons "Quality images" (photos the community has reviewed for sharpness,
 exposure and noise) whose licence is public domain or CC0, so they can be downloaded and
@@ -161,11 +166,73 @@ def build() -> None:
     print(f"wrote {len(chosen)} photos to {MANIFEST}", file=sys.stderr)
 
 
-def load_set() -> list[tuple[dict, Path]]:
+def grow(total: int, width: int = 960) -> None:
+    """Add photos, marked as the held-out test set, until the manifest has `total`. Existing entries are kept."""
+    global WIDTH
+    WIDTH = width  # the test set is downloaded smaller: it is scored at 512 pixels across, like the rest
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    photos = manifest["photos"]
+    for e in photos:
+        e.setdefault("split", "dev")
+    seen = {e["title"] for e in photos}
+    authors = Counter(e["author"] for e in photos)
+    want = total - len(photos)
+    titles = [t for t in search_titles(want * 20 + 2000) if t not in seen]
+    print(f"{len(titles)} new candidates for {want} photos", file=sys.stderr)
+    added = 0
+    for i in range(0, len(titles), 100):
+        for p in details(titles[i:i + 100]):
+            ii = p["imageinfo"][0]
+            meta = ii.get("extmetadata", {})
+            licence = meta.get("License", {}).get("value", "")
+            author = plain(meta.get("Artist", {}).get("value", "")) or "unknown"
+            if licence not in LICENCES or authors[author[:120]] >= PER_AUTHOR or "thumburl" not in ii:
+                continue
+            if min(ii["width"], ii["height"]) < 800 or not 0.4 <= ii["width"] / ii["height"] <= 2.5:
+                continue
+            entry = {"file": re.sub(r"[^A-Za-z0-9._-]+", "_", p["title"].removeprefix("File:"))[-90:], "title": p["title"],
+                     "page": ii["descriptionurl"], "url": ii["thumburl"], "author": author[:120],
+                     "licence": LICENCES[licence], "split": "test"}
+            if any(e["file"] == entry["file"] for e in photos):
+                continue
+            try:
+                path = download(entry)
+                ok = colourful(path)
+            except (OSError, urllib.error.HTTPError):
+                ok = False
+                path = CACHE / entry["file"]
+            if not ok:
+                path.unlink(missing_ok=True)
+                continue
+            entry["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+            photos.append(entry)
+            authors[entry["author"]] += 1
+            added += 1
+            if added % 25 == 0:
+                print(f"  {len(photos)} photos", file=sys.stderr)
+                save(manifest)
+            if added == want:
+                break
+        if added == want:
+            break
+    save(manifest)
+    print(f"{len(photos)} photos: {sum(e['split'] == 'dev' for e in photos)} development, {sum(e['split'] == 'test' for e in photos)} test",
+          file=sys.stderr)
+
+
+def save(manifest: dict) -> None:
+    manifest["photos"].sort(key=lambda e: (e.get("split", "dev") != "dev", e["title"]))
+    manifest["splits"] = {"dev": "the first 100; defaults were tuned on these", "test": "held out; never used for tuning"}
+    MANIFEST.write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def load_set(split: str | None = None) -> list[tuple[dict, Path]]:
     """Every photo in photo_set.json, downloaded if needed and checked against its SHA-256."""
     entries = json.loads(MANIFEST.read_text(encoding="utf-8"))["photos"]
     out = []
     for e in entries:
+        if split and e.get("split", "dev") != split:
+            continue
         path = download(e)
         if hashlib.sha256(path.read_bytes()).hexdigest() != e["sha256"]:
             raise SystemExit(f"{path.name} does not match its recorded SHA-256. Delete it and run again; if it still does not "
@@ -177,7 +244,11 @@ def load_set() -> list[tuple[dict, Path]]:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--check", action="store_true", help="download and check the photos already in photo_set.json")
-    if ap.parse_args().check:
+    ap.add_argument("--grow", type=int, metavar="N", help="add held-out test photos until there are N in all")
+    args = ap.parse_args()
+    if args.check:
         print(f"{len(load_set())} photos, all match", file=sys.stderr)
+    elif args.grow:
+        grow(args.grow)
     else:
         build()
