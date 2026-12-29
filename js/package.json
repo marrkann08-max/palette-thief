@@ -25,5 +25,5 @@
   "bugs": "https://github.com/marrkann08-max/palette-thief/issues",
   "sideEffects": false,
   "engines": { "node": ">=18" },
-  "devDependencies": { "assemblyscript": "0.28.21" }
+  "devDependencies": { "assemblyscript": "0.28.21", "axe-core": "4.14.1" }
 }

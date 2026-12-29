@@ -10,6 +10,7 @@ from conftest import DOCS, open_page, ready, swatch_hexes
 
 pytestmark = pytest.mark.e2e
 
+AXE = Path(__file__).resolve().parents[2] / "js" / "node_modules" / "axe-core" / "axe.min.js"
 STATUS_DONE = "document.querySelector('#status').textContent.includes('px in')"
 
 
@@ -294,6 +295,33 @@ def test_contrast_table_grades_the_exported_hex_codes(page):
 
 
 # ---------- accessibility ----------
+
+def axe(pg):
+    pg.add_script_tag(content=AXE.read_text(encoding="utf-8"))
+    # The contrast table's cells and the advice's sample deliberately show each pair of palette colours, readable or
+    # not: that is what they check. Everything else must pass, colour contrast included.
+    result = pg.evaluate("""axe.run(document, {
+        runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'],
+        rules: { 'color-contrast': { enabled: false } } }).then(async all => {
+          const contrast = await axe.run({ exclude: [['#contrast td button'], ['#fix .sample']] }, { runOnly: ['color-contrast'] });
+          return { violations: [...all.violations, ...contrast.violations] }; })""")
+    return [(v["id"], v["impact"], [n["target"] for n in v["nodes"]][:5]) for v in result["violations"]]
+
+
+@pytest.mark.parametrize("viewport", [{"width": 1280, "height": 900}, {"width": 390, "height": 844}], ids=["desktop", "phone"])
+def test_axe_finds_no_violations(browser, site, viewport):
+    if not AXE.exists():
+        pytest.skip("axe-core isn't installed: cd js && npm ci")
+    errors = []
+    phone = viewport["width"] < 500
+    context, pg = open_page(browser, site, errors, viewport=viewport, is_mobile=phone, has_touch=phone)
+    pg.goto(site)
+    ready(pg)
+    pg.click("#contrast td button[data-fg]")   # show the contrast advice too
+    violations = axe(pg)
+    assert violations == [], "\n".join(map(str, violations))
+    context.close()
+
 
 def focus_ring(pg):
     """Is the focused element (or the box that shows its focus) outlined?"""
