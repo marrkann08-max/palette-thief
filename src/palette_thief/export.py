@@ -139,7 +139,7 @@ def _ase_text(text: str) -> bytes:
 def to_ase(colours, name: str = "palette") -> bytes:
     """Adobe Swatch Exchange (.ase) bytes: one named group of RGB swatches, for Photoshop,
     Illustrator, InDesign and other tools that read ASE."""
-    colours = _fit_srgb(colours)
+    colours = _fit_srgb(_check(colours)[0])
     blocks = []
     group = _ase_text(name)
     blocks.append(struct.pack(">HI", 0xC001, len(group)) + group)
@@ -154,7 +154,23 @@ def export(colours, shares=None, fmt: str = "hex", name: str = "palette") -> str
     """Render a palette as text in ``fmt`` (one of :data:`FORMATS`). For Adobe's binary ASE, see ``to_ase``."""
     if fmt not in FORMATS:
         raise ValueError(f"unknown format {fmt!r}; choose from {', '.join(FORMATS)}")
-    colours = np.asanyarray(colours, dtype=float)   # a WideImage stays one, for the Display P3 output
+    colours, shares = _check(colours, shares)
+    return FORMATS[fmt](colours, shares, name)
+
+
+def _check(colours, shares=None):
+    """Palette colours (n, 3) and shares (n,), validated: finite, in range, one non-negative share per colour."""
+    from .core import _check_colours
+    from .wide import WideImage
+
+    wide = isinstance(colours, WideImage)
+    checked = _check_colours(colours)   # shape (n, 3), finite, in [0, 1] (or a wide palette's range)
+    colours = WideImage(checked) if wide else checked
     if shares is None:
-        shares = np.full(len(colours), 1 / len(colours))
-    return FORMATS[fmt](colours, np.asarray(shares, dtype=float), name)
+        return colours, np.full(len(colours), 1 / len(colours))
+    shares = np.asarray(shares, dtype=float).reshape(-1)
+    if len(shares) != len(colours):
+        raise ValueError(f"expected one share per colour: {len(colours)} colours but {len(shares)} shares")
+    if not np.all(np.isfinite(shares)) or shares.min() < 0:
+        raise ValueError("shares must be finite and not negative")
+    return colours, shares

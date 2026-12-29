@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from palette_thief.export import FORMATS, export, to_hex
+from palette_thief.export import FORMATS, export, to_ase, to_hex
 
 COLOURS = np.array([[1.0, 0.0, 0.0], [0.0, 0.5, 1.0]])
 SHARES = np.array([0.7, 0.3])
@@ -54,3 +54,21 @@ def test_every_format_works_without_shares():
 def test_unknown_format():
     with pytest.raises(ValueError):
         export(COLOURS, SHARES, "pdf")
+
+
+@pytest.mark.parametrize("colours, shares, message", [
+    (np.array([[0.1, 0.2, np.nan]]), None, "palette colours"),
+    (np.array([[0.1, 0.2, 1.5]]), None, "palette colours"),
+    (np.array([0.1, 0.2, 0.3]), None, "shape"),
+    (np.zeros((0, 3)), None, "shape"),
+    (np.zeros((2, 3)), [0.5], "one share per colour"),
+    (np.zeros((2, 3)), [0.5, np.inf], "finite"),
+    (np.zeros((2, 3)), [0.5, -0.1], "negative"),
+])
+def test_export_rejects_bad_palettes(colours, shares, message):
+    for fmt in ("hex", "css", "json", "tokens"):
+        with pytest.raises(ValueError, match=message):
+            export(colours, shares, fmt)
+    if shares is None:
+        with pytest.raises(ValueError, match=message):
+            to_ase(colours)
