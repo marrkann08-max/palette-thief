@@ -1,6 +1,14 @@
 name: Release
 
-# Push a tag such as v0.1.0 to build the package, create a GitHub release and publish to PyPI.
+# Push a tag such as v0.2.0 to build the package, create a GitHub release and publish to PyPI (and to npm, once
+# an NPM_TOKEN secret exists). Every file is:
+#   - reproducible: built with SOURCE_DATE_EPOCH set to the tagged commit's time, so anyone can rebuild the same
+#     bytes from the tag (the CI "reproducible build" job checks that two builds match);
+#   - attested: GitHub signs a SLSA build provenance statement for each file with Sigstore, saying which workflow
+#     built it from which commit; check one with `gh attestation verify <file> -R marrkann08-max/palette-thief`;
+#   - listed: a CycloneDX software bill of materials (SBOM) names every dependency the wheel installs, and is
+#     attested as well.
+# PyPI's trusted publishing adds its own PEP 740 attestations, and npm's --provenance its own.
 on:
   push:
     tags: ["v*"]
@@ -11,24 +19,49 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write       # to sign the attestations with Sigstore
+      attestations: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
-      - name: Check the tag matches the package version
+      - name: Check the tag matches the Python and npm package versions
         run: |
           version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match version $version in pyproject.toml"; exit 1
+          npm_version=$(python -c "import json; print(json.load(open('js/package.json'))['version'])")
+          if [ "v$version" != "$GITHUB_REF_NAME" ] || [ "$version" != "$npm_version" ]; then
+            echo "Tag $GITHUB_REF_NAME, pyproject.toml $version and js/package.json $npm_version must agree"; exit 1
           fi
-      - run: pip install build twine
-      - run: python -m build
+      - run: pip install build twine cyclonedx-bom
+      - name: Build, reproducibly
+        run: |
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          python -m build
       - run: twine check --strict dist/*
+      - name: Software bill of materials for what the wheel installs
+        run: |
+          python -m venv /tmp/sbom
+          /tmp/sbom/bin/pip install --quiet dist/*.whl
+          cyclonedx-py environment /tmp/sbom/bin/python --output-format JSON --output-file sbom.cdx.json
+          python -c "import json; c = json.load(open('sbom.cdx.json'))['components']; print(len(c), 'components:', ', '.join(sorted(x['name'] for x in c)))"
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: dist/*
+      - uses: actions/attest-sbom@4651f806c01d8637787e274ac3bdf724ef169f34 # v3
+        with:
+          subject-path: dist/*.whl
+          sbom-path: sbom.cdx.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dist
           path: dist/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sbom
+          path: sbom.cdx.json
 
   github-release:
     needs: build
@@ -41,12 +74,20 @@ jobs:
         with:
           name: dist
           path: dist/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sbom
+          path: .
       - name: Create the release with notes from CHANGELOG.md
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#v}"
           awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} /^\[.*\]: / {on=0} on' CHANGELOG.md > notes.md
+          printf '\n---\nEach file has signed build provenance: `gh attestation verify <file> -R %s`. ' "$GITHUB_REPOSITORY" >> notes.md
+          printf 'Rebuild them yourself from this tag with `SOURCE_DATE_EPOCH=$(git log -1 --format=%%ct) python -m build`; ' >> notes.md
+          printf 'the bytes match SHA256SUMS.txt.\n' >> notes.md
+          cp sbom.cdx.json dist/
           (cd dist && sha256sum * > SHA256SUMS.txt)
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" dist/* --clobber
@@ -57,7 +98,7 @@ jobs:
   pypi:
     needs: build
     runs-on: ubuntu-latest
-    # PyPI trusted publishing: no API token is stored in GitHub.
+    # PyPI trusted publishing: no API token is stored in GitHub. It also uploads PEP 740 attestations.
     environment:
       name: pypi
       url: https://pypi.org/project/palette-thief/
@@ -72,3 +113,30 @@ jobs:
         with:
           # Re-running a release must not fail on files PyPI already has.
           skip-existing: true
+
+  npm:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write       # npm provenance
+    env:
+      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+      - name: Test the package
+        working-directory: js
+        run: npm test
+      - name: Publish with provenance (skipped until an NPM_TOKEN secret is set)
+        if: env.NODE_AUTH_TOKEN != ''
+        working-directory: js
+        run: |
+          if npm view "palette-thief@$(node -p "require('./package.json').version")" version >/dev/null 2>&1; then
+            echo "already on npm"
+          else
+            npm publish --provenance --access public
+          fi
