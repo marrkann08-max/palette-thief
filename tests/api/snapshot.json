@@ -1,0 +1,1296 @@
+{
+ "python": {
+  "FORMATS": {
+   "type": "value"
+  },
+  "TransferPlan": {
+   "type": "class",
+   "init": [
+    {
+     "name": "centres",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "shifts",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ],
+   "methods": {
+    "apply": [
+     {
+      "name": "self",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "img",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "smooth",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "True"
+      }
+     },
+     {
+      "name": "gamut",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "'map'"
+      }
+     },
+     {
+      "name": "mask",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "None"
+      }
+     }
+    ],
+    "shift_of": [
+     {
+      "name": "self",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "lab",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     }
+    ]
+   }
+  },
+  "__version__": {
+   "type": "value"
+  },
+  "best_text_colour": {
+   "type": "function",
+   "params": [
+    {
+     "name": "background",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
+  "choose_k": {
+   "type": "function",
+   "params": [
+    {
+     "name": "img",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "k_max",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "12"
+     }
+    },
+    {
+     "name": "distinct",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0.06"
+     }
+    },
+    {
+     "name": "min_share",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0.01"
+     }
+    },
+    {
+     "name": "seed",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0"
+     }
+    },
+    {
+     "name": "sample",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "6000"
+     }
+    }
+   ]
+  },
+  "ciede2000": {
+   "type": "function",
+   "params": [
+    {
+     "name": "lab1",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "lab2",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
+  "colour_mask": {
+   "type": "function",
+   "params": [
+    {
+     "name": "img",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "colour",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "tolerance",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "15.0"
+     }
+    },
+    {
+     "name": "softness",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "10.0"
+     }
+    }
+   ]
+  },
+  "contrast_ratio": {
+   "type": "function",
+   "params": [
+    {
+     "name": "a",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "b",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
+  "contrast_table": {
+   "type": "function",
+   "params": [
+    {
+     "name": "colours",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
+  "delta_e": {
+   "type": "function",
+   "params": [
+    {
+     "name": "a",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "b",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "formula",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'cie76'"
+     }
+    }
+   ]
+  },
+  "export": {
+   "type": "function",
+   "params": [
+    {
+     "name": "colours",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "shares",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "fmt",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'hex'"
+     }
+    },
+    {
+     "name": "name",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'palette'"
+     }
+    }
+   ]
+  },
+  "guided_filter": {
+   "type": "function",
+   "params": [
+    {
+     "name": "guide",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "p",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "r",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "eps",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
+  "harmonies": {
+   "type": "function",
+   "params": [
+    {
+     "name": "colour",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
+  "kmeans": {
+   "type": "function",
+   "params": [
+    {
+     "name": "x",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "k",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "iters",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "30"
+     }
+    },
+    {
+     "name": "seed",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0"
+     }
+    },
+    {
+     "name": "init",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'++'"
+     }
+    }
+   ]
+  },
+  "lab_to_rgb": {
+   "type": "function",
+   "params": [
+    {
+     "name": "lab",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "gamut",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'clip'"
+     }
+    }
+   ]
+  },
+  "load_frames": {
+   "type": "function",
+   "params": [
+    {
+     "name": "source",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "max_side",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    }
+   ]
+  },
+  "load_image": {
+   "type": "function",
+   "params": [
+    {
+     "name": "source",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "max_side",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "alpha",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "False"
+     }
+    }
+   ]
+  },
+  "oklab_to_rgb": {
+   "type": "function",
+   "params": [
+    {
+     "name": "lab",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
+  "palette": {
+   "type": "function",
+   "params": [
+    {
+     "name": "img",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "k",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "6"
+     }
+    },
+    {
+     "name": "space",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'lab'"
+     }
+    },
+    {
+     "name": "seed",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0"
+     }
+    },
+    {
+     "name": "sample",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "6000"
+     }
+    },
+    {
+     "name": "vivid",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0.0"
+     }
+    }
+   ]
+  },
+  "plan_transfer": {
+   "type": "function",
+   "params": [
+    {
+     "name": "target",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "source_colours",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "k",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "seed",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0"
+     }
+    },
+    {
+     "name": "strength",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1.0"
+     }
+    },
+    {
+     "name": "source_shares",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "match",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'transport'"
+     }
+    },
+    {
+     "name": "lightness",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0.5"
+     }
+    }
+   ]
+  },
+  "posterise": {
+   "type": "function",
+   "params": [
+    {
+     "name": "img",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "colours",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
+  "readable": {
+   "type": "function",
+   "params": [
+    {
+     "name": "colour",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "background",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "ratio",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "4.5"
+     }
+    }
+   ]
+  },
+  "relative_luminance": {
+   "type": "function",
+   "params": [
+    {
+     "name": "colours",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
+  "rgb_to_lab": {
+   "type": "function",
+   "params": [
+    {
+     "name": "rgb",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
+  "rgb_to_oklab": {
+   "type": "function",
+   "params": [
+    {
+     "name": "rgb",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
+  "save_frames": {
+   "type": "function",
+   "params": [
+    {
+     "name": "frames",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "target",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "info",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    }
+   ]
+  },
+  "save_image": {
+   "type": "function",
+   "params": [
+    {
+     "name": "img",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "path",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
+  "to_ase": {
+   "type": "function",
+   "params": [
+    {
+     "name": "colours",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "name",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'palette'"
+     }
+    }
+   ]
+  },
+  "to_hex": {
+   "type": "function",
+   "params": [
+    {
+     "name": "colour",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
+  "to_srgb": {
+   "type": "function",
+   "params": [
+    {
+     "name": "img",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "keep_alpha",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "False"
+     }
+    }
+   ]
+  },
+  "transfer": {
+   "type": "function",
+   "params": [
+    {
+     "name": "target",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "source_colours",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "k",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "seed",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0"
+     }
+    },
+    {
+     "name": "smooth",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "True"
+     }
+    },
+    {
+     "name": "strength",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1.0"
+     }
+    },
+    {
+     "name": "source_shares",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "match",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'transport'"
+     }
+    },
+    {
+     "name": "lightness",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0.5"
+     }
+    },
+    {
+     "name": "gamut",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'map'"
+     }
+    },
+    {
+     "name": "mask",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    }
+   ]
+  },
+  "transfer_frames": {
+   "type": "function",
+   "params": [
+    {
+     "name": "frames",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "source_colours",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "source_shares",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "smooth",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "True"
+     }
+    },
+    {
+     "name": "gamut",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'map'"
+     }
+    },
+    {
+     "name": "options",
+     "kind": "VAR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
+  "transport_plan": {
+   "type": "function",
+   "params": [
+    {
+     "name": "a",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "b",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "cost",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  }
+ },
+ "cli": {
+  "app": {
+   "options": [
+    "--help"
+   ],
+   "positional": []
+  },
+  "contrast": {
+   "options": [
+    "--colors",
+    "--colours",
+    "--force",
+    "--help",
+    "--level",
+    "--seed",
+    "--vivid"
+   ],
+   "positional": [
+    "image"
+   ]
+  },
+  "extract": {
+   "options": [
+    "--colors",
+    "--colours",
+    "--force",
+    "--format",
+    "--help",
+    "--name",
+    "--out-dir",
+    "--output",
+    "--seed",
+    "--space",
+    "--together",
+    "--vivid"
+   ],
+   "positional": [
+    "image"
+   ]
+  },
+  "posterise": {
+   "options": [
+    "--colors",
+    "--colours",
+    "--force",
+    "--help",
+    "--max-size",
+    "--out-dir",
+    "--output",
+    "--seed",
+    "--vivid"
+   ],
+   "positional": [
+    "source",
+    "target"
+   ]
+  },
+  "transfer": {
+   "options": [
+    "--colors",
+    "--colours",
+    "--force",
+    "--gamut",
+    "--help",
+    "--lightness",
+    "--match",
+    "--max-size",
+    "--no-smooth",
+    "--only",
+    "--out-dir",
+    "--output",
+    "--seed",
+    "--strength",
+    "--tolerance",
+    "--vivid"
+   ],
+   "positional": [
+    "source",
+    "target"
+   ]
+  },
+  "video": {
+   "options": [
+    "--colors",
+    "--colours",
+    "--force",
+    "--gamut",
+    "--help",
+    "--lightness",
+    "--match",
+    "--max-size",
+    "--no-smooth",
+    "--output",
+    "--seed",
+    "--strength",
+    "--vivid"
+   ],
+   "positional": [
+    "source",
+    "input"
+   ]
+  }
+ },
+ "javascript": {
+  "AA": {
+   "type": "value"
+  },
+  "AAA": {
+   "type": "value"
+  },
+  "AA_LARGE": {
+   "type": "value"
+  },
+  "FORMATS": {
+   "type": "value"
+  },
+  "HARMONIES": {
+   "type": "value"
+  },
+  "bestTextColour": {
+   "type": "value"
+  },
+  "boxMean": {
+   "type": "function",
+   "params": [
+    {
+     "name": "a",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "h",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "w",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "ch",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "r",
+     "default": null,
+     "options": null
+    }
+   ]
+  },
+  "chooseK": {
+   "type": "function",
+   "params": [
+    {
+     "name": "rgb",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "seed",
+     "default": {
+      "value": "0"
+     },
+     "options": null
+    },
+    {
+     "name": "alpha",
+     "default": {
+      "value": "null"
+     },
+     "options": null
+    }
+   ]
+  },
+  "colourMask": {
+   "type": "function",
+   "params": [
+    {
+     "name": "rgb",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "colour",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "tolerance",
+     "default": {
+      "value": "15"
+     },
+     "options": null
+    },
+    {
+     "name": "softness",
+     "default": {
+      "value": "10"
+     },
+     "options": null
+    }
+   ]
+  },
+  "contrastRatio": {
+   "type": "function",
+   "params": [
+    {
+     "name": "a",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "b",
+     "default": null,
+     "options": null
+    }
+   ]
+  },
+  "exportPalette": {
+   "type": "function",
+   "params": [
+    {
+     "name": "colours",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "shares",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "fmt",
+     "default": {
+      "value": "\"hex\""
+     },
+     "options": null
+    },
+    {
+     "name": "name",
+     "default": {
+      "value": "\"palette\""
+     },
+     "options": null
+    }
+   ]
+  },
+  "harmonies": {
+   "type": "function",
+   "params": [
+    {
+     "name": "colour",
+     "default": null,
+     "options": null
+    }
+   ]
+  },
+  "kmeans": {
+   "type": "function",
+   "params": [
+    {
+     "name": "x",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "k",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "{options}",
+     "default": null,
+     "options": [
+      "fixed",
+      "iters",
+      "seed"
+     ]
+    }
+   ]
+  },
+  "labToRgb": {
+   "type": "function",
+   "params": [
+    {
+     "name": "lab",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "gamut",
+     "default": {
+      "value": "\"clip\""
+     },
+     "options": null
+    }
+   ]
+  },
+  "luminance": {
+   "type": "value"
+  },
+  "palette": {
+   "type": "function",
+   "params": [
+    {
+     "name": "rgb",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "k",
+     "default": {
+      "value": "6"
+     },
+     "options": null
+    },
+    {
+     "name": "seed",
+     "default": {
+      "value": "0"
+     },
+     "options": null
+    },
+    {
+     "name": "alpha",
+     "default": {
+      "value": "null"
+     },
+     "options": null
+    },
+    {
+     "name": "vivid",
+     "default": {
+      "value": "0"
+     },
+     "options": null
+    },
+    {
+     "name": "locked",
+     "default": {
+      "value": "[]"
+     },
+     "options": null
+    }
+   ]
+  },
+  "posterise": {
+   "type": "function",
+   "params": [
+    {
+     "name": "rgb",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "colours",
+     "default": null,
+     "options": null
+    }
+   ]
+  },
+  "readable": {
+   "type": "function",
+   "params": [
+    {
+     "name": "colour",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "bg",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "ratio",
+     "default": {
+      "value": "AA"
+     },
+     "options": null
+    }
+   ]
+  },
+  "rgbToLab": {
+   "type": "function",
+   "params": [
+    {
+     "name": "rgb",
+     "default": null,
+     "options": null
+    }
+   ]
+  },
+  "rng": {
+   "type": "function",
+   "params": [
+    {
+     "name": "seed",
+     "default": {
+      "value": "0"
+     },
+     "options": null
+    }
+   ]
+  },
+  "samplePixels": {
+   "type": "function",
+   "params": [
+    {
+     "name": "rgb",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "n",
+     "default": {
+      "value": "6000"
+     },
+     "options": null
+    },
+    {
+     "name": "seed",
+     "default": {
+      "value": "0"
+     },
+     "options": null
+    },
+    {
+     "name": "alpha",
+     "default": {
+      "value": "null"
+     },
+     "options": null
+    }
+   ]
+  },
+  "toAse": {
+   "type": "function",
+   "params": [
+    {
+     "name": "colours",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "name",
+     "default": {
+      "value": "\"palette\""
+     },
+     "options": null
+    }
+   ]
+  },
+  "toHex": {
+   "type": "value"
+  },
+  "transfer": {
+   "type": "function",
+   "params": [
+    {
+     "name": "rgb",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "h",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "w",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "colours",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "{options}",
+     "default": null,
+     "options": [
+      "alpha",
+      "gamut",
+      "lightness",
+      "mask",
+      "match",
+      "seed",
+      "shares",
+      "smooth",
+      "strength"
+     ]
+    }
+   ]
+  },
+  "transportPlan": {
+   "type": "function",
+   "params": [
+    {
+     "name": "a",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "b",
+     "default": null,
+     "options": null
+    },
+    {
+     "name": "cost",
+     "default": null,
+     "options": null
+    }
+   ]
+  }
+ }
+}
