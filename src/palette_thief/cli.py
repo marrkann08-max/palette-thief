@@ -12,6 +12,9 @@ from .export import EXTENSIONS, FORMATS, export, to_hex
 from .imageio import load_image, save_image
 from .scenes import SCENES
 
+# File extension for each format when -d/--out-dir names the files.
+_EXT = {fmt: ext.lstrip(".") for ext, fmt in EXTENSIONS.items()} | {"tailwind": "json"}
+
 # Palettes are found on a sample of pixels, so a smaller copy gives the same colours much faster.
 ANALYSIS_SIDE = 1024
 
@@ -66,38 +69,85 @@ def _fmt_for(path: str | None, fmt: str | None) -> str | None:
     return EXTENSIONS.get(Path(path).suffix.lower(), "hex")
 
 
-def cmd_extract(args) -> int:
-    img = load_image(args.image, max_side=ANALYSIS_SIDE, alpha=True)
-    colours, shares = palette(img, args.colours, space=args.space, seed=args.seed)
-    if len(colours) < args.colours:
-        n = len(colours)
-        print(f"The picture has only {n} distinct colour{'s' if n != 1 else ''}, so the palette has {n}.", file=sys.stderr)
-    fmt = _fmt_for(args.output, args.format)
-    if fmt is None:
-        print(_swatches(colours, shares))
+def _batch(items, work, label) -> int:
+    """Run ``work`` on each item; report and skip failures instead of stopping. Returns the exit code."""
+    if len(items) == 1:   # one picture: errors stop with palette-thief's usual message
+        work(items[0])
         return 0
-    name = args.name or "palette"
-    text = export(colours, shares, fmt, name=name)
-    if args.output:
-        Path(args.output).write_text(text, encoding="utf-8")
-        print(f"Wrote {len(colours)} colours to {args.output} ({fmt})", file=sys.stderr)
-    else:
+    failed = 0
+    for i, item in enumerate(items, 1):
+        try:
+            done = work(item)
+        except (OSError, ValueError) as e:
+            failed += 1
+            print(f"[{i}/{len(items)}] {item}: error: {e}", file=sys.stderr)
+            continue
+        if done:
+            print(f"[{i}/{len(items)}] {item} -> {done}", file=sys.stderr)
+    print(f"{len(items) - failed} of {len(items)} {label} done" + (f", {failed} failed" if failed else ""), file=sys.stderr)
+    return 1 if failed else 0
+
+
+def _out_path(out_dir: str, image: str, suffix: str) -> Path:
+    stem = Path(image.split(":", 1)[1] if image.startswith("scene:") else image).stem
+    return Path(out_dir) / f"{stem}{suffix}"
+
+
+def cmd_extract(args) -> int:
+    if len(args.image) > 1 and args.output:
+        raise ValueError("with several images, use -d/--out-dir instead of -o")
+    fmt = _fmt_for(args.output, args.format)
+    if args.out_dir:
+        fmt = fmt or "json"
+        Path(args.out_dir).mkdir(parents=True, exist_ok=True)
+
+    def one(image):
+        img = load_image(image, max_side=ANALYSIS_SIDE, alpha=True)
+        colours, shares = palette(img, args.colours, space=args.space, seed=args.seed)
+        if len(colours) < args.colours:
+            n = len(colours)
+            print(f"{image}: the picture has only {n} distinct colour{'s' if n != 1 else ''}, so the palette has {n}.",
+                  file=sys.stderr)
+        if fmt is None:
+            if len(args.image) > 1:
+                print(f"{image}")
+            print(_swatches(colours, shares))
+            return None
+        text = export(colours, shares, fmt, name=args.name or "palette")
+        path = _out_path(args.out_dir, image, "." + _EXT[fmt]) if args.out_dir else args.output
+        if path:
+            Path(path).write_text(text, encoding="utf-8")
+            if len(args.image) == 1:
+                print(f"Wrote {len(colours)} colours to {path} ({fmt})", file=sys.stderr)
+            return path
         sys.stdout.write(text)
-    return 0
+        return None
+
+    return _batch(args.image, one, "palettes")
 
 
 def _repaint(args, mode: str) -> int:
+    if len(args.target) > 1 and not args.out_dir:
+        raise ValueError("with several targets, use -d/--out-dir to name the folder for the results")
     source = load_image(args.source, max_side=ANALYSIS_SIDE, alpha=True)
-    target = load_image(args.target, max_side=args.max_size, alpha=True)
     colours, shares = palette(source, args.colours, seed=args.seed)
-    if mode == "transfer":
-        result = transfer(target, colours, seed=args.seed, smooth=not args.no_smooth, strength=args.strength)
-    else:
-        result = posterise(target, colours)
-    save_image(result, args.output)
     print(_swatches(colours, shares))
-    print(f"Saved {args.output}", file=sys.stderr)
-    return 0
+    if args.out_dir:
+        Path(args.out_dir).mkdir(parents=True, exist_ok=True)
+
+    def one(image):
+        target = load_image(image, max_side=args.max_size, alpha=True)
+        if mode == "transfer":
+            result = transfer(target, colours, seed=args.seed, smooth=not args.no_smooth, strength=args.strength)
+        else:
+            result = posterise(target, colours)
+        path = _out_path(args.out_dir, image, ".png") if args.out_dir else args.output
+        save_image(result, path)
+        if len(args.target) == 1:
+            print(f"Saved {path}", file=sys.stderr)
+        return path
+
+    return _batch(args.target, one, "pictures")
 
 
 def cmd_app(args) -> int:
@@ -122,11 +172,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     ex = sub.add_parser("extract", help="print or save an image's palette",
                         description="Find an image's main colours with k-means in CIELAB.")
-    ex.add_argument("image", metavar="IMAGE")
+    ex.add_argument("image", metavar="IMAGE", nargs="+", help="one or more pictures")
     common(ex)
     ex.add_argument("-f", "--format", choices=list(FORMATS),
                     help="output format (default: colour swatches, or picked from the -o extension)")
     ex.add_argument("-o", "--output", metavar="FILE", help="write to a file instead of the terminal")
+    ex.add_argument("-d", "--out-dir", metavar="DIR",
+                    help="write one palette file per image into DIR, named after the image (json unless -f says otherwise)")
     ex.add_argument("--name", help="palette name used in css, scss, tailwind, gpl and svg output")
     ex.add_argument("--space", choices=["lab", "oklab", "rgb"], default="lab", help="colour space to cluster in (default: lab)")
     ex.set_defaults(func=cmd_extract)
@@ -135,8 +187,10 @@ def build_parser() -> argparse.ArgumentParser:
                              ("posterise", "posterise", "redraw TARGET using only SOURCE's colours")]:
         sp = sub.add_parser(name, help=text, description=text[0].upper() + text[1:] + ".")
         sp.add_argument("source", metavar="SOURCE", help="picture to take the colours from")
-        sp.add_argument("target", metavar="TARGET", help="picture to repaint")
+        sp.add_argument("target", metavar="TARGET", nargs="+", help="one or more pictures to repaint")
         sp.add_argument("-o", "--output", default=f"{name}.png", metavar="FILE", help=f"result image (default: {name}.png)")
+        sp.add_argument("-d", "--out-dir", metavar="DIR",
+                        help="save each result as DIR/<name>.png; needed when there is more than one TARGET")
         sp.add_argument("--max-size", type=int, default=None, metavar="PX",
                         help="shrink TARGET so its longest side is at most PX pixels")
         if mode == "transfer":

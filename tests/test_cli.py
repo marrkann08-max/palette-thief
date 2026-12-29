@@ -78,3 +78,34 @@ def test_transfer_strength_flag(tmp_path):
     assert main(["transfer", "scene:neon", "scene:sunset", "-o", str(out), "--strength", "0.5", "-k", "4"]) == 0
     with pytest.raises(SystemExit):
         main(["transfer", "scene:neon", "scene:sunset", "--strength", "2"])
+
+
+def test_batch_transfer_into_a_folder(tmp_path, capsys):
+    out = tmp_path / "out"
+    assert main(["transfer", "scene:sunset", "scene:forest", "scene:neon", "-d", str(out), "-k", "4"]) == 0
+    assert sorted(p.name for p in out.iterdir()) == ["forest.png", "neon.png"]
+    assert "2 of 2 pictures done" in capsys.readouterr().err
+
+
+def test_batch_keeps_going_past_a_bad_file(tmp_path, capsys):
+    bad = tmp_path / "broken.jpg"
+    bad.write_text("not a picture")
+    out = tmp_path / "out"
+    assert main(["posterise", "scene:sunset", str(bad), "scene:neon", "-d", str(out), "-k", "4"]) == 1
+    assert [p.name for p in out.iterdir()] == ["neon.png"]
+    err = capsys.readouterr().err
+    assert "broken.jpg: error" in err and "1 of 2 pictures done, 1 failed" in err
+
+
+def test_several_targets_need_an_out_dir():
+    with pytest.raises(SystemExit):
+        main(["transfer", "scene:sunset", "scene:forest", "scene:neon"])
+
+
+def test_batch_extract(tmp_path, capsys):
+    out = tmp_path / "pal"
+    assert main(["extract", "scene:sunset", "scene:forest", "-d", str(out), "-f", "css", "-k", "3"]) == 0
+    assert sorted(p.name for p in out.iterdir()) == ["forest.css", "sunset.css"]
+    assert (out / "forest.css").read_text().startswith(":root {")
+    assert main(["extract", "scene:sunset", "scene:neon", "-k", "2", "-f", "hex"]) == 0
+    assert len(capsys.readouterr().out.split()) == 4
