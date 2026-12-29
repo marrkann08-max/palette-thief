@@ -990,7 +990,7 @@ class TransferPlan:
                 if mflat is not None:
                     off *= mflat[i:i + _CHUNK]
                 res[i:i + _CHUNK] = _from_lab(lab + off, gamut)
-            return _result(out, alpha, gamut)
+            return _result(_keep_unmasked(out, target, m), alpha, gamut)
 
         s = max(1, -(-max(h, w) // _GUIDE_SIDE))
         small = rgb_to_lab(_shrink(target, s))
@@ -1015,8 +1015,14 @@ class TransferPlan:
                 off *= m[y:y1, :, None]
             lab += off
             out[y:y1] = _from_lab(lab, gamut)
-        return _result(out, alpha, gamut)
+        return _result(_keep_unmasked(out, target, m), alpha, gamut)
 
+
+def _keep_unmasked(out: np.ndarray, target: np.ndarray, m: np.ndarray | None) -> np.ndarray:
+    """Pixels the mask leaves alone (0) exactly as they were, not just through a Lab round trip."""
+    if m is not None:
+        np.copyto(out, target, where=(m == 0)[..., None])
+    return out
 
 
 def _check_mask(mask, h: int, w: int) -> np.ndarray:
@@ -1145,7 +1151,7 @@ def _regions(thumbs: list, colours: np.ndarray, spatial: float) -> tuple[np.ndar
 
 def plan_transfer(target, source_colours: np.ndarray, k: int | None = None, seed: int = 0, strength: float = 1.0,
                   source_shares: np.ndarray | None = None, match: str = "transport", lightness: float = 0.5,
-                  count: int | None = None, spatial: float = 0.0,
+                  count: int | None = None, spatial: float = 0.0, mask: np.ndarray | None = None,
                   strictness: float = 1.0, fraction: float = 0.8) -> TransferPlan:
     """Decide how ``transfer`` will move each of the target's colours, without repainting anything.
 
@@ -1156,8 +1162,13 @@ def plan_transfer(target, source_colours: np.ndarray, k: int | None = None, seed
     ``count``, its number of frames: then only a small sample of each frame is kept, so a long
     video is planned in little memory. The plan is the same as from a list of the same frames.
 
+    ``mask`` (one picture only; its height and width, 0 to 1) plans from part of the picture: only the pixels
+    where the mask is at least 0.5 are sampled, so the plan is made for the colours there (see ``transfer``'s
+    ``plan_on``).
     """
     _check_plan_options(strength, match, lightness, spatial, strictness, fraction)
+    if mask is not None:
+        target = _masked(target, mask)
     thumbs = [] if spatial else None
     sample = _pooled_sample(target, 6000, seed, count, thumbs)
     return _plan_from_sample(sample, thumbs, source_colours, k, seed, strength, source_shares, match, lightness, spatial,
@@ -1177,6 +1188,21 @@ def _check_plan_options(strength: float, match: str, lightness: float, spatial: 
         raise ValueError("strictness must be a positive number")
     if not 0 < fraction <= 1:
         raise ValueError("fraction must be in (0, 1]: the share of the picture that moves")
+
+
+def _masked(target, mask) -> np.ndarray:
+    """``target`` with the pixels where ``mask`` is below 0.5 made transparent, so sampling skips them."""
+    if not isinstance(target, np.ndarray) or target.ndim not in (2, 3):
+        raise ValueError("a mask plans from one picture, not a sequence of them")
+    rgb, alpha = _as_image(target)
+    m = _check_mask(mask, *rgb.shape[:2]) >= 0.5
+    keep = m if alpha is None else m & (alpha >= 0.5)
+    if not keep.any():
+        raise ValueError("the mask selects no (opaque) pixels to plan from: it is below 0.5 everywhere")
+    out = np.concatenate([np.asarray(rgb), keep[..., None].astype(rgb.dtype)], -1)
+    from .wide import WideImage
+
+    return WideImage(out) if isinstance(target, WideImage) else out
 
 
 def _plan_from_sample(sample: np.ndarray, thumbs: list | None, source_colours, k: int | None, seed: int, strength: float,
@@ -1214,7 +1240,7 @@ def _plan_from_sample(sample: np.ndarray, thumbs: list | None, source_colours, k
 def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = None, seed: int = 0,
              smooth: bool = True, strength: float = 1.0, source_shares: np.ndarray | None = None,
              match: str = "transport", lightness: float = 0.5, gamut: str = "map",
-             mask: np.ndarray | None = None, spatial: float = 0.0,
+             mask: np.ndarray | None = None, spatial: float = 0.0, plan_on: str = "picture",
              strictness: float = 1.0, fraction: float = 0.8) -> np.ndarray:
     """Repaint ``target`` with another picture's palette, keeping its shading.
 
@@ -1285,6 +1311,12 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     ``mask`` (an array of the picture's height and width, 0 to 1) limits the
     repaint to part of the picture: 1 repaints fully, 0 leaves the pixel as it
     is. ``colour_mask`` builds one from a colour picked in the picture.
+    Pixels where the mask is 0 are returned exactly as they were. By default
+    (``plan_on="picture"``) the plan still comes from the whole picture's
+    colours; ``plan_on="mask"`` plans from the pixels where the mask is at
+    least 0.5 only, so recolouring just the sky matches the sky's own colours
+    with the palette, rather than the sky's share of a plan made for
+    everything.
 
     The steps that decide each cluster's move are ``plan_transfer``; this
     function is ``plan_transfer(...).apply(...)``. Planning once and applying
@@ -1301,8 +1333,12 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     """
     if gamut not in _TRANSFER_GAMUTS:
         raise ValueError("gamut must be 'map', 'clip' or 'p3'")
+    if plan_on not in ("picture", "mask"):
+        raise ValueError("plan_on must be 'picture' or 'mask'")
+    if plan_on == "mask" and mask is None:
+        raise ValueError("plan_on='mask' needs a mask")
     plan = plan_transfer(target, source_colours, k=k, seed=seed, strength=strength, source_shares=source_shares,
-                         match=match, lightness=lightness, spatial=spatial,
+                         match=match, lightness=lightness, spatial=spatial, mask=mask if plan_on == "mask" else None,
                          strictness=strictness, fraction=fraction)
     return plan.apply(target, smooth=smooth, gamut=gamut, mask=mask)
 
