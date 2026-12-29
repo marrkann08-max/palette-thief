@@ -20,4 +20,29 @@ readable([0.95, 0.6, 0.2], [1, 1, 1], 4.5);                      // the nearest 
 
 Types are included. See the [main README](https://github.com/marrkann08-max/palette-thief#readme) for how the methods work and how they compare.
 
+## WebAssembly
+
+The busiest loops also exist as WebAssembly with SIMD ([`wasm/kernels.ts`](wasm/kernels.ts), AssemblyScript), used automatically where the runtime has WebAssembly SIMD (every current browser, Node 16.4+). The bytes are embedded in `palette-wasm.js` and compiled synchronously on first use, so there is nothing to fetch or set up and the API stays synchronous. Elsewhere, or where compiling is refused (a Content-Security-Policy without `wasm-unsafe-eval`), the plain JavaScript runs instead; it gives the same answers: k-means finds exactly the same clusters, and colours differ at most in the last bit of a floating-point number.
+
+```js
+import { acceleration, setAcceleration } from "palette-thief";
+acceleration();          // "wasm-simd" or "js"
+setAcceleration(false);  // always use the plain JavaScript
+```
+
+`node bench.mjs` (in a source checkout) times both on a synthetic 1.5 megapixel picture. On one laptop (AMD Ryzen 7 5825U, Windows 11, Node 24, while other work was running, so the fastest of 9 runs is taken; expect other machines and browsers to differ):
+
+| | JavaScript | WebAssembly | speed-up |
+|---|---:|---:|---:|
+| `palette(rgb, 6)` | 47 ms | 25 ms | 1.9x |
+| `palette(rgb, "auto")` | 171 ms | 83 ms | 2.1x |
+| `transfer(...)` | 779 ms | 533 ms | 1.5x |
+| `transfer(..., { smooth: false })` | 724 ms | 560 ms | 1.3x |
+| `labToRgb(lab, "clip")` | 244 ms | 104 ms | 2.3x |
+| `labToRgb(lab, "map")`, colours a screen can't show | 1055 ms | 248 ms | 4.3x |
+
+Repeated runs on the busy machine moved the speed-ups by up to a third either way (`palette` 1.4 to 2.1x, `transfer` 1.3 to 1.6x).
+
+The k-means kernel compares two points at a time with SIMD; the colour conversions spend their time in `pow` and `cbrt`, which have no vector instructions, so they gain from avoiding allocations rather than from SIMD. A WebAssembly `rgbToLab` gained nothing on its own (0.9 to 1.0x: copying the pixels in and out cost what the kernel saved), so `rgbToLab` stays JavaScript; `transfer` uses the kernel inside its single pass over the picture. Rebuild the kernels with `npm run build:wasm` (the build is deterministic, and CI checks the committed `.wasm` matches its source).
+
 MIT licence.

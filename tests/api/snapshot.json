@@ -1093,6 +1093,10 @@
   "HARMONIES": {
    "type": "value"
   },
+  "acceleration": {
+   "type": "function",
+   "params": []
+  },
   "bestTextColour": {
    "type": "value"
   },
@@ -1409,6 +1413,16 @@
      "default": {
       "value": "null"
      },
+     "options": null
+    }
+   ]
+  },
+  "setAcceleration": {
+   "type": "function",
+   "params": [
+    {
+     "name": "enabled",
+     "default": null,
      "options": null
     }
    ]

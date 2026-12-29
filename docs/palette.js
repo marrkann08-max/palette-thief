@@ -1,6 +1,8 @@
 // Palette Thief in the browser: a port of src/palette_thief/core.py and export.py.
 // Images are Float64Array RGB triples in [0, 1], row by row. Nothing leaves the page.
 
+import { WASM } from "./palette-wasm.js";
+
 // ---------- colour spaces (sRGB D65 <-> CIELAB) ----------
 
 const M = [0.4124564, 0.3575761, 0.1804375, 0.2126729, 0.7151522, 0.072175, 0.0193339, 0.119192, 0.9503041];
@@ -19,6 +21,8 @@ function invert3(m) {
 const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const fLab = (t) => (t > EPS ? Math.cbrt(t) : (KAPPA * t + 16) / 116);
 
+// No WebAssembly here: its time goes on Math.pow and Math.cbrt, which are no faster in WebAssembly, so copying the
+// pixels in and out made it slower (js/README.md). transfer() uses the kernel inside its single pass over the picture.
 export function rgbToLab(rgb) {
   const out = new Float64Array(rgb.length);
   for (let i = 0; i < rgb.length; i += 3) {
@@ -72,6 +76,8 @@ function mapIntoGamut(rgbLin) {
 
 /** CIELAB -> sRGB in [0, 1]. gamut "clip" clips each channel; "map" keeps hue and lightness (as core.lab_to_rgb). */
 export function labToRgb(lab, gamut = "clip") {
+  const fast = kernels();
+  if (fast && lab.length % 3 === 0) return fast.convert(fast.e.labToRgb, lab, gamut === "map" ? 1 : 0);
   const out = new Float64Array(lab.length);
   for (let i = 0; i < lab.length; i += 3) {
     const fy = (lab[i] + 16) / 116;
@@ -81,6 +87,102 @@ export function labToRgb(lab, gamut = "clip") {
     out[i] = clip01(gam(c[0])); out[i + 1] = clip01(gam(c[1])); out[i + 2] = clip01(gam(c[2]));
   }
   return out;
+}
+
+// ---------- WebAssembly acceleration ----------
+//
+// The busiest loops (CIELAB -> sRGB, the k-means nearest-centre search, and the end of transfer) also exist as
+// WebAssembly with SIMD (js/wasm/kernels.ts, built into palette-wasm.js as base64). They are compiled on first use,
+// synchronously, so the functions here stay synchronous. Without WebAssembly SIMD, or where compiling is refused (a
+// Content-Security-Policy without 'wasm-unsafe-eval', or a browser that won't compile synchronously on its main
+// thread), the JavaScript below is used instead; it is the reference, and gives the same answers: the kernels do
+// the same f64 arithmetic in the same order (f32 would not pass the fixtures), so k-means finds the same clusters and
+// colours differ at most in the last bit of a power, which differs between JavaScript engines anyway.
+
+// The smallest module using a SIMD instruction (i8x16.splat), as in the wasm-feature-detect library.
+const SIMD_PROBE = [0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11];
+const CHUNK = 3 * 16384;   // values converted per call: big enough to amortise the call, small enough to stay in cache
+let wanted = true, fast = null, tried = false;
+
+function kernels() {
+  if (!wanted) return null;
+  if (fast || tried) return fast;
+  tried = true;
+  let bytes;
+  try {
+    if (typeof WebAssembly !== "object" || !WebAssembly.validate(new Uint8Array(SIMD_PROBE))) return null;
+    bytes = Uint8Array.from(atob(WASM), (ch) => ch.charCodeAt(0));
+    fast = wrap(new WebAssembly.Module(bytes));
+  } catch {
+    // Synchronous compilation refused: compile in the background and use JavaScript until it is ready.
+    try { WebAssembly.compile(bytes).then((m) => { fast = wrap(m); }, () => {}); } catch { /* no WebAssembly after all */ }
+  }
+  return fast;
+}
+
+/** An instance of the kernels and helpers to lay out arrays in its memory (from its heap base up, reused by each call). */
+function wrap(module) {
+  const e = new WebAssembly.Instance(module, {}).exports, mem = e.memory;
+  new Float64Array(mem.buffer, e.constants(), 57).set([...M, ...WHITE, ...M_INV, ...OK_M1, ...OK_M2, ...OK_M1_INV, ...OK_M2_INV]);
+  const base = (e.heapBase() + 15) & ~15;
+  const reserve = (bytes) => {
+    const need = base + bytes - mem.buffer.byteLength;
+    if (need > 0) mem.grow(Math.ceil(need / 65536));
+  };
+  return {
+    e, mem, base, reserve,
+    /** out = fn(src) for a flat array of triples, a chunk at a time. */
+    convert(fn, src, arg) {
+      const out = new Float64Array(src.length);
+      reserve(2 * 8 * CHUNK);
+      const a = new Float64Array(mem.buffer, base, CHUNK), b = new Float64Array(mem.buffer, base + 8 * CHUNK, CHUNK);
+      for (let s = 0; s < src.length; s += CHUNK) {
+        const len = Math.min(CHUNK, src.length - s);
+        a.set(src.subarray ? src.subarray(s, s + len) : src.slice(s, s + len));
+        fn(a.byteOffset, b.byteOffset, len / 3, arg);
+        out.set(len === CHUNK ? b : b.subarray(0, len), s);
+      }
+      return out;
+    },
+    /** The end of a smoothed transfer in one pass over the picture, a band of rows at a time: CIELAB, plus the shift
+     * interpolated from the guided filter's coefficients a and b (and scaled by the mask), back to sRGB. */
+    repaint(rgb, h, w, a, b, ws, axes, mask, gamut) {
+      const rows = Math.max(1, Math.floor(CHUNK / (3 * w))), band = 3 * rows * w;
+      // a, b, then ylo, yhi, fy (h each), xlo, xhi, fx (w each), then a band of pixels, its CIELAB and its mask.
+      const sizes = [a.length * 8, b.length * 8, 4 * h, 4 * h, 8 * h, 4 * w, 4 * w, 8 * w, 8 * band, 8 * band, 8 * band / 3];
+      const at = [];
+      let end = base;
+      for (const s of sizes) { at.push(end); end += (s + 15) & ~15; }
+      reserve(end - base);
+      const view = (T, i, len) => new T(mem.buffer, at[i], len);
+      view(Float64Array, 0, a.length).set(a);
+      view(Float64Array, 1, b.length).set(b);
+      [Int32Array, Int32Array, Float64Array, Int32Array, Int32Array, Float64Array].forEach((T, i) => view(T, 2 + i, axes[i].length).set(axes[i]));
+      const px = view(Float64Array, 8, band), lab = view(Float64Array, 9, band), m = view(Float64Array, 10, band / 3);
+      const out = new Float64Array(rgb.length), map = gamut === "map" ? 1 : 0;
+      for (let y = 0; y < h; y += rows) {
+        const r = Math.min(rows, h - y), len = 3 * r * w;
+        px.set(rgb.subarray ? rgb.subarray(3 * y * w, 3 * y * w + len) : rgb.slice(3 * y * w, 3 * y * w + len));
+        if (mask) m.set(mask.subarray ? mask.subarray(y * w, (y + r) * w) : mask.slice(y * w, (y + r) * w));
+        e.rgbToLab(px.byteOffset, lab.byteOffset, r * w);
+        e.upsample(lab.byteOffset, y, r, w, ws, at[0], at[1], at[2], at[3], at[4], at[5], at[6], at[7], mask ? m.byteOffset : 0);
+        e.labToRgb(lab.byteOffset, px.byteOffset, r * w, map);
+        out.set(len === band ? px : px.subarray(0, len), 3 * y * w);
+      }
+      return out;
+    },
+  };
+}
+
+/** Which engine does the heavy lifting: "wasm-simd" (WebAssembly with SIMD) or "js" (plain JavaScript). */
+export function acceleration() {
+  return kernels() ? "wasm-simd" : "js";
+}
+
+/** Use WebAssembly where it is available (true, the default) or always plain JavaScript (false). Returns acceleration(). */
+export function setAcceleration(enabled) {
+  wanted = Boolean(enabled);
+  return acceleration();
 }
 
 // ---------- random numbers (seeded, so a picture always gives the same palette) ----------
@@ -142,20 +244,22 @@ export function kmeans(x, k, { iters = 30, seed = 0, fixed = null, restarts = 1 
 function lloyd(x, k, iters, rand, fixed) {
   const n = x.length / 3, nf = fixed ? fixed.length / 3 : 0;
   const centres = new Float64Array(3 * k);
-  const d2 = new Float64Array(n);
+  const fast = kernels(), K = fast ? wasmKMeans(fast, x, n, k) : jsKMeans(x, n, k);
+  const { d2, dc, bestD, labels, sum, count } = K;
   let start = 1;
   if (nf) {
     centres.set(fixed, 0);
-    for (let i = 0; i < n; i++) d2[i] = nearest(x, 3 * i, centres, nf)[1];
+    K.nearest(centres, nf, null, d2);
     start = nf;
   } else {
     const first = Math.floor(rand() * n);
     centres.set(x.subarray(3 * first, 3 * first + 3), 0);
-    for (let i = 0; i < n; i++) d2[i] = sqDist(x, 3 * i, centres, 0);
+    K.dist(centres, 0, d2);
   }
   // Greedy k-means++, as in core.kmeans_pp_init: 2 + ln k candidates per centre, keeping the one that leaves the
   // least total squared distance.
-  const trials = 2 + Math.floor(Math.log(k)), dc = new Float64Array(n), bestD = new Float64Array(n);
+  const trials = 2 + Math.floor(Math.log(k));
+  let bestIdx;
   for (let j = start; j < k; j++) {
     let total = 0;
     for (let i = 0; i < n; i++) total += d2[i];
@@ -169,21 +273,14 @@ function lloyd(x, k, iters, rand, fixed) {
       let r = rand() * total, idx = 0;
       for (; idx < n - 1; idx++) { r -= d2[idx]; if (r <= 0) break; }
       centres.set(x.subarray(3 * idx, 3 * idx + 3), 3 * j);
-      let pot = 0;
-      for (let i = 0; i < n; i++) { dc[i] = Math.min(d2[i], sqDist(x, 3 * i, centres, 3 * j)); pot += dc[i]; }
-      if (pot < bestPot) { bestPot = pot; bestD.set(dc); bestD.idx = idx; }
+      const pot = K.trial(centres, j);
+      if (pot < bestPot) { bestPot = pot; bestD.set(dc); bestIdx = idx; }
     }
-    centres.set(x.subarray(3 * bestD.idx, 3 * bestD.idx + 3), 3 * j);
+    centres.set(x.subarray(3 * bestIdx, 3 * bestIdx + 3), 3 * j);
     d2.set(bestD);
   }
-  const labels = new Int32Array(n);
   for (let it = 0; it < iters; it++) {
-    const sum = new Float64Array(3 * k), count = new Float64Array(k);
-    for (let i = 0; i < n; i++) {
-      const j = nearest(x, 3 * i, centres, k)[0];
-      labels[i] = j; count[j]++;
-      sum[3 * j] += x[3 * i]; sum[3 * j + 1] += x[3 * i + 1]; sum[3 * j + 2] += x[3 * i + 2];
-    }
+    K.assign(centres, k);
     let moved = false;
     for (let j = nf; j < k; j++) {
       if (!count[j]) continue;
@@ -195,12 +292,80 @@ function lloyd(x, k, iters, rand, fixed) {
     }
     if (!moved) break;
   }
-  let inertia = 0;
-  for (let i = 0; i < n; i++) {
-    const [j, d] = nearest(x, 3 * i, centres, k);
-    labels[i] = j; inertia += d;
-  }
-  return { centres, labels, inertia };
+  const inertia = K.nearest(centres, k, labels, null);
+  return { centres, labels: fast ? labels.slice() : labels, inertia };
+}
+
+/** The inner loops of lloyd() for the n points x, in JavaScript. */
+function jsKMeans(x, n, k) {
+  const K = {
+    d2: new Float64Array(n), dc: new Float64Array(n), bestD: new Float64Array(n), labels: new Int32Array(n),
+    sum: new Float64Array(3 * k), count: new Float64Array(k),
+    /** out[i] = squared distance from point i to centre j. */
+    dist(centres, j, out) {
+      for (let i = 0; i < n; i++) out[i] = sqDist(x, 3 * i, centres, 3 * j);
+    },
+    /** dc = min(d2, distance to centre j), returning its total. */
+    trial(centres, j) {
+      const { d2, dc } = K;
+      let pot = 0;
+      for (let i = 0; i < n; i++) { dc[i] = Math.min(d2[i], sqDist(x, 3 * i, centres, 3 * j)); pot += dc[i]; }
+      return pot;
+    },
+    /** labels, and the sum and count of the points nearest each of the k centres. */
+    assign(centres, k) {
+      const { labels, sum, count } = K;
+      sum.fill(0); count.fill(0);
+      for (let i = 0; i < n; i++) {
+        const j = nearest(x, 3 * i, centres, k)[0];
+        labels[i] = j; count[j]++;
+        sum[3 * j] += x[3 * i]; sum[3 * j + 1] += x[3 * i + 1]; sum[3 * j + 2] += x[3 * i + 2];
+      }
+    },
+    /** The nearest of the first k centres for every point (into labels and dists, either may be null); the total distance. */
+    nearest(centres, k, labels, dists) {
+      let total = 0;
+      for (let i = 0; i < n; i++) {
+        const [j, d] = nearest(x, 3 * i, centres, k);
+        if (labels) labels[i] = j;
+        if (dists) dists[i] = d;
+        total += d;
+      }
+      return total;
+    },
+  };
+  return K;
+}
+
+/** The same, with the WebAssembly kernels; the arrays live in its memory (until the next call that uses it). */
+function wasmKMeans(fast, x, n, k) {
+  const { e, mem, base, reserve } = fast;
+  const m = n + (n & 1);   // keeps each array 16-byte aligned
+  reserve(8 * (6 * m + 7 * k) + 4 * m);
+  const f64 = (at, len) => new Float64Array(mem.buffer, base + 8 * at, len);
+  const X = f64(0, n), Y = f64(m, n), Z = f64(2 * m, n);
+  const K = {
+    d2: f64(3 * m, n), dc: f64(4 * m, n), bestD: f64(5 * m, n), C: f64(6 * m, 3 * k), sum: f64(6 * m + 3 * k, 3 * k),
+    count: f64(6 * m + 6 * k, k), labels: new Int32Array(mem.buffer, base + 8 * (6 * m + 7 * k), n),
+    dist(centres, j, out) {
+      K.C.set(centres.subarray(3 * j, 3 * j + 3));
+      e.dist(X.byteOffset, Y.byteOffset, Z.byteOffset, n, K.C.byteOffset, out.byteOffset);
+    },
+    trial(centres, j) {
+      K.C.set(centres.subarray(3 * j, 3 * j + 3));
+      return e.trial(X.byteOffset, Y.byteOffset, Z.byteOffset, n, K.C.byteOffset, K.d2.byteOffset, K.dc.byteOffset);
+    },
+    assign(centres, k) {
+      K.C.set(centres.subarray(0, 3 * k));
+      e.assign(X.byteOffset, Y.byteOffset, Z.byteOffset, n, K.C.byteOffset, k, K.labels.byteOffset, K.sum.byteOffset, K.count.byteOffset);
+    },
+    nearest(centres, k, labels, dists) {
+      K.C.set(centres.subarray(0, 3 * k));
+      return e.nearest(X.byteOffset, Y.byteOffset, Z.byteOffset, n, K.C.byteOffset, k, labels ? labels.byteOffset : 0, dists ? dists.byteOffset : 0);
+    },
+  };
+  for (let i = 0; i < n; i++) { X[i] = x[3 * i]; Y[i] = x[3 * i + 1]; Z[i] = x[3 * i + 2]; }
+  return K;
 }
 
 /** Up to n random pixels of an RGB image, without repeats. With alpha, mostly transparent pixels (< 0.5) are skipped. */
@@ -679,9 +844,10 @@ export function transfer(rgb, h, w, colours,
   const shift = clusterShifts(centres, labels, rgbToLab(Float64Array.from(colours.flat())), sh, match);
   for (let i = 0; i < shift.length; i++) shift[i] *= strength * (i % 3 === 0 ? lightness : 1);
   const shiftAt = (lab, i, out, o) => blendedShift(lab, i, centres, shift, kt, out, o);
-  const lab = rgbToLab(rgb), off = new Float64Array(rgb.length);
+  let lab, off;
 
   if (!smooth || Math.min(h, w) < 8) {
+    lab = rgbToLab(rgb); off = new Float64Array(rgb.length);
     for (let i = 0; i < rgb.length; i += 3) shiftAt(lab, i, off, i);
   } else {
     const s = Math.max(1, Math.ceil(Math.max(h, w) / GUIDE_SIDE));
@@ -690,6 +856,9 @@ export function transfer(rgb, h, w, colours,
     for (let i = 0; i < n; i++) { shiftAt(small, 3 * i, offSmall, 3 * i); guide[i] = small[3 * i] / 100; }
     const [a, b] = guidedCoeffs(guide, offSmall, hs, ws, Math.max(2, Math.round(Math.min(hs, ws) / 100)), GUIDE_EPS);
     const [ylo, yhi, fy] = axis(h, hs), [xlo, xhi, fx] = axis(w, ws);
+    const fast = kernels();
+    if (fast && rgb.length % 3 === 0) return fast.repaint(rgb, h, w, a, b, ws, [ylo, yhi, fy, xlo, xhi, fx], mask, gamut);
+    lab = rgbToLab(rgb); off = new Float64Array(rgb.length);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const i = 3 * (y * w + x), g = lab[i] / 100;
