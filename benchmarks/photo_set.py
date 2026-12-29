@@ -25,6 +25,7 @@ import argparse
 import hashlib
 import html
 import json
+import os
 import re
 import sys
 import time
@@ -39,7 +40,10 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 MANIFEST = HERE / "photo_set.json"
-CACHE = HERE / ".photos" / "commons"
+# Where downloaded photos live. PALETTE_PHOTOS can name other folders (separated by os.pathsep, ";" on Windows),
+# for example a copy shared between checkouts; photos are looked for in each, and new downloads go to the first.
+PHOTO_DIRS = [Path(d) for d in os.environ.get("PALETTE_PHOTOS", "").split(os.pathsep) if d] or [HERE / ".photos"]
+CACHE = PHOTO_DIRS[0] / "commons"
 API = "https://commons.wikimedia.org/w/api.php"
 HEADERS = {"User-Agent": "palette-benchmark/0.2 (research script; contact via the project repository)"}
 SEARCH = "haslicense:unrestricted filemime:image/jpeg incategory:Quality_images"
@@ -116,8 +120,16 @@ def colourful(path: Path) -> bool:
     return float(chroma.mean()) > 12
 
 
+def cached(name: str, sub: str = "commons") -> Path:
+    """The first copy of ``name`` in the photo folders, or where a download of it should go."""
+    for d in PHOTO_DIRS:
+        if (d / sub / name).exists():
+            return d / sub / name
+    return PHOTO_DIRS[0] / sub / name
+
+
 def download(entry: dict) -> Path:
-    path = CACHE / entry["file"]
+    path = cached(entry["file"])
     if not path.exists():
         CACHE.mkdir(parents=True, exist_ok=True)
         path.write_bytes(get(entry["url"]))
@@ -193,14 +205,14 @@ def grow(total: int, width: int = 960) -> None:
             entry = {"file": re.sub(r"[^A-Za-z0-9._-]+", "_", p["title"].removeprefix("File:"))[-90:], "title": p["title"],
                      "page": ii["descriptionurl"], "url": ii["thumburl"], "author": author[:120],
                      "licence": LICENCES[licence], "split": "test"}
-            if any(e["file"] == entry["file"] for e in photos):
-                continue
+            if any(e["file"].lower() == entry["file"].lower() for e in photos):
+                continue   # file systems that ignore case would serve the other photo under this name
             try:
                 path = download(entry)
                 ok = colourful(path)
             except (OSError, urllib.error.HTTPError):
                 ok = False
-                path = CACHE / entry["file"]
+                path = cached(entry["file"])
             if not ok:
                 path.unlink(missing_ok=True)
                 continue
@@ -229,6 +241,10 @@ def save(manifest: dict) -> None:
 def load_set(split: str | None = None) -> list[tuple[dict, Path]]:
     """Every photo in photo_set.json, downloaded if needed and checked against its SHA-256."""
     entries = json.loads(MANIFEST.read_text(encoding="utf-8"))["photos"]
+    for key, fold in (("file", str.lower), ("sha256", str)):
+        seen = Counter(fold(e[key]) for e in entries)
+        if dupes := [k for k, v in seen.items() if v > 1]:
+            raise SystemExit(f"photo_set.json lists the same {key} more than once: {dupes}")
     out = []
     for e in entries:
         if split and e.get("split", "dev") != split:
