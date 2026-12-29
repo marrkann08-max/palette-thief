@@ -22,6 +22,8 @@ function pack(rgb, bytesIn) {
   return out;
 }
 
+const progress = (id, stage, value) => self.postMessage({ id, progress: { stage, value } });
+
 /** Decode a picture and shrink it here, so a 48-megapixel photo never blocks the page. */
 async function load({ blob, maxSide, previewSide }) {
   const full = await createImageBitmap(blob).catch(() => { throw new Error("That file couldn't be read as a picture."); });
@@ -39,37 +41,59 @@ async function load({ blob, maxSide, previewSide }) {
   const [, ctx] = draw(w, h);
   const rgba = ctx.getImageData(0, 0, w, h).data;
   const preview = draw(pw, ph)[0].transferToImageBitmap();
+  const original = [full.width, full.height];
   full.close();
-  return { rgba: rgba.buffer, w, h, preview };
+  return { rgba: rgba.buffer, w, h, preview, original };
+}
+
+function paint(id, job, bytes) {
+  progress(id, "Reading the pixels", 0.1);
+  const [rgb, alpha] = unpack(bytes);
+  progress(id, job.kind === "posterise" ? "Posterising" : "Matching and moving the colours", 0.25);
+  const out = job.kind === "posterise"
+    ? posterise(rgb, job.colours)
+    : transfer(rgb, job.h, job.w, job.colours, {
+      smooth: job.smooth, alpha, strength: job.strength, lightness: job.lightness, shares: job.shares, match: job.match,
+      mask: job.pick ? colourMask(rgb, job.pick, job.tolerance) : null,
+    });
+  progress(id, "Finishing", 0.9);
+  return pack(out, bytes);
+}
+
+/** Repaint the picture at export size: decode it again from the file, then paint. */
+async function exportImage(id, job) {
+  progress(id, "Decoding the original", 0.02);
+  const pic = await load({ blob: job.blob, maxSide: job.maxSide, previewSide: 1 });
+  pic.preview.close();
+  const out = paint(id, { ...job, kind: job.paint, w: pic.w, h: pic.h }, new Uint8ClampedArray(pic.rgba));
+  return { rgba: out.buffer, w: pic.w, h: pic.h };
+}
+
+async function handle({ id, job, rgba }) {
+  if (job.kind === "load") {
+    const r = await load(job);
+    self.postMessage({ id, result: r }, [r.rgba, r.preview]);
+  } else if (job.kind === "export") {
+    const r = await exportImage(id, job);
+    self.postMessage({ id, result: r }, [r.rgba]);
+  } else if (job.kind === "palette") {
+    const [rgb, alpha] = unpack(new Uint8ClampedArray(rgba));
+    self.postMessage({ id, result: palette(rgb, job.k, 0, alpha, job.vivid || 0, job.locked || []) });
+  } else {
+    const packed = paint(id, job, new Uint8ClampedArray(rgba));
+    self.postMessage({ id, result: packed.buffer }, [packed.buffer]);
+  }
 }
 
 self.onmessage = async ({ data }) => {
-  const { id, job } = data;
-  if (job.kind === "load") {
-    try {
-      const r = await load(job);
-      self.postMessage({ id, result: r }, [r.rgba, r.preview]);
-    } catch (err) {
-      self.postMessage({ id, error: String(err.message || err) });
-    }
-    return;
-  }
   try {
-    const bytes = new Uint8ClampedArray(data.rgba);
-    const [rgb, alpha] = unpack(bytes);
-    if (job.kind === "palette") {
-      self.postMessage({ id, result: palette(rgb, job.k, 0, alpha, job.vivid || 0, job.locked || []) });
-    } else {
-      const out = job.kind === "posterise"
-        ? posterise(rgb, job.colours)
-        : transfer(rgb, job.h, job.w, job.colours, {
-          smooth: job.smooth, alpha, strength: job.strength, lightness: job.lightness, shares: job.shares, match: job.match,
-          mask: job.pick ? colourMask(rgb, job.pick, job.tolerance) : null,
-        });
-      const packed = pack(out, bytes);
-      self.postMessage({ id, result: packed.buffer }, [packed.buffer]);
-    }
+    await handle(data);
   } catch (err) {
-    self.postMessage({ id, error: String(err.message || err) });
+    const message = err instanceof RangeError && /memory|allocat|Array buffer|Invalid array length/i.test(err.message)
+      ? "Not enough memory for a picture this large. Choose a smaller output size."
+      : String((err && err.message) || err);
+    self.postMessage({ id: data && data.id, error: message });
   }
 };
+// A message the worker can't read would otherwise leave the page waiting for an answer forever.
+self.onmessageerror = () => self.postMessage({ fatal: "a message couldn't be read" });

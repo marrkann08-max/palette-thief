@@ -16,7 +16,8 @@
     "prepack": "node copy.mjs",
     "build:wasm": "node build-wasm.mjs",
     "bench": "node bench.mjs",
-    "test": "node copy.mjs && node smoke.mjs && node parity.mjs && node parity.mjs --js && node --test test/async.test.mjs"
+    "test": "node copy.mjs && node smoke.mjs && node app.test.mjs && node sw-version.mjs --check && node parity.mjs && node parity.mjs --js && node --test test/async.test.mjs",
+    "sw-version": "node sw-version.mjs"
   },
   "keywords": ["color", "colour", "palette", "color-transfer", "optimal-transport", "cielab", "oklab", "wcag", "contrast", "design-tokens"],
   "author": "Keshav Markan",
@@ -26,5 +27,5 @@
   "bugs": "https://github.com/marrkann08-max/palette-thief/issues",
   "sideEffects": false,
   "engines": { "node": ">=18" },
-  "devDependencies": { "assemblyscript": "0.28.21" }
+  "devDependencies": { "assemblyscript": "0.28.21", "axe-core": "4.14.1" }
 }

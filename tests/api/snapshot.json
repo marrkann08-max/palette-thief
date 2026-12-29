@@ -2149,6 +2149,16 @@
     }
    ]
   },
+  "round8": {
+   "type": "function",
+   "params": [
+    {
+     "name": "c",
+     "default": null,
+     "options": null
+    }
+   ]
+  },
   "samplePixels": {
    "type": "function",
    "params": [
