@@ -4,3 +4,5 @@ node_modules/
 *.tgz
 palette-wasm.js
 palette.wasm
+palette-async.js
+palette-worker-api.js
