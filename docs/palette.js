@@ -158,15 +158,37 @@ function distinct(px) {
 
 /** Dominant colours: {colours: [[r,g,b], ...], shares: [...]}, most common first.
  *  A picture with k or fewer distinct colours gets exactly those, so there can be fewer than k. */
-export function palette(rgb, k = 6, seed = 0, alpha = null) {
-  const px = samplePixels(rgb, 6000, seed, alpha);
+const VIVID_CHROMA = 30, VIVID_POWER = 4;
+
+/** Dominant colours (same steps as palette). vivid (0 to 1) favours colourful pixels; shares stay unweighted. */
+export function palette(rgb, k = 6, seed = 0, alpha = null, vivid = 0) {
+  if (!(vivid >= 0 && vivid <= 1)) throw new Error("vivid must be between 0 and 1");
+  const px = samplePixels(rgb, vivid === 0 ? 6000 : 60000, seed, alpha);
   const groups = distinct(px);
   let colours, count;
   if (groups.length <= k) {
     colours = groups.map((g) => [g[0] / g[3], g[1] / g[3], g[2] / g[3]]);
     count = groups.map((g) => g[3]);
   } else {
-    const { centres, labels } = kmeans(rgbToLab(px), k, { seed });
+    const lab = rgbToLab(px), n = px.length / 3;
+    let centres, labels;
+    if (vivid === 0) {
+      ({ centres, labels } = kmeans(lab, k, { seed }));
+    } else {
+      // Weighted sample without replacement (Efraimidis and Spirakis): keep the m largest u^(1/w).
+      const rand = rng(seed + 2), keys = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const w = (1 + Math.hypot(lab[3 * i + 1], lab[3 * i + 2]) / VIVID_CHROMA) ** (VIVID_POWER * vivid);
+        keys[i] = Math.log(rand() || Number.MIN_VALUE) / w;
+      }
+      const m = Math.min(6000, n);
+      const pick = [...keys.keys()].sort((a, b) => keys[b] - keys[a]).slice(0, m);
+      const chosen = new Float64Array(3 * m);
+      pick.forEach((i, j) => chosen.set(lab.subarray(3 * i, 3 * i + 3), 3 * j));
+      ({ centres } = kmeans(chosen, k, { seed }));
+      labels = new Int32Array(n);
+      for (let i = 0; i < n; i++) labels[i] = nearest(lab, 3 * i, centres, k)[0];
+    }
     const flat = labToRgb(centres);
     colours = [...Array(k).keys()].map((j) => [flat[3 * j], flat[3 * j + 1], flat[3 * j + 2]]);
     count = new Array(k).fill(0);

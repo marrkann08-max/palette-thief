@@ -58,7 +58,7 @@ self.onmessage = async ({ data }) => {
     const bytes = new Uint8ClampedArray(data.rgba);
     const [rgb, alpha] = unpack(bytes);
     if (job.kind === "palette") {
-      self.postMessage({ id, result: palette(rgb, job.k, 0, alpha) });
+      self.postMessage({ id, result: palette(rgb, job.k, 0, alpha, job.vivid || 0) });
     } else {
       const out = job.kind === "posterise"
         ? posterise(rgb, job.colours)

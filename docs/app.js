@@ -114,7 +114,7 @@ const slug = (name) => (name || "palette").replace(/\.[^.]+$/, "").toLowerCase()
 // ---------- palette ----------
 async function updatePalette() {
   if (!state.source) return;
-  state.pal = await run({ kind: "palette", k: +$("k").value }, state.source.rgba);
+  state.pal = await run({ kind: "palette", k: +$("k").value, vivid: +$("vivid").value / 100 }, state.source.rgba);
   const asked = +$("k").value, got = state.pal.colours.length;
   $("k-note").textContent = got < asked ? `This picture has only ${got} distinct colour${got === 1 ? "" : "s"}.` : "";
   renderPalette();
@@ -195,8 +195,8 @@ document.querySelectorAll("[data-scene]").forEach((b) =>
   b.addEventListener("click", () => scene(b.dataset.scene).then((blob) => setImage(b.dataset.for, blob, b.dataset.scene, b.dataset.scene)).catch(report)));
 
 let kTimer;
-$("k").addEventListener("input", () => {
-  $("k-out").textContent = $("k").value;
+for (const [id, unit] of [["k", ""], ["vivid", "%"]]) $(id).addEventListener("input", () => {
+  $(`${id}-out`).textContent = $(id).value + unit;
   clearTimeout(kTimer);
   kTimer = setTimeout(() => updatePalette().catch(report), 120);
 });

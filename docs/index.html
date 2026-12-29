@@ -55,7 +55,7 @@
   button.primary { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
   button:disabled { opacity: .45; cursor: default; }
 
-  .slider { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; font-size: 13px; color: var(--muted); }
+  .slider { display: grid; grid-template-columns: 5.5em 1fr 3.2em; gap: 12px; align-items: center; font-size: 13px; color: var(--muted); }
   .slider output { color: var(--text); font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; font-weight: 600; }
   input[type=range] { width: 100%; accent-color: var(--text); }
 
@@ -129,6 +129,7 @@
         <button data-scene="sunset" data-for="source">Sunset</button><button data-scene="forest" data-for="source">Forest</button><button data-scene="neon" data-for="source">Neon city</button>
       </div>
       <div class="slider"><label for="k">Colours</label><input type="range" id="k" min="2" max="12" value="6"><output id="k-out" for="k">6</output></div>
+      <div class="slider"><label for="vivid" title="Favour colourful pixels, so small striking colours get a place">Vivid</label><input type="range" id="vivid" min="0" max="100" value="0" step="25"><output id="vivid-out" for="vivid">0%</output></div>
       <div class="status" id="k-note" role="status"></div>
       <div class="strip" id="strip" aria-hidden="true"></div>
       <div class="swatches" id="swatches" aria-label="Palette colours, with each one's share of the picture; click one to copy its hex code"></div>
