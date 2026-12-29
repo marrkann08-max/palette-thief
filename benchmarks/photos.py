@@ -806,7 +806,7 @@ def main():
     n_photos = {s: len(split_idx[s]) for s in SPLITS}
     blocks, md = {}, []
     limit_note = f" (smoke run: the first {args.limit} photos of each split only)" if args.limit else ""
-    setup = [f"{sum(n_photos.values())} photos{limit_note}: **{n_photos['test']} in the test split**, held out and never used for "
+    setup = [f"{sum(n_photos.values()):,} photos{limit_note}: **{n_photos['test']} in the test split**, held out and never used for "
              f"tuning, and {n_photos['dev']} in the development split, on which every default was tuned. Each split is reported on "
              f"its own; believe the test split. Recolouring uses {len(pairs['test'])} test pairs and {len(pairs['dev'])} development "
              "pairs, drawn within each split with a fixed seed (each photo is repainted once, in the colours of the next photo in a "
@@ -932,8 +932,8 @@ def main():
         return photo_names["test"] if family == "palettes" else pair_names["test"]
 
     overall = [dict(r, family=f) for f in ("palettes", "recolouring") for r in stats["test"][f]]
-    sig_loss = [r for r in overall if r["p_holm"] < 0.05 and r["median"] < 0]
-    sig_win = {(r["family"], r["method"], r["metric"]) for r in overall if r["p_holm"] < 0.05 and r["median"] > 0}
+    sig_loss = [r for r in overall if r["p_holm"] < 0.05 and r["r"] < 0]   # direction from the ranks, as tested
+    sig_win = {(r["family"], r["method"], r["metric"]) for r in overall if r["p_holm"] < 0.05 and r["r"] > 0}
 
     def overall_table(methods_by_family, n_examples):
         t = ["| Method | Significantly better than Palette Thief on (r) | Significantly worse on (r) | Where its advantage is "
@@ -954,7 +954,7 @@ def main():
     own_tbl = overall_table((("palettes", [m for m in pal_others if m not in pal_comp]),
                              ("recolouring", [m for m in rec_others if m not in rec_comp])), 1)
     overall_loss = {(r["family"], r["method"], r["metric"]) for r in sig_loss}
-    reversals = sorted((r for r in cond_rows if r["p_holm"] < 0.05 and r["median"] < 0
+    reversals = sorted((r for r in cond_rows if r["p_holm"] < 0.05 and r["r"] < 0
                         and (r["family"], r["method"], r["metric"]) not in overall_loss), key=lambda r: r["r"])
 
     def cond_line(r, with_overall=False):
@@ -997,7 +997,8 @@ def main():
         where_md += rev_tbl[:2 + 20] + (["", f"<sub>{len(reversals) - 20} more in benchmarks/photos.md.</sub>"]
                                         if len(reversals) > 20 else []) + [""]
     where_md += ["**Where Palette Thief's lead is smallest**: for each score on which Palette Thief beats a published method "
-                 "overall, the subgroup where the lead shrinks most (lowest r), sorted by how much it shrinks.", "", *weak_tbl, "",
+                 "overall, the subgroup where the lead shrinks most (lowest r; a negative r means it reverses there), sorted by how much "
+                 "it shrinks.", "", *weak_tbl, "",
                  "**Palette Thief's own settings** that beat the default on some score: these are the trade-offs the options "
                  "exist for.", "", *own_tbl]
     blocks["where-others-win"] = where_md
@@ -1009,7 +1010,7 @@ def main():
            *where_md, "", "### Every significant subgroup result", "",
            "All subgroups where another method is significantly better than Palette Thief, including those where it is also "
            "better overall.", "",
-           *head_c, *[cond_line(r) for r in sorted((r for r in cond_rows if r["p_holm"] < 0.05 and r["median"] < 0),
+           *head_c, *[cond_line(r) for r in sorted((r for r in cond_rows if r["p_holm"] < 0.05 and r["r"] < 0),
                                                     key=lambda r: (r["method"], r["metric"], r["r"]))], ""]
 
     # Speed and memory
