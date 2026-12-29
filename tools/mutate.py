@@ -41,14 +41,22 @@ PKG = ROOT / "src" / "palette_thief"
 TARGETS = {
     "core.py": ["rgb_to_lab", "_lab_to_linear", "_encode", "lab_to_rgb", "_linear_to_oklab", "_oklab_to_linear", "_map_into_gamut",
                 "kmeans_pp_init", "kmeans", "_distinct", "choose_k", "palette", "posterise", "_box", "_guided_coeffs", "guided_filter",
-                "_blended_shift", "transport_plan", "_cluster_shifts", "plan_transfer", "apply", "colour_mask", "ciede2000", "delta_e"],
+                "_blended_shift", "transport_plan", "_cluster_shifts", "plan_transfer", "apply", "colour_mask", "ciede2000", "delta_e",
+                "_sinkhorn", "_round_to_marginals", "_components", "_regions"],
+    "wide.py": ["decode_srgb", "encode_srgb", "to_display_p3", "from_display_p3", "_map_into", "lab_to_wide", "in_srgb", "in_display_p3"],
+    "icc.py": ["_adapt", "__call__", "to_srgb", "is_srgb", "display_p3_profile"],
+    "rawio.py": ["_unfilter", "read_png", "write_png16", "read_hdr", "write_hdr", "tone_map"],
     "design.py": ["relative_luminance", "contrast_ratio", "readable", "best_text_colour", "harmonies", "contrast_table"],
     "export.py": ["to_hex", "_rgb255", "_css", "_svg", "_tokens", "to_ase"],
 }
 TESTS = {
     "core.py": ["tests/test_core.py", "tests/test_transport.py", "tests/test_ciede2000.py", "tests/test_oklab.py", "tests/test_gamut.py",
                 "tests/test_plan.py", "tests/test_smoothing.py", "tests/test_vivid.py", "tests/test_edge_cases.py", "tests/test_float32.py",
-                "tests/test_properties.py", "tests/test_fixtures.py", "tests/test_reference.py"],
+                "tests/test_properties.py", "tests/test_fixtures.py", "tests/test_reference.py", "tests/test_restarts_and_choose_k.py",
+                "tests/test_spatial.py", "tests/test_wide.py"],
+    "wide.py": ["tests/test_wide.py", "tests/test_wide_io.py"],
+    "icc.py": ["tests/test_wide_io.py", "tests/test_icc.py"],
+    "rawio.py": ["tests/test_wide_io.py"],
     "design.py": ["tests/test_design.py", "tests/test_fixtures.py"],
     "export.py": ["tests/test_export.py", "tests/test_fixtures.py"],
 }
