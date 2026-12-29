@@ -29,6 +29,8 @@ save_image(transfer(forest, colours, source_shares=shares), "forest-at-sunset.pn
 - **Colour science**: `rgb_to_lab`, `lab_to_rgb` (with CSS Color 4 gamut mapping), `rgb_to_oklab`,
   `oklab_to_rgb`, `ciede2000`, `delta_e`, `transport_plan` (exact optimal transport, or Sinkhorn),
   `guided_filter`.
+- **Colour vision**: `simulate_cvd`, `cvd_matrix` (protan, deutan and tritan vision, Machado et al. 2009),
+  `cvd_confusions` and `CvdPair` (palette colours that become hard to tell apart).
 - **Wide gamut**: `WideImage` (pictures and palettes with colours beyond sRGB, in extended sRGB),
   `to_display_p3`, `from_display_p3`; `palette(..., gamut="p3")` and `transfer(..., gamut="p3")`.
 - **Files**: `load_image`, `save_image`, `load_frames`, `save_frames`, `iter_frames`, `frame_info` and
@@ -70,6 +72,7 @@ from .core import (
 from .design import best_contrast, best_text_colour, contrast_ratio, contrast_table, harmonies, readable, relative_luminance
 from .export import FORMATS, export, to_ase, to_hex
 from .imageio import frame_info, iter_frames, load_frames, load_image, save_frames, save_image, to_srgb, transfer_animation
+from .vision import CvdPair, cvd_confusions, cvd_matrix, simulate_cvd
 
 try:
     __version__ = version("palette-thief")
@@ -79,6 +82,7 @@ except PackageNotFoundError:  # running from a source checkout without installin
 from .wide import WideImage, from_display_p3, to_display_p3
 
 __all__ = [
+    "CvdPair",
     "FORMATS",
     "TransferPlan",
     "WideImage",
@@ -90,6 +94,8 @@ __all__ = [
     "colour_mask",
     "contrast_ratio",
     "contrast_table",
+    "cvd_confusions",
+    "cvd_matrix",
     "delta_e",
     "export",
     "frame_info",
@@ -111,6 +117,7 @@ __all__ = [
     "rgb_to_oklab",
     "save_frames",
     "save_image",
+    "simulate_cvd",
     "to_ase",
     "to_display_p3",
     "to_hex",

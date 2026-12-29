@@ -166,3 +166,42 @@ def test_sinkhorn_matches_pot():
         # last step rounds to exact marginals, which moves the plan by about the stopping tolerance.
         want = ot.sinkhorn(a, b, cost, reg * cost.mean(), method="sinkhorn_log", numItermax=100000, stopThr=1e-12)
         np.testing.assert_allclose(mine, want, atol=1e-6)
+
+
+# ---------- colour-vision deficiency ----------
+
+_MACHADO_NAMES = {"protan": "Protanomaly", "deutan": "Deuteranomaly", "tritan": "Tritanomaly"}
+
+
+def test_cvd_matrices_match_colour_science():
+    colour = _colour()
+    from palette_thief.vision import cvd_matrix
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")   # colour-science warns that its tritanomaly model is an approximation
+        for kind, name in _MACHADO_NAMES.items():
+            for severity in np.round(np.arange(0, 1.01, 0.1), 1):
+                # The published severities: the same tabulated matrices (Machado et al. 2009), exactly.
+                np.testing.assert_allclose(cvd_matrix(kind, severity), colour.blindness.matrix_cvd_Machado2009(name, severity),
+                                           atol=1e-12)
+            for lo in np.round(np.arange(0, 0.91, 0.1), 1):
+                # Between them, linear interpolation of the two neighbours. colour-science's own matrix_cvd_Machado2009
+                # picks the segment above the severity (np.searchsorted gives the first sample >= it) and extrapolates
+                # it backwards, which differs by up to 0.02 mid-segment, so the neighbours are taken from it instead.
+                a = colour.blindness.matrix_cvd_Machado2009(name, lo)
+                b = colour.blindness.matrix_cvd_Machado2009(name, round(lo + 0.1, 1))
+                for t in (0.25, 0.5, 0.8):
+                    np.testing.assert_allclose(cvd_matrix(kind, lo + 0.1 * t), a + t * (b - a), atol=1e-12)
+
+
+def test_cvd_simulation_matches_colour_science():
+    colour = _colour()
+    from palette_thief import simulate_cvd
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for kind, name in _MACHADO_NAMES.items():
+            m = colour.blindness.matrix_cvd_Machado2009(name, 1.0)
+            lin = colour.cctf_decoding(RGB, function="sRGB") @ m.T
+            want = np.clip(colour.cctf_encoding(np.clip(lin, 0, None), function="sRGB"), 0, 1)
+            np.testing.assert_allclose(simulate_cvd(RGB, kind, 1.0), want, atol=1e-12)
