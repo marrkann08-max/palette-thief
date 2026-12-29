@@ -15,6 +15,13 @@
      "name": "shifts",
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": null
+    },
+    {
+     "name": "spatial",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0.0"
+     }
     }
    ],
    "methods": {
@@ -61,6 +68,13 @@
       "name": "lab",
       "kind": "POSITIONAL_OR_KEYWORD",
       "default": null
+     },
+     {
+      "name": "xy",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "None"
+      }
      }
     ]
    }
@@ -524,6 +538,13 @@
      "default": {
       "value": "None"
      }
+    },
+    {
+     "name": "spatial",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0.0"
+     }
     }
    ]
   },
@@ -750,6 +771,13 @@
      "default": {
       "value": "None"
      }
+    },
+    {
+     "name": "spatial",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0.0"
+     }
     }
    ]
   },
@@ -961,6 +989,7 @@
     "--out-dir",
     "--output",
     "--seed",
+    "--spatial",
     "--strength",
     "--tolerance",
     "--vivid"
@@ -983,6 +1012,7 @@
     "--no-smooth",
     "--output",
     "--seed",
+    "--spatial",
     "--strength",
     "--vivid"
    ],

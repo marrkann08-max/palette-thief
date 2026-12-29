@@ -336,6 +336,12 @@ def _check_image(img: np.ndarray) -> np.ndarray:
     return _as_image(img)[0]
 
 
+def _positions(idx: np.ndarray, h: int, w: int) -> np.ndarray:
+    """Pixel centres as (x, y), scaled so the picture's longest side runs from 0 to 100, like CIELAB's lightness."""
+    scale = 100.0 / max(h, w)
+    return np.stack([(idx % w + 0.5) * scale, (idx // w + 0.5) * scale], -1)
+
+
 def sample_pixels(img: np.ndarray, n: int = 6000, seed: int = 0) -> np.ndarray:
     """Up to ``n`` random pixels of an image, as (n, 3). Mostly transparent pixels (alpha < 0.5) are skipped."""
     rgb, alpha = _as_image(img)
@@ -583,6 +589,10 @@ def _blended_shift(lab: np.ndarray, centres: np.ndarray, shift: np.ndarray) -> n
 
 _MATCHES = ("transport", "sinkhorn", "rank")
 _MATCH_REG = 0.05          # match="sinkhorn": entropy weight, as a fraction of the mean cost
+_REGION_SIDE = 64          # spatial transfer finds regions in a copy of each picture this many pixels a side
+_REGION_SAME = 10.0        # colours this close (CIELAB distance) make one area when finding regions
+_REGION_MIN = 0.01         # a region smaller than this share of its picture joins the nearest larger one
+_REGION_MAX = 48           # and at most this many regions are kept, however many pictures there are
 _LIGHTNESS_WEIGHT = 3.0   # in the matching cost, a step in lightness counts three times a step in hue
 
 
@@ -725,8 +735,9 @@ def transport_plan(a: np.ndarray, b: np.ndarray, cost: np.ndarray, method: str =
     return np.maximum(flow, 0)
 
 
-def _cluster_shifts(centres: np.ndarray, labels: np.ndarray, src: np.ndarray, shares: np.ndarray, match: str) -> np.ndarray:
-    """How far each target cluster moves in Lab, (kt, 3), before strength and lightness scaling."""
+def _cluster_shifts(centres: np.ndarray, mass: np.ndarray, src: np.ndarray, shares: np.ndarray, match: str) -> np.ndarray:
+    """How far each target cluster (with its share ``mass`` of the target) moves in Lab, (kt, 3), before
+    strength and lightness scaling."""
     kt, k = len(centres), len(src)
     if kt == 1:
         return src[np.argmax(shares)][None] - centres   # a one-colour target takes the palette's most common colour
@@ -739,7 +750,7 @@ def _cluster_shifts(centres: np.ndarray, labels: np.ndarray, src: np.ndarray, sh
     weight = np.array([_LIGHTNESS_WEIGHT, 1.0, 1.0])
     cost = (((centres[:, None] - src[None]) ** 2) * weight).sum(-1)
     method = "sinkhorn" if match == "sinkhorn" else "exact"
-    plan = transport_plan(np.bincount(labels, minlength=kt) / len(labels), shares, cost, method=method, reg=_MATCH_REG)
+    plan = transport_plan(mass / mass.sum(), shares, cost, method=method, reg=_MATCH_REG)
     return plan @ src / plan.sum(1, keepdims=True) - centres   # each cluster moves to the mean of what it receives
 
 
@@ -751,11 +762,18 @@ class TransferPlan:
     whole clip repaints every frame the same way and nothing flickers.
     """
 
-    centres: np.ndarray   # (n, 3) the target's colour clusters, in CIELAB
+    centres: np.ndarray   # (n, 3) the target's colour clusters, in CIELAB; (n, 5) with their place when spatial
     shifts: np.ndarray    # (n, 3) each cluster's offset in CIELAB, already scaled by strength and lightness
+    spatial: float = 0.0  # how much a pixel's place counts against its colour in choosing its clusters
 
-    def shift_of(self, lab: np.ndarray) -> np.ndarray:
-        """Each Lab colour's offset: a soft blend of the offsets of the clusters nearest to it."""
+    def shift_of(self, lab: np.ndarray, xy: np.ndarray | None = None) -> np.ndarray:
+        """Each Lab colour's offset: a soft blend of the offsets of the clusters nearest to it.
+
+        For a spatial plan, ``xy`` is each pixel's place (``_positions``), and nearness counts place too."""
+        if self.spatial:
+            if xy is None:
+                raise ValueError("a spatial plan needs each pixel's position")
+            lab = np.concatenate([lab, xy * self.spatial], -1)
         return _blended_shift(lab, self.centres, self.shifts)
 
     def apply(self, img: np.ndarray, smooth: bool = True, gamut: str = "map", mask: np.ndarray | None = None) -> np.ndarray:
@@ -772,7 +790,8 @@ class TransferPlan:
             mflat = None if m is None else m.reshape(-1, 1)
             for i in range(0, len(flat), _CHUNK):
                 lab = rgb_to_lab(flat[i:i + _CHUNK])
-                off = self.shift_of(lab)
+                xy = _positions(np.arange(i, min(i + _CHUNK, len(flat))), h, w) if self.spatial else None
+                off = self.shift_of(lab, xy)
                 if mflat is not None:
                     off *= mflat[i:i + _CHUNK]
                 res[i:i + _CHUNK] = lab_to_rgb(lab + off, gamut)
@@ -781,7 +800,12 @@ class TransferPlan:
         s = max(1, -(-max(h, w) // _GUIDE_SIDE))
         small = rgb_to_lab(_shrink(target, s))
         hs, ws = small.shape[:2]
-        offset = self.shift_of(small.reshape(-1, 3)).reshape(hs, ws, 3)
+        xy = None
+        if self.spatial:   # each small pixel's centre, in the full picture's coordinates
+            gy, gx = np.mgrid[0:hs, 0:ws]
+            scale = 100.0 / max(h, w)
+            xy = np.stack([((gx + 0.5) * w / ws) * scale, ((gy + 0.5) * h / hs) * scale], -1).reshape(-1, 2)
+        offset = self.shift_of(small.reshape(-1, 3), xy).reshape(hs, ws, 3)
         a, b = _guided_coeffs(small[..., 0] / 100, offset, max(2, round(min(hs, ws) / 100)), _GUIDE_EPS)
         # Full size, in float32 (a result within 1e-5 of float64, far below one 8-bit step): stretch the
         # small coefficient maps across once, then each band only blends two rows of them.
@@ -808,14 +832,15 @@ def _check_mask(mask, h: int, w: int) -> np.ndarray:
     return m
 
 
-def _pooled_sample(images, n: int, seed: int, count: int | None = None) -> np.ndarray:
+def _pooled_sample(images, n: int, seed: int, count: int | None = None, thumbs: list | None = None) -> np.ndarray:
     """Up to ``n`` pixels drawn equally from each picture of a sequence (or from one picture).
 
     A sequence can be a one-pass iterator (frames read one at a time) if ``count`` says how many pictures it
-    holds; only each picture's sample is kept, so memory doesn't grow with the length of a video.
+    holds; only each picture's sample is kept, so memory doesn't grow with the length of a video. A list
+    passed as ``thumbs`` also collects a small copy of each picture (see ``_thumbnail``).
     """
     if isinstance(images, np.ndarray) and images.ndim in (2, 3):
-        return sample_pixels(images, n=n, seed=seed)
+        images, count = [images], 1
     if count is None:
         images = list(images)
         count = len(images)
@@ -825,18 +850,106 @@ def _pooled_sample(images, n: int, seed: int, count: int | None = None) -> np.nd
     rng = np.random.default_rng(seed)
     parts = []
     for i, img in enumerate(images):
-        px = sample_pixels(img, n=each, seed=seed + i)
-        if len(px) < each:   # a small picture is drawn from again, so every picture counts equally
+        px = sample_pixels(img, n if count == 1 else each, seed if count == 1 else seed + i)
+        if count > 1 and len(px) < each:   # a small picture is drawn from again, so every picture counts equally
             px = px[rng.integers(0, len(px), each)]
         parts.append(px)
+        if thumbs is not None:
+            thumbs.append(_thumbnail(img))
     if not parts:
         raise ValueError("expected at least one picture")
     return np.concatenate(parts)
 
 
+def _thumbnail(img) -> tuple[np.ndarray, np.ndarray]:
+    """A picture shrunk to at most ``_REGION_SIDE`` pixels a side, in Lab, and which of its pixels are opaque."""
+    rgb, alpha = _as_image(img)
+    s = max(1, -(-max(rgb.shape[:2]) // _REGION_SIDE))
+    lab = rgb_to_lab(_shrink(rgb, s)).astype(np.float32)
+    opaque = np.ones(lab.shape[:2], bool) if alpha is None else _shrink(alpha, s) >= 0.5
+    return lab, opaque
+
+
+def _components(labels: np.ndarray, valid: np.ndarray) -> np.ndarray:
+    """Number the 4-connected areas of equal ``labels`` among the ``valid`` pixels from 0; others get -1."""
+    h, w = labels.shape
+    n = h * w
+    comp = np.where(valid, np.arange(n).reshape(h, w), n)
+    across = (labels[:, 1:] == labels[:, :-1]) & valid[:, 1:] & valid[:, :-1]
+    down = (labels[1:] == labels[:-1]) & valid[1:] & valid[:-1]
+    while True:
+        before = comp.copy()
+        left, right = comp[:, :-1].copy(), comp[:, 1:].copy()
+        comp[:, 1:] = np.minimum(comp[:, 1:], np.where(across, left, n))
+        comp[:, :-1] = np.minimum(comp[:, :-1], np.where(across, right, n))
+        up, below = comp[:-1].copy(), comp[1:].copy()
+        comp[1:] = np.minimum(comp[1:], np.where(down, up, n))
+        comp[:-1] = np.minimum(comp[:-1], np.where(down, below, n))
+        flat = np.append(comp.reshape(-1), n)
+        for _ in range(4):   # each pixel jumps to its root's root, so long areas don't take one step a pixel
+            flat = flat[flat]
+        comp = flat[:-1].reshape(h, w)
+        if np.array_equal(comp, before):
+            break
+    out = np.full(n, -1)
+    keep = comp.reshape(-1) < n
+    out[keep] = np.unique(comp.reshape(-1)[keep], return_inverse=True)[1]
+    return out.reshape(h, w)
+
+
+def _regions(thumbs: list, colours: np.ndarray, spatial: float) -> tuple[np.ndarray, np.ndarray]:
+    """The connected areas of each colour in the pictures, as (Lab, place * spatial) features and shares.
+
+    Each pixel of each thumbnail takes its nearest colour of ``colours`` (colours within ``_REGION_SAME`` of
+    each other counting as one); each 4-connected area of one colour is a region. A region keeps its mean
+    colour, its mean place and its share of its picture (every picture counting equally). Specks below
+    ``_REGION_MIN`` join the nearest larger region, and at most ``_REGION_MAX`` regions are kept (the
+    largest), so the plan stays small for a long video.
+    """
+    # Colours closer than _REGION_SAME count as one, so a smooth sky that k-means cut in two stays one area.
+    near = _sq_dists(colours, colours) < _REGION_SAME ** 2
+    same = np.arange(len(colours))
+    for _ in range(len(colours)):   # each colour takes the lowest number among those it is near, and so on
+        same = np.where(near, same[None], len(colours)).min(1)
+    feats, mass = [], []
+    for lab, opaque in thumbs:
+        hs, ws = opaque.shape
+        flat = lab.reshape(-1, 3).astype(float)
+        labels = same[np.argmin(_sq_dists(flat, colours), 1)].reshape(hs, ws)
+        comp = _components(labels, opaque).reshape(-1)
+        keep = comp >= 0
+        if not keep.any():
+            continue
+        m = comp.max() + 1
+        size = np.bincount(comp[keep], minlength=m).astype(float)
+        xy = _positions(np.arange(hs * ws), hs, ws)[keep]
+        f = np.concatenate([flat[keep], xy * spatial], 1)
+        means = np.stack([np.bincount(comp[keep], f[:, j], m) for j in range(5)], 1) / size[:, None]
+        feats.append(means)
+        mass.append(size / size.sum() / len(thumbs))
+    feats, mass = np.concatenate(feats), np.concatenate(mass)
+    big = mass >= _REGION_MIN / len(thumbs)
+    if big.sum() > _REGION_MAX:
+        big = np.zeros(len(mass), bool)
+        big[np.argsort(-mass)[:_REGION_MAX]] = True
+    elif not big.any():
+        big[np.argmax(mass)] = True
+    centres = feats[big]
+    for _ in range(10):   # Lloyd's steps weighted by area: specks and look-alike regions join their nearest
+        home = np.argmin(_sq_dists(feats, centres), 1)
+        size = np.bincount(home, mass, len(centres))
+        moved = np.stack([np.bincount(home, mass * feats[:, j], len(centres)) for j in range(5)], 1)
+        moved = moved[size > 0] / size[size > 0, None]
+        if moved.shape == centres.shape and np.allclose(moved, centres):
+            break
+        centres = moved
+    home = np.argmin(_sq_dists(feats, centres), 1)
+    return centres, np.bincount(home, mass, len(centres))
+
+
 def plan_transfer(target, source_colours: np.ndarray, k: int | None = None, seed: int = 0, strength: float = 1.0,
                   source_shares: np.ndarray | None = None, match: str = "transport", lightness: float = 0.5,
-                  count: int | None = None) -> TransferPlan:
+                  count: int | None = None, spatial: float = 0.0) -> TransferPlan:
     """Decide how ``transfer`` will move each of the target's colours, without repainting anything.
 
     ``target`` is a picture, or a sequence of pictures (such as a video's frames) whose colours
@@ -852,7 +965,10 @@ def plan_transfer(target, source_colours: np.ndarray, k: int | None = None, seed
         raise ValueError(f"match must be one of {', '.join(_MATCHES)}")
     if not 0 <= lightness <= 1:
         raise ValueError("lightness must be between 0 (keep the target's) and 1 (follow the palette's)")
-    sample = _pooled_sample(target, 6000, seed, count)
+    if not 0 <= spatial <= 2:
+        raise ValueError("spatial must be between 0 (colour only) and 2")
+    thumbs = [] if spatial else None
+    sample = _pooled_sample(target, 6000, seed, count, thumbs)
     source_colours = _check_colours(source_colours)
     k = k or len(source_colours)
     if k != len(source_colours):
@@ -867,14 +983,23 @@ def plan_transfer(target, source_colours: np.ndarray, k: int | None = None, seed
     # A target with fewer distinct colours than the palette gets fewer clusters.
     kt = min(k, len(_distinct(sample)[1]))
     centres, labels, _ = kmeans(rgb_to_lab(sample), kt, seed=seed, restarts="auto")
-    shift = _cluster_shifts(centres, labels, rgb_to_lab(source_colours), shares, match) * (np.array([lightness, 1.0, 1.0]) * strength)
-    return TransferPlan(centres, shift)
+    mass = np.bincount(labels, minlength=kt).astype(float)
+    if spatial and kt > 1:
+        # Regions, not just colours: each connected area of a colour is matched on its own, so one colour in
+        # two places (a sky and its reflection) can go two ways. An exact plan is sparse, so most regions
+        # take a single palette colour and none is split into a patchwork.
+        centres, mass = _regions(thumbs, centres, spatial)
+    elif spatial:   # a one-colour target: one region, wherever it is
+        centres = np.concatenate([centres, np.full((1, 2), 50.0 * spatial)], 1)
+    scale = np.array([lightness, 1.0, 1.0]) * strength
+    shift = _cluster_shifts(centres[:, :3], mass, rgb_to_lab(source_colours), shares, match) * scale
+    return TransferPlan(centres, shift, spatial)
 
 
 def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = None, seed: int = 0,
              smooth: bool = True, strength: float = 1.0, source_shares: np.ndarray | None = None,
              match: str = "transport", lightness: float = 0.5, gamut: str = "map",
-             mask: np.ndarray | None = None) -> np.ndarray:
+             mask: np.ndarray | None = None, spatial: float = 0.0) -> np.ndarray:
     """Repaint ``target`` with another picture's palette, keeping its shading.
 
     Cluster the target into the same number of colours, decide which palette
@@ -917,6 +1042,16 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     cluster all the way. Values between trade colour fidelity for the
     picture's own look (see benchmarks/photos.md).
 
+    ``spatial`` (0 to 2; 0, the default, ignores where colours are) makes the
+    transfer aware of regions. Each connected area of a colour in the target
+    is matched to the palette on its own, so the same colour in two parts of
+    the picture (a sky and its reflection in water, a wall in sun and in
+    shade) can become different palette colours. An exact plan is sparse, so
+    most regions take one palette colour rather than a blend. Each pixel then
+    follows the regions nearest to it in colour and in place; place is
+    measured with the longest side running 0 to 100, scaled by ``spatial``,
+    so at 1 crossing the picture counts like a 100-unit change in colour.
+
     ``mask`` (an array of the picture's height and width, 0 to 1) limits the
     repaint to part of the picture: 1 repaints fully, 0 leaves the pixel as it
     is. ``colour_mask`` builds one from a colour picked in the picture.
@@ -934,7 +1069,7 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     if gamut not in ("clip", "map"):
         raise ValueError("gamut must be 'clip' or 'map'")
     plan = plan_transfer(target, source_colours, k=k, seed=seed, strength=strength, source_shares=source_shares,
-                         match=match, lightness=lightness)
+                         match=match, lightness=lightness, spatial=spatial)
     return plan.apply(target, smooth=smooth, gamut=gamut, mask=mask)
 
 

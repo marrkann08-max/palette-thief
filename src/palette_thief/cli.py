@@ -62,6 +62,13 @@ def _colour_count(text: str) -> int | str:
     return k
 
 
+def _spatial(text: str) -> float:
+    value = float(text)
+    if not 0 <= value <= 2:
+        raise argparse.ArgumentTypeError("must be between 0 and 2")
+    return value
+
+
 def _strength(text: str) -> float:
     try:
         value = float(text)
@@ -260,7 +267,7 @@ def cmd_video(args) -> int:
     _check_output(args.output, args, [args.source, args.input])
     count = transfer_animation(args.input, args.output, colours, source_shares=shares, max_side=args.max_size,
                                smooth=not args.no_smooth, gamut=args.gamut, seed=args.seed, strength=args.strength,
-                               match=args.match, lightness=args.lightness,
+                               match=args.match, lightness=args.lightness, spatial=args.spatial,
                                progress=lambda i, n: print(f"\rframe {i}/{n}", end="", file=sys.stderr))
     print(file=sys.stderr)
     print(f"Saved {count} frames to {args.output}", file=sys.stderr)
@@ -286,7 +293,8 @@ def _repaint(args, mode: str) -> int:
         if mode == "transfer":
             mask = None if args.only is None else colour_mask(target, args.only, tolerance=args.tolerance)
             result = transfer(target, colours, seed=args.seed, smooth=not args.no_smooth, strength=args.strength,
-                              source_shares=shares, match=args.match, lightness=args.lightness, gamut=args.gamut, mask=mask)
+                              source_shares=shares, match=args.match, lightness=args.lightness, gamut=args.gamut, mask=mask,
+                              spatial=args.spatial)
         else:
             result = posterise(target, colours)
         save_image(result, path)
@@ -332,6 +340,9 @@ def build_parser() -> argparse.ArgumentParser:
                              "of the nearby palette colours) or rank (darkest with darkest, as in 0.1)")
         sp.add_argument("--lightness", type=_strength, default=0.5, metavar="L",
                         help="how far lightness follows the palette, from 0 (keep the picture's shading) to 1; default 0.5")
+        sp.add_argument("--spatial", type=_spatial, default=0.0, metavar="P",
+                        help="how much where a colour is counts, from 0 (only what colour it is; the default) to 2. "
+                             "Above 0, regions of one colour (a sky and its reflection) can take different palette colours")
         sp.add_argument("--gamut", choices=["map", "clip"], default="map",
                         help="colours a screen can't show: map (keep hue and lightness, lose some colourfulness; the "
                              "default) or clip (clip each channel, as in 0.1)")
@@ -369,7 +380,7 @@ def build_parser() -> argparse.ArgumentParser:
             sp.add_argument("--tolerance", type=float, default=15.0, metavar="D",
                             help="with --only, how far from COLOUR still counts, as a CIELAB distance (default: 15)")
         else:
-            sp.set_defaults(no_smooth=False, strength=1.0, match="transport", lightness=0.5, gamut="map", only=None)
+            sp.set_defaults(no_smooth=False, strength=1.0, match="transport", lightness=0.5, gamut="map", only=None, spatial=0.0)
         common(sp)
         sp.set_defaults(func=lambda a, m=mode: _repaint(a, m))
 
