@@ -1,10 +1,13 @@
 """Real photographs: Palette Thief against other palette and recolouring methods, plus speed and memory.
 
-    pip install -e . colorthief scikit-learn
+    pip install -e . --group bench      # or: pip install -e . colorthief scikit-learn
     python benchmarks/photos.py
 
-Downloads five public-domain / CC0 photos from a fixed scikit-image release (checked
-by SHA-256), then writes benchmarks/photos.md and assets/photos.jpg.
+Scores every method on the 100 public-domain / CC0 photos listed in benchmarks/photo_set.json
+(downloaded from Wikimedia Commons once and checked by SHA-256), then writes the full tables
+to benchmarks/photos.md and the summary tables into README.md, between the
+<!-- photos:... --> markers, so the two can never disagree. The README figure,
+assets/photos.jpg, uses five photos from a fixed scikit-image release.
 """
 from __future__ import annotations
 
@@ -20,6 +23,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
+from photo_set import load_set  # benchmarks/photo_set.py; this folder is on sys.path when run as a script
 from PIL import Image, ImageDraw, ImageFont
 
 from palette_thief import palette, posterise, transfer
@@ -28,7 +32,7 @@ from palette_thief.core import _box, ciede2000, lab_to_rgb, rgb_to_lab
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "benchmarks" / ".photos"
 BASE = "https://raw.githubusercontent.com/scikit-image/scikit-image/v0.19.3/skimage/data/"
-PHOTOS = {  # name: (file, SHA-256, credit and licence as scikit-image documents them)
+FIGURE_PHOTOS = {  # name: (file, SHA-256, credit and licence as scikit-image documents them)
     "astronaut": ("astronaut.png", "88431cd9653ccd539741b555fb0a46b61558b301d4110412b5bc28b5e3ea6cb5",
                   "Eileen Collins, NASA; public domain"),
     "coffee": ("coffee.png", "cc02f8ca188b167c775a7101b5d767d1e71792cf762c33d6fa15a4599b5a8de7",
@@ -44,7 +48,7 @@ SIDE = 512   # every photo is scored at most 512 pixels across
 
 
 def fetch(name: str) -> np.ndarray:
-    file, sha, _ = PHOTOS[name]
+    file, sha, _ = FIGURE_PHOTOS[name]
     path = CACHE / file
     if not path.exists():
         CACHE.mkdir(parents=True, exist_ok=True)
@@ -52,6 +56,10 @@ def fetch(name: str) -> np.ndarray:
             path.write_bytes(r.read())
     if hashlib.sha256(path.read_bytes()).hexdigest() != sha:
         raise SystemExit(f"{path} does not match its recorded SHA-256; delete it and run again")
+    return read(path)
+
+
+def read(path: Path) -> np.ndarray:
     img = Image.open(path).convert("RGB")
     img.thumbnail((SIDE, SIDE), Image.Resampling.LANCZOS)
     return np.asarray(img, dtype=float) / 255
@@ -97,6 +105,7 @@ def sklearn_kmeans(space):
 
 PALETTE_METHODS = {
     "Palette Thief (k-means++ in Lab)": lambda img, k: palette(img, k)[0],
+    "Palette Thief, clustering in OKLab": lambda img, k: palette(img, k, "oklab")[0],
     "Palette Thief, clustering in RGB": lambda img, k: palette(img, k, "rgb")[0],
     "scikit-learn KMeans in Lab": sklearn_kmeans("lab"),
     "scikit-learn KMeans in RGB": sklearn_kmeans("rgb"),
@@ -107,14 +116,16 @@ PALETTE_METHODS = {
 }
 
 
-def palette_error(img: np.ndarray, colours: np.ndarray) -> float:
-    """Mean CIEDE2000 from each pixel to its closest palette colour: how well the palette can redraw the photo."""
-    lab = rgb_to_lab(img).reshape(-1, 3)
-    pal = rgb_to_lab(colours)
-    total = 0.0
-    for i in range(0, len(lab), 65536):
-        total += ciede2000(lab[i:i + 65536, None], pal[None]).min(1).sum()
-    return total / len(lab)
+def palette_error(img: np.ndarray, colours: np.ndarray, n: int = 20000) -> float:
+    """Mean CIEDE2000 from each pixel to its closest palette colour: how well the palette can redraw the photo.
+
+    Scored on a fixed sample of n pixels (the same pixels for every method), which keeps the
+    1,800 scorings of the benchmark to minutes; on a whole photo the mean moves by about 0.01.
+    """
+    px = img.reshape(-1, 3)
+    if len(px) > n:
+        px = px[np.random.default_rng(0).choice(len(px), n, replace=False)]
+    return float(ciede2000(rgb_to_lab(px)[:, None], rgb_to_lab(colours)[None]).min(1).mean())
 
 
 def timed(fn, repeat=3):
@@ -150,6 +161,9 @@ def histogram_match(target, source):
 
 TRANSFER_METHODS = {
     "Palette Thief transfer (smoothed)": lambda t, s: transfer(t, palette(s, 6)[0]),
+    "Palette Thief at strength 0.75": lambda t, s: transfer(t, palette(s, 6)[0], strength=0.75),
+    "Palette Thief at strength 0.5": lambda t, s: transfer(t, palette(s, 6)[0], strength=0.5),
+    "Palette Thief at strength 0.25": lambda t, s: transfer(t, palette(s, 6)[0], strength=0.25),
     "Palette Thief transfer, not smoothed": lambda t, s: transfer(t, palette(s, 6)[0], smooth=False),
     "Reinhard colour transfer": reinhard,
     "Lab histogram matching": histogram_match,
@@ -247,71 +261,137 @@ def cpu_name() -> str:
 
 
 def main():
-    photos = {name: fetch(name) for name in PHOTOS}
-    lines = ["# Real photographs", "",
-             f"Five photos from scikit-image {BASE.split('/')[-4]}, each at most {SIDE} pixels across. "
-             f"Python {sys.version.split()[0]}, NumPy {np.__version__}, Pillow {version('Pillow')}, "
-             f"scikit-learn {version('scikit-learn')}, colorthief {version('colorthief')}, on {platform.system()} "
-             f"with an {cpu_name()}.", "",
-             "| Photo | Size | Credit and licence |", "| --- | --- | --- |"]
-    lines += [f"| {n} | {p.shape[1]} × {p.shape[0]} | {PHOTOS[n][2]} |" for n, p in photos.items()]
+    entries = load_set()
+    photos = [read(path) for _, path in entries]
+    n = len(photos)
+    print(f"{n} photos", file=sys.stderr)
+    rng = np.random.default_rng(0)
 
-    lines += ["", "## Palettes", "",
-              "Each method's palette redraws the photo: every pixel takes its closest palette colour, judged by CIEDE2000, "
-              "and the table gives the mean CIEDE2000 left over (lower is better; about 1 is the smallest difference people notice). "
-              "Every method is scored the same way, so the comparison is of palettes alone. "
-              "Time is the median of three runs per photo, summed over the five photos.", ""]
+    def ci(values, reps=2000):
+        """Mean and the half-width of its 95% bootstrap confidence interval, resampling photos."""
+        v = np.asarray(values, dtype=float)
+        means = v[rng.integers(0, len(v), (reps, len(v)))].mean(1)
+        lo, hi = np.percentile(means, [2.5, 97.5])
+        return v.mean(), (hi - lo) / 2
+
+    env = (f"Python {sys.version.split()[0]}, NumPy {np.__version__}, Pillow {version('Pillow')}, "
+           f"scikit-learn {version('scikit-learn')}, colorthief {version('colorthief')}, on {platform.system()} "
+           f"with an {cpu_name()}.")
+    md = ["# Real photographs", "",
+          f"{n} photos from Wikimedia Commons' Quality images, all public domain or CC0, chosen at random and frozen in "
+          "[photo_set.json](photo_set.json) (see [photo_set.py](photo_set.py) for how). Each is scored at most "
+          f"{SIDE} pixels across. {env}", "",
+          "Numbers after ± are the half-width of a 95% bootstrap confidence interval over the photos.", ""]
+    readme = {}
+
+    # ---------- palettes ----------
+    ours = "Palette Thief (k-means++ in Lab)"
+    errs = {k: {} for k in (6, 10)}
+    times = {k: {} for k in (6, 10)}
     for k in (6, 10):
-        lines += [f"**{k} colours**", "", "| Method | " + " | ".join(photos) + " | Mean | Time |",
-                  "| --- |" + " --- |" * (len(photos) + 2)]
-        results = {}
         for name, fn in PALETTE_METHODS.items():
-            errs, total_t = [], 0.0
-            for img in photos.values():
-                cols, t = timed(lambda: fn(img, k))
-                errs.append(palette_error(img, cols))
-                total_t += t
-            results[name] = (errs, total_t)
-            print(k, name, round(np.mean(errs), 3), round(total_t, 3))
-        best = min(np.mean(e) for e, _ in results.values())
-        for name, (errs, total_t) in results.items():
-            mean = f"{np.mean(errs):.2f}"
-            mean = f"**{mean}**" if np.isclose(np.mean(errs), best) else mean
-            lines.append(f"| {name} | " + " | ".join(f"{e:.2f}" for e in errs) + f" | {mean} | {total_t:.2f} s |")
-        lines.append("")
+            e, t = [], []
+            for img in photos:
+                cols, dt = timed(lambda: fn(img, k), repeat=1)
+                e.append(palette_error(img, cols))
+                t.append(dt)
+            errs[k][name], times[k][name] = np.array(e), np.array(t)
+            print(f"palettes, {k} colours: {name}: {np.mean(e):.3f}", file=sys.stderr, flush=True)
+    order = sorted(PALETTE_METHODS, key=lambda m: errs[6][m].mean())
 
-    lines += ["## Recolouring", "",
-              "Every photo repainted in every other photo's colours (20 pairs). Three things matter, and they pull against each other:", "",
-              "- **Colour distance to the source** (lower is better): how far the result's colours are from the source photo's, "
-              "as the sliced Wasserstein distance between their Lab colour distributions.",
-              "- **Structure kept** (higher is better): SSIM between the result's lightness and the original's, in 7 × 7 windows. "
-              "1.0 means the shading and edges are untouched.",
-              "- **Grain**: fine detail in the result's lightness as a multiple of the original's (1.0 = unchanged).", "",
-              "| Method | Colour distance to source | Structure kept (SSIM) | Grain | Time per photo |", "| --- | --- | --- | --- | --- |"]
-    base = [sliced_wasserstein(t, s) for s in photos.values() for t in photos.values() if t is not s]
-    lines.append(f"| (target left as it is) | {np.mean(base):.1f} | 1.000 | 1.00× | |")
+    def cell(k, m):
+        mean, half = ci(errs[k][m])
+        text = f"{mean:.2f} ± {half:.2f}"
+        return f"**{text}**" if m == min(errs[k], key=lambda x: errs[k][x].mean()) else text
+
+    def wins(m):
+        if m == ours:
+            return ""
+        return " / ".join(f"{np.mean(errs[k][ours] < errs[k][m]):.0%}" for k in (6, 10))
+
+    table = ["| Method | 6 colours | 10 colours | Palette Thief closer on (6 / 10) | Time per photo |",
+             "| --- | --- | --- | --- | --- |"]
+    for m in order:
+        label = f"**{m}**" if m == ours else m
+        table.append(f"| {label} | {cell(6, m)} | {cell(10, m)} | {wins(m)} | {times[6][m].mean() * 1000:.0f} ms |")
+    readme["palettes"] = table
+    md += ["## Palettes", "",
+           "Each method's palette redraws the photo: every pixel takes its closest palette colour, judged by CIEDE2000, "
+           "and the score is the mean CIEDE2000 left over (lower is better; about 1 is the smallest difference people notice). "
+           "Every method is scored the same way, so the comparison is of palettes alone. \"Palette Thief closer on\" is the share "
+           "of photos where Palette Thief's palette leaves less error than that method's. Time is one run per photo at 6 colours.",
+           "", *table, "",
+           "Per photo, 6 colours:", "",
+           "| Photo | " + " | ".join(m.split(" (")[0] for m in order) + " |",
+           "| --- |" + " --- |" * len(order)]
+    for i, (e, _) in enumerate(entries):
+        best = min(errs[6][m][i] for m in order)
+        md.append(f"| [{e['title'].removeprefix('File:')[:50]}]({e['page']}) | "
+                  + " | ".join(f"**{errs[6][m][i]:.2f}**" if errs[6][m][i] == best else f"{errs[6][m][i]:.2f}" for m in order)
+                  + " |")
+
+    # ---------- recolouring ----------
+    pairs = []
+    while len(pairs) < 100:
+        s, t = (int(x) for x in rng.choice(n, 2, replace=False))
+        if (s, t) not in pairs:
+            pairs.append((s, t))
+    base = np.array([sliced_wasserstein(photos[t], photos[s]) for s, t in pairs])
+    d0 = ci(base)
+    table = ["| Method | Colour distance to the source ↓ | Structure kept (SSIM) ↑ | Grain | Time per photo |",
+             "| --- | --- | --- | --- | --- |",
+             f"| (photo left as it is) | {d0[0]:.1f} ± {d0[1]:.1f} | 1.000 | 1.00× | |"]
     for name, fn in TRANSFER_METHODS.items():
         dist, struct, gr, ts = [], [], [], []
-        for sn, s in photos.items():
-            for tn, t in photos.items():
-                if sn == tn:
-                    continue
-                out, dt = timed(lambda: fn(t, s), repeat=1)
-                dist.append(sliced_wasserstein(out, s))
-                struct.append(ssim_lightness(out, t))
-                gr.append(grain(out) / grain(t))
-                ts.append(dt)
-        lines.append(f"| {name} | {np.mean(dist):.1f} | {np.mean(struct):.3f} | {np.mean(gr):.2f}× | {np.mean(ts):.2f} s |")
-        print(name, np.mean(dist), np.mean(struct), np.mean(gr), np.mean(ts))
+        for s, t in pairs:
+            out, dt = timed(lambda: fn(photos[t], photos[s]), repeat=1)
+            dist.append(sliced_wasserstein(out, photos[s]))
+            struct.append(ssim_lightness(out, photos[t]))
+            gr.append(grain(out) / grain(photos[t]))
+            ts.append(dt)
+        (dm, dh), (sm, sh), gm = ci(dist), ci(struct), float(np.mean(gr))
+        label = f"**{name}**" if name.endswith("(smoothed)") else name
+        table.append(f"| {label} | {dm:.1f} ± {dh:.1f} | {sm:.3f} ± {sh:.3f} | {gm:.2f}× | {np.mean(ts):.2f} s |")
+        print(f"recolouring: {name}: {dm:.1f} {sm:.3f} {gm:.2f}", file=sys.stderr, flush=True)
+    readme["recolouring"] = table
+    md += ["", "## Recolouring", "",
+           f"{len(pairs)} pairs of photos drawn at random (seed 0): the target is repainted in the source's colours. "
+           "Three things matter, and they pull against each other:", "",
+           "- **Colour distance to the source** (lower is better): how far the result's colours are from the source photo's, "
+           "as the sliced Wasserstein distance between their Lab colour distributions.",
+           "- **Structure kept** (higher is better): SSIM between the result's lightness and the original's, in 7 × 7 windows. "
+           "1.0 means the shading and edges are untouched.",
+           "- **Grain**: fine detail in the result's lightness as a multiple of the original's (1.0 = unchanged).", "",
+           "Lowering Palette Thief's strength moves along the trade-off: less colour change, more of the photo kept.", "",
+           *table]
 
-    rows, _ = scale_test(photos["astronaut"])
-    lines += ["", "## Speed and memory", "",
-              "The astronaut photo resized to each size; one run each, 6 colours. Memory is the peak that Python's tracemalloc "
-              "sees on top of the input image, so it includes the result (a 12 MP picture is 269 MiB as float64 RGB).", "",
-              "| Image | palette | posterise | transfer |", "| --- | --- | --- | --- |"]
-    lines += ["| " + " | ".join(r) + " |" for r in rows]
-    (ROOT / "benchmarks" / "photos.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    figure(photos)
+    # ---------- speed and memory ----------
+    rows, _ = scale_test(fetch("astronaut"))
+    table = ["| Image | `palette` | `posterise` | `transfer` |", "| --- | --- | --- | --- |"]
+    table += ["| " + " | ".join(r) + " |" for r in rows]
+    readme["speed"] = table
+    md += ["", "## Speed and memory", "",
+           "The astronaut photo from scikit-image resized to each size; one run each, 6 colours. Memory is the peak that Python's "
+           "tracemalloc sees on top of the input image, so it includes the result (a 12 MP picture is 269 MiB as float64 RGB). "
+           + env, "", *table]
+
+    (ROOT / "benchmarks" / "photos.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    fill_readme(readme)
+    figure({name: fetch(name) for name in FIGURE_PHOTOS})
+
+
+def fill_readme(blocks: dict[str, list[str]]) -> None:
+    """Replace the text between <!-- photos:NAME --> and <!-- /photos:NAME --> in README.md."""
+    path = ROOT / "README.md"
+    text = path.read_text(encoding="utf-8")
+    for name, lines in blocks.items():
+        start, end = f"<!-- photos:{name} -->", f"<!-- /photos:{name} -->"
+        if text.count(start) != 1 or text.count(end) != 1:
+            raise SystemExit(f"README.md needs exactly one {start} ... {end} pair")
+        before, rest = text.split(start)
+        _, after = rest.split(end)
+        text = before + start + "\n" + "\n".join(lines) + "\n" + end + after
+    path.write_text(text, encoding="utf-8")
 
 
 if __name__ == "__main__":

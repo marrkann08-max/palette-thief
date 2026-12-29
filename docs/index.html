@@ -164,7 +164,7 @@
   </div>
 
   <section class="how" aria-label="How it works">
-    <div><h3>Why Lab, not RGB</h3><p>Two greens can be far apart in RGB and look the same, while a small RGB step in the blues is very visible. Clustering in CIELAB gives palettes up to 14% closer to the picture on drawn scenes, and 1–2% closer on real photos (CIEDE2000).</p></div>
+    <div><h3>Why Lab, not RGB</h3><p>Two greens can be far apart in RGB and look the same, while a small RGB step in the blues is very visible. Clustering in CIELAB gives palettes up to 14% closer to the picture on drawn scenes, and 2–4% closer across 100 real photos (CIEDE2000).</p></div>
     <div><h3>k-means++</h3><p>Each starting centre is picked far from the ones already chosen, so the clusters spread over the picture's colours. Written from scratch, with no machine-learning library.</p></div>
     <div><h3>Transfer without grain</h3><p>Every pixel moves by its cluster's shift in Lab. A guided filter, steered by the picture's own lightness, smooths those shifts except at real edges, so noise isn't turned into speckle.</p></div>
   </section>
