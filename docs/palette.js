@@ -4,7 +4,7 @@
 // ---------- colour spaces (sRGB D65 <-> CIELAB) ----------
 
 const M = [0.4124564, 0.3575761, 0.1804375, 0.2126729, 0.7151522, 0.072175, 0.0193339, 0.119192, 0.9503041];
-const WHITE = [0.95047, 1.0, 1.08883];
+const WHITE = [0, 3, 6].map((r) => M[r] + M[r + 1] + M[r + 2]);   // so white is exactly L=100, a=b=0
 const M_INV = invert3(M);
 const EPS = 216 / 24389, KAPPA = 24389 / 27;
 

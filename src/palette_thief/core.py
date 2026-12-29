@@ -42,7 +42,9 @@ _M = np.array([[0.4124564, 0.3575761, 0.1804375],
                [0.2126729, 0.7151522, 0.0721750],
                [0.0193339, 0.1191920, 0.9503041]])
 _M_INV = np.linalg.inv(_M)
-_WHITE = np.array([0.95047, 1.0, 1.08883])
+# D65 white as this matrix's own image of RGB white, so white converts to exactly L=100, a=b=0.
+# (The rounded textbook values 0.95047, 1, 1.08883 leave white at L=100.000004 with a faint tint.)
+_WHITE = _M.sum(1)
 
 
 def _float(a) -> np.ndarray:
