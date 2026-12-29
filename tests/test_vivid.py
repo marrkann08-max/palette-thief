@@ -7,13 +7,16 @@ from palette_thief.core import rgb_to_lab
 
 
 def field_with_a_flower():
-    """A noisy field of six greens with a small red flower: 1% of the picture."""
+    """A noisy field of six greens with a small red flower: 0.36% of the picture.
+
+    (With adaptive restarts, k-means on its own gives a flower of 0.5% or more its own slot, since that is the
+    better clustering; below that, only ``vivid`` keeps it.)"""
     rng = np.random.default_rng(0)
     img = np.empty((200, 200, 3))
     for i, green in enumerate(np.linspace([0.05, 0.2, 0.05], [0.6, 0.85, 0.4], 6)):
         img[i * 200 // 6:(i + 1) * 200 // 6] = green
     img += rng.normal(0, 0.05, img.shape)
-    img[80:100, 80:100] = [0.85, 0.10, 0.12]
+    img[80:92, 80:92] = [0.85, 0.10, 0.12]
     return np.clip(img, 0, 1)
 
 
@@ -30,7 +33,7 @@ def test_vivid_finds_the_small_red_flower():
         vivid, shares = palette(img, 4, vivid=v)
         assert reddest(vivid) > 50      # the flower gets its own colour
         red = np.argmax(rgb_to_lab(vivid)[:, 1])
-        assert shares[red] == pytest.approx(0.01, abs=0.005)   # and its share is still the area it covers
+        assert shares[red] == pytest.approx(0.0036, abs=0.002)   # and its share is still the area it covers
 
 
 def test_vivid_zero_is_the_ordinary_palette():

@@ -313,6 +313,13 @@
      "default": {
       "value": "'++'"
      }
+    },
+    {
+     "name": "restarts",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1"
+     }
     }
    ]
   },
@@ -1052,6 +1059,7 @@
      "options": [
       "fixed",
       "iters",
+      "restarts",
       "seed"
      ]
     }

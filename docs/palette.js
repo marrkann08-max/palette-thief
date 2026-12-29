@@ -112,13 +112,35 @@ function nearest(x, i, centres, k) {
   return [best, bd];
 }
 
-/** k-means++ then Lloyd iterations on n points in 3-D. Returns {centres, labels, inertia}. */
-export function kmeans(x, k, { iters = 30, seed = 0, fixed = null } = {}) {
+const RESTART_GAIN = 0.005, RESTART_MAX = 8;   // as core._RESTART_GAIN and core._RESTART_MAX
+
+/** Greedy k-means++ then Lloyd iterations on n points in 3-D. Returns {centres, labels, inertia}.
+ * restarts: how many runs from different starts to keep the best of, or "auto" (as core.kmeans: restart until two
+ * restarts in a row improve the best by less than 0.5%, at most 8 runs). */
+export function kmeans(x, k, { iters = 30, seed = 0, fixed = null, restarts = 1 } = {}) {
   // fixed: flat Lab centres that stay where they are (locked palette colours); the rest are found around them.
   const n = x.length / 3, nf = fixed ? fixed.length / 3 : 0;
   if (k < 1) throw new Error("k must be at least 1");
   if (k > n + nf) throw new Error(`k=${k} is more than the ${n} points to cluster`);
-  const rand = rng(seed);
+  let best = lloyd(x, k, iters, rng(seed), fixed);
+  if (restarts === "auto") {
+    for (let r = 1, quiet = 0; r < RESTART_MAX && quiet < 2 && best.inertia > 0; r++) {
+      const run = lloyd(x, k, iters, rng(seed + 7919 * r), fixed);
+      const gain = (best.inertia - run.inertia) / best.inertia;
+      if (run.inertia < best.inertia) best = run;
+      quiet = gain < RESTART_GAIN ? quiet + 1 : 0;
+    }
+  } else {
+    for (let r = 1; r < restarts; r++) {
+      const run = lloyd(x, k, iters, rng(seed + 7919 * r), fixed);
+      if (run.inertia < best.inertia) best = run;
+    }
+  }
+  return best;
+}
+
+function lloyd(x, k, iters, rand, fixed) {
+  const n = x.length / 3, nf = fixed ? fixed.length / 3 : 0;
   const centres = new Float64Array(3 * k);
   const d2 = new Float64Array(n);
   let start = 1;
@@ -131,16 +153,28 @@ export function kmeans(x, k, { iters = 30, seed = 0, fixed = null } = {}) {
     centres.set(x.subarray(3 * first, 3 * first + 3), 0);
     for (let i = 0; i < n; i++) d2[i] = sqDist(x, 3 * i, centres, 0);
   }
+  // Greedy k-means++, as in core.kmeans_pp_init: 2 + ln k candidates per centre, keeping the one that leaves the
+  // least total squared distance.
+  const trials = 2 + Math.floor(Math.log(k)), dc = new Float64Array(n), bestD = new Float64Array(n);
   for (let j = start; j < k; j++) {
     let total = 0;
     for (let i = 0; i < n; i++) total += d2[i];
-    let idx = Math.floor(rand() * n);
-    if (total > 0) {
-      let r = rand() * total;
-      for (idx = 0; idx < n - 1; idx++) { r -= d2[idx]; if (r <= 0) break; }
+    if (!(total > 0)) {
+      const idx = Math.floor(rand() * n);
+      centres.set(x.subarray(3 * idx, 3 * idx + 3), 3 * j);
+      continue;
     }
-    centres.set(x.subarray(3 * idx, 3 * idx + 3), 3 * j);
-    for (let i = 0; i < n; i++) d2[i] = Math.min(d2[i], sqDist(x, 3 * i, centres, 3 * j));
+    let bestPot = Infinity;
+    for (let t = 0; t < trials; t++) {
+      let r = rand() * total, idx = 0;
+      for (; idx < n - 1; idx++) { r -= d2[idx]; if (r <= 0) break; }
+      centres.set(x.subarray(3 * idx, 3 * idx + 3), 3 * j);
+      let pot = 0;
+      for (let i = 0; i < n; i++) { dc[i] = Math.min(d2[i], sqDist(x, 3 * i, centres, 3 * j)); pot += dc[i]; }
+      if (pot < bestPot) { bestPot = pot; bestD.set(dc); bestD.idx = idx; }
+    }
+    centres.set(x.subarray(3 * bestD.idx, 3 * bestD.idx + 3), 3 * j);
+    d2.set(bestD);
   }
   const labels = new Int32Array(n);
   for (let it = 0; it < iters; it++) {
@@ -219,7 +253,7 @@ export function palette(rgb, k = 6, seed = 0, alpha = null, vivid = 0, locked = 
     const lab = rgbToLab(px), n = px.length / 3;
     let centres, labels;
     if (vivid === 0) {
-      ({ centres, labels } = kmeans(lab, k, { seed }));
+      ({ centres, labels } = kmeans(lab, k, { seed, restarts: "auto" }));
     } else {
       // Weighted sample without replacement (Efraimidis and Spirakis): keep the m largest u^(1/w).
       const rand = rng(seed + 2), keys = new Float64Array(n);
@@ -231,7 +265,7 @@ export function palette(rgb, k = 6, seed = 0, alpha = null, vivid = 0, locked = 
       const pick = [...keys.keys()].sort((a, b) => keys[b] - keys[a]).slice(0, m);
       const chosen = new Float64Array(3 * m);
       pick.forEach((i, j) => chosen.set(lab.subarray(3 * i, 3 * i + 3), 3 * j));
-      ({ centres } = kmeans(chosen, k, { seed }));
+      ({ centres } = kmeans(chosen, k, { seed, restarts: "auto" }));
       labels = new Int32Array(n);
       for (let i = 0; i < n; i++) labels[i] = nearest(lab, 3 * i, centres, k)[0];
     }
@@ -250,7 +284,7 @@ function paletteAround(rgb, k, seed, alpha, locked) {
   const px = samplePixels(rgb, 6000, seed, alpha), lab = rgbToLab(px), n = px.length / 3;
   const fixed = rgbToLab(Float64Array.from(locked.flat()));
   const kk = Math.min(k, n + locked.length);
-  const { centres, labels } = kmeans(lab, kk, { seed, fixed });
+  const { centres, labels } = kmeans(lab, kk, { seed, fixed, restarts: "auto" });
   const flat = labToRgb(centres);
   const colours = [...Array(kk).keys()].map((j) => (j < locked.length ? locked[j].slice() : [flat[3 * j], flat[3 * j + 1], flat[3 * j + 2]]));
   const count = new Array(kk).fill(0);
@@ -273,7 +307,7 @@ export function chooseK(rgb, seed = 0, alpha = null) {
     const total = groups.reduce((t, g) => t + g[3], 0);
     share = groups.map((g) => g[3] / total);
   } else {
-    const { centres, labels } = kmeans(rgbToLab(px), AUTO_K_MAX, { seed });
+    const { centres, labels } = kmeans(rgbToLab(px), AUTO_K_MAX, { seed, restarts: "auto" });
     const flat = labToRgb(centres);
     cols = [...Array(AUTO_K_MAX).keys()].map((j) => rgbToOk([flat[3 * j], flat[3 * j + 1], flat[3 * j + 2]]));
     share = new Array(AUTO_K_MAX).fill(0);
@@ -566,7 +600,7 @@ export function transfer(rgb, h, w, colours,
   const total = sh.reduce((x, y) => x + y, 0);
   for (let j = 0; j < k; j++) sh[j] /= total;
   const kt = Math.min(k, distinct(sample).length);
-  const { centres, labels } = kmeans(rgbToLab(sample), kt, { seed });
+  const { centres, labels } = kmeans(rgbToLab(sample), kt, { seed, restarts: "auto" });
   const shift = clusterShifts(centres, labels, rgbToLab(Float64Array.from(colours.flat())), sh, match);
   for (let i = 0; i < shift.length; i++) shift[i] *= strength * (i % 3 === 0 ? lightness : 1);
   const shiftAt = (lab, i, out, o) => blendedShift(lab, i, centres, shift, kt, out, o);

@@ -11,7 +11,7 @@ export function labToRgb(lab: Float64Array, gamut?: "clip" | "map"): Float64Arra
 /** A seeded random number generator returning numbers in [0, 1). */
 export function rng(seed?: number): () => number;
 /** k-means++ then Lloyd iterations on flat 3-D points; `fixed` centres (flat) stay put. */
-export function kmeans(x: Float64Array, k: number, options?: { iters?: number; seed?: number; fixed?: Float64Array | null }):
+export function kmeans(x: Float64Array, k: number, options?: { iters?: number; seed?: number; fixed?: Float64Array | null; restarts?: number | "auto" }):
   { centres: Float64Array; labels: Int32Array; inertia: number };
 /** Up to n random pixels; with alpha, mostly transparent pixels are skipped. */
 export function samplePixels(rgb: Float64Array, n?: number, seed?: number, alpha?: Float64Array | null): Float64Array;

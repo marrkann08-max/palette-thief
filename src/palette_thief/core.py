@@ -205,31 +205,36 @@ def _sq_dists(x: np.ndarray, centres: np.ndarray) -> np.ndarray:
 
 
 def kmeans_pp_init(x: np.ndarray, k: int, rng: np.random.Generator) -> np.ndarray:
-    """k-means++: each new centre is picked far from the ones already chosen."""
+    """Greedy k-means++: each new centre is picked far from the ones already chosen.
+
+    Plain k-means++ draws one candidate per centre with probability proportional to its squared distance from
+    the nearest centre so far. Greedy k-means++ (Arthur and Vassilvitskii 2007, section 6; scikit-learn's default)
+    draws ``2 + ln k`` candidates and keeps the one that leaves the least total squared distance, which avoids
+    most of the bad starts that leave two centres in one cluster and none in another (tests/test_reference.py
+    compares the result with scikit-learn's).
+    """
+    trials = 2 + int(np.log(k))
     centres = [x[rng.integers(len(x))]]
     d2 = ((x - centres[0]) ** 2).sum(1)
     for _ in range(1, k):
         total = d2.sum()
-        # Fewer distinct points than k: any point is as good as another.
-        idx = rng.choice(len(x), p=d2 / total) if total > 0 else rng.integers(len(x))
-        centres.append(x[idx])
-        d2 = np.minimum(d2, ((x - centres[-1]) ** 2).sum(1))
+        if total <= 0:   # fewer distinct points than k: any point is as good as another
+            idx = int(rng.integers(len(x)))
+            centres.append(x[idx])
+            continue
+        cand = rng.choice(len(x), size=trials, p=d2 / total)
+        dc = ((x[None] - x[cand][:, None]) ** 2).sum(-1)          # (trials, n)
+        best = int(np.minimum(d2[None], dc).sum(1).argmin())
+        centres.append(x[cand[best]])
+        d2 = np.minimum(d2, dc[best])
     return np.array(centres)
 
 
-def kmeans(x: np.ndarray, k: int, iters: int = 30, seed: int = 0, init: str = "++"):
-    """Cluster rows of ``x`` (n, d) into ``k`` groups.
+_RESTART_GAIN = 0.005   # restarts="auto" stops once two restarts in a row improve the best result by less than 0.5%
+_RESTART_MAX = 8
 
-    Returns ``(centres, labels, inertia)``. ``init`` is ``"++"`` (k-means++) or ``"random"``.
-    """
-    x = np.asarray(x, dtype=float)
-    if k < 1:
-        raise ValueError("k must be at least 1")
-    if k > len(x):
-        raise ValueError(f"k={k} is more than the {len(x)} points to cluster")
-    if init not in ("++", "random"):
-        raise ValueError("init must be '++' or 'random'")
-    rng = np.random.default_rng(seed)
+
+def _lloyd(x: np.ndarray, k: int, iters: int, rng: np.random.Generator, init: str):
     centres = kmeans_pp_init(x, k, rng) if init == "++" else x[rng.choice(len(x), k, replace=False)].copy()
     for _ in range(iters):
         labels = _sq_dists(x, centres).argmin(1)
@@ -241,6 +246,46 @@ def kmeans(x: np.ndarray, k: int, iters: int = 30, seed: int = 0, init: str = "+
     d = _sq_dists(x, centres)
     labels = d.argmin(1)
     return centres, labels, float(d.min(1).sum())
+
+
+def kmeans(x: np.ndarray, k: int, iters: int = 30, seed: int = 0, init: str = "++", restarts: int | str = 1):
+    """Cluster rows of ``x`` (n, d) into ``k`` groups.
+
+    Returns ``(centres, labels, inertia)``, inertia being the total squared distance to the nearest centre.
+    ``init`` is ``"++"`` (greedy k-means++) or ``"random"``.
+
+    One run of k-means can settle in a poor local optimum: two centres sharing a cluster while another
+    cluster has none. ``restarts`` runs it that many times from different starts and keeps the best.
+    ``"auto"`` adapts the effort to the data: it restarts until two restarts in a row improve the best
+    result by less than 0.5% (at most 8 runs), so a picture with clear colours costs two extra runs and
+    an ambiguous one gets more. The first run is the same with any ``restarts``.
+    """
+    x = np.asarray(x, dtype=float)
+    if k < 1:
+        raise ValueError("k must be at least 1")
+    if k > len(x):
+        raise ValueError(f"k={k} is more than the {len(x)} points to cluster")
+    if init not in ("++", "random"):
+        raise ValueError("init must be '++' or 'random'")
+    if restarts != "auto" and (isinstance(restarts, str) or int(restarts) < 1):
+        raise ValueError("restarts must be a positive number or 'auto'")
+    best = _lloyd(x, k, iters, np.random.default_rng(seed), init)
+    if restarts == "auto":
+        quiet = 0
+        for r in range(1, _RESTART_MAX):
+            run = _lloyd(x, k, iters, np.random.default_rng([seed, r]), init)
+            gain = (best[2] - run[2]) / best[2] if best[2] > 0 else 0.0
+            if run[2] < best[2]:
+                best = run
+            quiet = quiet + 1 if gain < _RESTART_GAIN else 0
+            if quiet == 2 or best[2] == 0:
+                break
+    else:
+        for r in range(1, int(restarts)):
+            run = _lloyd(x, k, iters, np.random.default_rng([seed, r]), init)
+            if run[2] < best[2]:
+                best = run
+    return best
 
 
 # --- palettes ----------------------------------------------------------------
@@ -336,7 +381,7 @@ def choose_k(img, k_max: int = _AUTO_K_MAX, distinct: float = _AUTO_DISTINCT, mi
         cols, share = rgb_to_oklab(means), counts / counts.sum()
     else:
         x = rgb_to_lab(px)
-        centres, labels, _ = kmeans(x, k_max, seed=seed)
+        centres, labels, _ = kmeans(x, k_max, seed=seed, restarts="auto")
         cols = rgb_to_oklab(lab_to_rgb(centres))
         share = np.bincount(labels, minlength=k_max) / len(labels)
     cols, share = list(cols), list(share)
@@ -403,13 +448,13 @@ def palette(img, k: int | str = 6, space: str = "lab", seed: int = 0, sample: in
         forward, back = _SPACES[space]
         x = forward(px)
         if vivid == 0:
-            centres, labels, _ = kmeans(x, k, seed=seed)
+            centres, labels, _ = kmeans(x, k, seed=seed, restarts="auto")
         else:
             lab = x if space == "lab" else rgb_to_lab(px)
             w = (1 + np.hypot(lab[:, 1], lab[:, 2]) / _VIVID_CHROMA) ** (_VIVID_POWER * vivid)
             rng = np.random.default_rng(seed + 1)
             pick = rng.choice(len(x), min(sample, len(x)), replace=False, p=w / w.sum())
-            centres, _, _ = kmeans(x[pick], k, seed=seed)
+            centres, _, _ = kmeans(x[pick], k, seed=seed, restarts="auto")
             labels = _sq_dists(x, centres).argmin(1)
         share = np.bincount(labels, minlength=k) / len(labels)
         colours = back(centres)
@@ -734,7 +779,7 @@ def plan_transfer(target, source_colours: np.ndarray, k: int | None = None, seed
         shares = shares / shares.sum()
     # A target with fewer distinct colours than the palette gets fewer clusters.
     kt = min(k, len(_distinct(sample)[1]))
-    centres, labels, _ = kmeans(rgb_to_lab(sample), kt, seed=seed)
+    centres, labels, _ = kmeans(rgb_to_lab(sample), kt, seed=seed, restarts="auto")
     shift = _cluster_shifts(centres, labels, rgb_to_lab(source_colours), shares, match) * (np.array([lightness, 1.0, 1.0]) * strength)
     return TransferPlan(centres, shift)
 
