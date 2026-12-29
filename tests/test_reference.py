@@ -271,3 +271,16 @@ def test_adaptation_matrices_match_colour_science():
         for src, dst in whites:
             want = colour.adaptation.matrix_chromatic_adaptation_VonKries(src, dst, transform=theirs)
             np.testing.assert_allclose(adaptation_matrix(src, dst, ours), want, atol=1e-12, err_msg=ours)
+
+
+# ---------- chromaticity diagram ----------
+
+def test_cmfs_table_matches_colour_science():
+    colour = _colour()
+    from palette_thief.gamutplot import CMFS_1931, WAVELENGTHS, spectral_locus
+
+    cmfs = colour.MSDS_CMFS["CIE 1931 2 Degree Standard Observer"]
+    want = np.array([cmfs[float(w)] for w in WAVELENGTHS])
+    # The table is CIE 015's, to its own significant digits (6 at most), so it agrees to within the rounding.
+    np.testing.assert_allclose(CMFS_1931, want, rtol=1e-5, atol=1e-9)
+    np.testing.assert_allclose(spectral_locus(), colour.XYZ_to_xy(want), atol=1e-6)

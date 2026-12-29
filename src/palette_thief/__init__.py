@@ -33,6 +33,8 @@ save_image(transfer(forest, colours, source_shares=shares), "forest-at-sunset.pn
   for pictures `picture_difference`, `sliced_wasserstein`, `gamut_clipping`, `quantisation_error`.
 - **Colour vision**: `simulate_cvd`, `cvd_matrix` (protan, deutan and tritan vision, Machado et al. 2009),
   `cvd_confusions` and `CvdPair` (palette colours that become hard to tell apart).
+- **Gamut pictures**: `gamut_svg` (a palette in the CIE 1931 xy diagram, with the sRGB and Display P3
+  gamuts), `hue_wheel_svg` (OKLCh hue and chroma), `chromaticity`.
 - **Wide gamut**: `WideImage` (pictures and palettes with colours beyond sRGB, in extended sRGB),
   `to_display_p3`, `from_display_p3`; `palette(..., gamut="p3")` and `transfer(..., gamut="p3")`.
 - **Files**: `load_image`, `save_image`, `load_frames`, `save_frames`, `iter_frames`, `frame_info` and
@@ -74,6 +76,7 @@ from .core import (
 )
 from .design import best_contrast, best_text_colour, contrast_ratio, contrast_table, harmonies, readable, relative_luminance
 from .export import FORMATS, export, to_ase, to_hex
+from .gamutplot import chromaticity, gamut_svg, hue_wheel_svg
 from .imageio import frame_info, iter_frames, load_frames, load_image, save_frames, save_image, to_srgb, transfer_animation
 from .metrics import colour_difference, gamut_clipping, lab_to_cam16_ucs, picture_difference, quantisation_error, sliced_wasserstein
 from .vision import CvdPair, cvd_confusions, cvd_matrix, simulate_cvd
@@ -97,6 +100,7 @@ __all__ = [
     "best_contrast",
     "best_text_colour",
     "choose_k",
+    "chromaticity",
     "ciede2000",
     "colour_difference",
     "colour_mask",
@@ -109,8 +113,10 @@ __all__ = [
     "frame_info",
     "from_display_p3",
     "gamut_clipping",
+    "gamut_svg",
     "guided_filter",
     "harmonies",
+    "hue_wheel_svg",
     "iter_frames",
     "kmeans",
     "lab_to_cam16_ucs",
