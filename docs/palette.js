@@ -533,21 +533,36 @@ function fromOklch(L, C, h) {
 }
 
 /** The colour nearest to colour, changed only in OKLCh lightness, that reaches ratio on background. */
-export function readable(colour, bg, ratio = AA) {
-  if (contrastRatio(colour, bg) >= ratio) return colour.slice();
+const round8 = (c) => c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255) / 255);
+
+/** The highest contrast any colour can reach on bg: black's or white's (as design.best_contrast). */
+export function bestContrast(bg) {
+  return Math.max(contrastRatio([0, 0, 0], bg), contrastRatio([1, 1, 1], bg));
+}
+
+/** The colour nearest `colour` (lightness only, in OKLCh) whose hex code reaches `ratio` on bg (as design.readable).
+ * The check is on the colour rounded to 8 bits, and a changed colour comes back rounded, so the exported hex passes.
+ * When no colour can reach the ratio, black or white is returned, or with {strict: true} an Error is thrown. */
+export function readable(colour, bg, ratio = AA, { strict = false } = {}) {
+  const passes = (c) => contrastRatio(round8(c), bg) >= ratio;
+  if (passes(colour)) return colour.slice();
   const [L, a, b] = rgbToOk(colour), C = Math.hypot(a, b), h = Math.atan2(b, a);
   let best = null;
   for (const end of [0, 1]) {
-    if (contrastRatio(fromOklch(end, C, h), bg) < ratio) continue;
+    if (!passes(fromOklch(end, C, h))) continue;
     let lo = end === 0 ? end : L, hi = end === 0 ? L : end;
     for (let s = 0; s < 30; s++) {
-      const mid = (lo + hi) / 2, passes = contrastRatio(fromOklch(mid, C, h), bg) >= ratio;
-      if (end === 0) { if (passes) lo = mid; else hi = mid; } else if (passes) hi = mid; else lo = mid;
+      const mid = (lo + hi) / 2, ok = passes(fromOklch(mid, C, h));
+      if (end === 0) { if (ok) lo = mid; else hi = mid; } else if (ok) hi = mid; else lo = mid;
     }
     const found = end === 0 ? lo : hi;
     if (best === null || Math.abs(found - L) < Math.abs(best - L)) best = found;
   }
-  return best === null ? bestTextColour(bg) : fromOklch(best, C, h);
+  if (best === null) {
+    if (strict) throw new Error(`no colour reaches ${ratio}:1 on this background; the most any can is ${bestContrast(bg).toFixed(2)}:1`);
+    return bestTextColour(bg);
+  }
+  return round8(fromOklch(best, C, h));
 }
 
 export const HARMONIES = { complementary: [180], analogous: [-30, 30], triadic: [120, 240], "split-complementary": [150, 210], tetradic: [90, 180, 270] };

@@ -9,6 +9,7 @@ from palette_thief import export, rgb_to_oklab
 from palette_thief.design import (
     AA,
     AAA,
+    best_contrast,
     best_text_colour,
     contrast_ratio,
     contrast_table,
@@ -39,8 +40,9 @@ def test_readable_reaches_the_ratio_and_keeps_the_hue(ratio):
     for _ in range(40):
         colour, bg = rng.random(3), rng.random(3)
         out = readable(colour, bg, ratio)
-        assert contrast_ratio(out, bg) >= ratio - 1e-6 or np.allclose(out, best_text_colour(bg))
-        if contrast_ratio(colour, bg) >= ratio:
+        as_hex = np.round(out * 255) / 255
+        assert contrast_ratio(as_hex, bg) >= ratio or (best_contrast(bg) < ratio and np.allclose(out, best_text_colour(bg)))
+        if contrast_ratio(np.round(colour * 255) / 255, bg) >= ratio:
             np.testing.assert_array_equal(out, colour)
             continue
         a, b = rgb_to_oklab(colour)[1:], rgb_to_oklab(out)[1:]
@@ -100,3 +102,18 @@ def test_ase_is_well_formed():
     assert pos == len(data)
     assert kinds == [0xC001, 1, 1, 0xC002]
     assert values[0][0] == "#ff0000" and values[1][1] == pytest.approx((0, 0.5, 1))
+
+
+def test_readable_checks_the_hex_code_and_says_when_impossible():
+    grey = np.array([0.46, 0.46, 0.46])
+    assert best_contrast(grey) < AAA   # nothing reaches 7:1 on a mid grey
+    np.testing.assert_array_equal(readable([0.2, 0.4, 0.8], grey, AAA), best_text_colour(grey))
+    with pytest.raises(ValueError, match="most any can"):
+        readable([0.2, 0.4, 0.8], grey, AAA, strict=True)
+    assert best_contrast([1, 1, 1]) == pytest.approx(21) and best_contrast([0, 0, 0]) == pytest.approx(21)
+    rng = np.random.default_rng(7)
+    for _ in range(200):   # whatever is returned, its hex code passes (when anything can)
+        colour, bg = rng.random(3), rng.random(3)
+        out = readable(colour, bg, AA)
+        if best_contrast(bg) >= AA:
+            assert contrast_ratio(np.round(np.clip(out, 0, 1) * 255) / 255, bg) >= AA

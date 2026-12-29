@@ -55,39 +55,62 @@ def best_text_colour(background) -> np.ndarray:
     return black if contrast_ratio(black, bg) >= contrast_ratio(white, bg) else white
 
 
-def readable(colour, background, ratio: float = AA) -> np.ndarray:
+def _as_hex(c: np.ndarray) -> np.ndarray:
+    """The colour as it will be exported: rounded to 8 bits per channel."""
+    return np.round(np.clip(c, 0, 1) * 255) / 255
+
+
+def best_contrast(background) -> float:
+    """The highest contrast ratio any colour can reach on ``background``: black's or white's, whichever is higher."""
+    bg = np.asarray(background, dtype=float).reshape(3)
+    return float(max(contrast_ratio(np.zeros(3), bg), contrast_ratio(np.ones(3), bg)))
+
+
+def readable(colour, background, ratio: float = AA, strict: bool = False) -> np.ndarray:
     """The colour closest to ``colour`` that reaches ``ratio`` against ``background``.
 
     Only its lightness changes (in OKLCh), so it keeps its hue and as much colourfulness as
     the gamut allows. It is made darker or lighter, whichever needs the smaller change and can
-    reach the ratio; if neither can, black or white is returned, whichever contrasts more.
+    reach the ratio. The ratio is checked on the colour rounded to 8 bits, as a hex code will
+    have it, and a changed colour is returned rounded so: what is exported is what passed. A
+    colour that already passes (as a hex code) is returned unchanged.
+
+    Some ratios can't be reached at all on some backgrounds (no colour reaches 7:1 on a mid
+    grey; ``best_contrast`` says what can). Then black or white is returned, whichever contrasts
+    more, which does *not* reach ``ratio``; with ``strict=True`` a ``ValueError`` is raised instead.
     """
     if not 1 <= ratio <= 21:
         raise ValueError("ratio must be between 1 and 21")
     c = np.asarray(colour, dtype=float).reshape(3)
     bg = np.asarray(background, dtype=float).reshape(3)
-    if contrast_ratio(c, bg) >= ratio:
+
+    def passes(x):
+        return contrast_ratio(_as_hex(x), bg) >= ratio
+
+    if passes(c):
         return c
     L, a, b = rgb_to_oklab(c)
     C, h = np.hypot(a, b), np.arctan2(b, a)
     best = None
     for end in (0.0, 1.0):   # darker, then lighter
-        if contrast_ratio(_from_oklch(end, C, h)[0], bg) < ratio:
+        if not passes(_from_oklch(end, C, h)[0]):
             continue
         lo, hi = (end, L) if end == 0.0 else (L, end)   # the passing end, and the colour's own lightness
         for _ in range(30):   # binary search for the passing lightness nearest the colour's own
             mid = (lo + hi) / 2
-            passes = contrast_ratio(_from_oklch(mid, C, h)[0], bg) >= ratio
+            ok = passes(_from_oklch(mid, C, h)[0])
             if end == 0.0:
-                lo, hi = (mid, hi) if passes else (lo, mid)
+                lo, hi = (mid, hi) if ok else (lo, mid)
             else:
-                lo, hi = (lo, mid) if passes else (mid, hi)
+                lo, hi = (lo, mid) if ok else (mid, hi)
         found = lo if end == 0.0 else hi
         if best is None or abs(found - L) < abs(best - L):
             best = found
     if best is None:
+        if strict:
+            raise ValueError(f"no colour reaches {ratio:g}:1 on this background; the most any can is {best_contrast(bg):.2f}:1")
         return best_text_colour(bg)
-    return _from_oklch(best, C, h)[0]
+    return _as_hex(_from_oklch(best, C, h)[0])   # the 8-bit colour that was checked, so it is exactly what passes
 
 
 _HARMONIES = {

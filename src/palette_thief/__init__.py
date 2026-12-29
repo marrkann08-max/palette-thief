@@ -24,7 +24,7 @@ save_image(transfer(forest, colours, source_shares=shares), "forest-at-sunset.pn
 - **Recolouring**: `transfer` (optimal transport, guided-filter smoothing, gamut mapping, masks),
   `plan_transfer` and `TransferPlan` (plan once, apply to many pictures), `transfer_frames`
   (video without flicker), `colour_mask` (select part of a picture by colour), `posterise`.
-- **Design**: `contrast_ratio`, `contrast_table`, `readable`, `best_text_colour`,
+- **Design**: `contrast_ratio`, `contrast_table`, `readable`, `best_text_colour`, `best_contrast`,
   `relative_luminance` (WCAG 2.2), `harmonies` (OKLCh).
 - **Colour science**: `rgb_to_lab`, `lab_to_rgb` (with CSS Color 4 gamut mapping), `rgb_to_oklab`,
   `oklab_to_rgb`, `ciede2000`, `delta_e`, `transport_plan` (exact optimal transport, or Sinkhorn),
@@ -67,7 +67,7 @@ from .core import (
     transfer_frames,
     transport_plan,
 )
-from .design import best_text_colour, contrast_ratio, contrast_table, harmonies, readable, relative_luminance
+from .design import best_contrast, best_text_colour, contrast_ratio, contrast_table, harmonies, readable, relative_luminance
 from .export import FORMATS, export, to_ase, to_hex
 from .imageio import frame_info, iter_frames, load_frames, load_image, save_frames, save_image, to_srgb, transfer_animation
 
@@ -83,6 +83,7 @@ __all__ = [
     "TransferPlan",
     "WideImage",
     "__version__",
+    "best_contrast",
     "best_text_colour",
     "choose_k",
     "ciede2000",

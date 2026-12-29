@@ -93,6 +93,16 @@
   "__version__": {
    "type": "value"
   },
+  "best_contrast": {
+   "type": "function",
+   "params": [
+    {
+     "name": "background",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
   "best_text_colour": {
    "type": "function",
    "params": [
@@ -339,6 +349,13 @@
      "default": {
       "value": "None"
      }
+    },
+    {
+     "name": "alpha",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "False"
+     }
     }
    ]
   },
@@ -415,6 +432,13 @@
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": {
       "value": "None"
+     }
+    },
+    {
+     "name": "alpha",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "False"
      }
     }
    ]
@@ -616,6 +640,13 @@
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": {
       "value": "4.5"
+     }
+    },
+    {
+     "name": "strict",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "False"
      }
     }
    ]
@@ -1097,6 +1128,16 @@
    "type": "function",
    "params": []
   },
+  "bestContrast": {
+   "type": "function",
+   "params": [
+    {
+     "name": "bg",
+     "default": null,
+     "options": null
+    }
+   ]
+  },
   "bestTextColour": {
    "type": "value"
   },
@@ -1361,6 +1402,13 @@
       "value": "AA"
      },
      "options": null
+    },
+    {
+     "name": "{options}",
+     "default": null,
+     "options": [
+      "strict"
+     ]
     }
    ]
   },

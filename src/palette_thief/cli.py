@@ -10,7 +10,7 @@ import numpy as np
 
 from . import __version__
 from .core import colour_mask, palette, posterise, rgb_to_oklab, transfer
-from .design import AA, AA_LARGE, AAA, best_text_colour, contrast_table, readable
+from .design import AA, AA_LARGE, AAA, best_contrast, best_text_colour, contrast_table, readable
 from .export import EXTENSIONS, FORMATS, export, to_ase, to_hex
 from .imageio import load_image, save_image
 from .scenes import SCENES
@@ -223,7 +223,7 @@ def cmd_contrast(args) -> int:
     img = load_image(args.image, max_side=ANALYSIS_SIDE, alpha=True)
     colours, _ = palette(img, args.colours, seed=args.seed, vivid=args.vivid)
     hexes = [to_hex(c) for c in colours]
-    table = contrast_table(colours)
+    table = contrast_table(np.round(np.clip(colours, 0, 1) * 255) / 255)   # as the hex codes are, not the exact colours
     width = 9
     print("Contrast ratio, text (row) on background (column). AA needs 4.5 (3 for large text), AAA needs 7.")
     print(" " * width + "".join(f"{h:>{width}}" for h in hexes))
@@ -239,6 +239,10 @@ def cmd_contrast(args) -> int:
     print(f"\nFor each background, the palette colour that needs the least change to be readable ({args.level}, "
           f"ratio {target:g}), changed only in lightness:")
     for k, (bg, h) in enumerate(zip(colours, hexes)):
+        if best_contrast(bg) < target:
+            print(f"  on {h}: no colour reaches {target:g} on it; the most any can is {best_contrast(bg):.2f}, "
+                  f"with {to_hex(best_text_colour(bg))}")
+            continue
         options = []
         for j, c in enumerate(colours):
             if j != k:
@@ -247,7 +251,8 @@ def cmd_contrast(args) -> int:
         if options:
             _, was, fixed = min(options, key=lambda o: o[0])
             change = "already readable" if to_hex(fixed) == was else f"from {was}"
-            print(f"  on {h}: {to_hex(fixed)} ({change}; contrast {float(contrast_table([fixed, bg])[0, 1]):.1f})")
+            shown = np.round(np.clip(fixed, 0, 1) * 255) / 255
+            print(f"  on {h}: {to_hex(fixed)} ({change}; contrast {float(contrast_table([shown, bg])[0, 1]):.2f})")
         else:
             print(f"  on {h}: {to_hex(best_text_colour(bg))}")
     return 0

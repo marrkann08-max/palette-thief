@@ -44,7 +44,10 @@ export function contrastRatio(a: RGB, b: RGB): number;
 /** Black or white, whichever reads better on `bg`. */
 export function bestTextColour(bg: RGB): number[];
 /** The colour nearest `colour`, changed only in OKLCh lightness, that reaches `ratio` on `bg`. */
-export function readable(colour: RGB, bg: RGB, ratio?: number): number[];
+/** The nearest colour whose hex code reaches `ratio` on `bg`; black or white (or, with strict, an error) when none can. */
+export function readable(colour: RGB, bg: RGB, ratio?: number, options?: { strict?: boolean }): number[];
+/** The highest contrast ratio any colour can reach on `bg`. */
+export function bestContrast(bg: RGB): number;
 export const HARMONIES: Record<string, number[]>;
 /** The colour and its partners around the OKLCh hue circle, at the same lightness. */
 export function harmonies(colour: RGB): Record<string, number[][]>;
