@@ -37,7 +37,8 @@ save_image(transfer(forest, colours, source_shares=shares), "forest-at-sunset.pn
   `to_display_p3`, `from_display_p3`; `palette(..., gamut="p3")` and `transfer(..., gamut="p3")`.
 - **Files**: `load_image`, `save_image`, `load_frames`, `save_frames`, `iter_frames`, `frame_info` and
   `transfer_animation` (long animations, one frame in memory at a time), `to_srgb` (colour profiles), `export` and `FORMATS`,
-  `to_ase` (Adobe Swatch Exchange), `to_hex`.
+  `to_ase` (Adobe Swatch Exchange), `to_hex`. Pictures that can only be read approximately warn with
+  `PaletteThiefWarning`, or raise `StrictModeError` with `load_image(..., strict=True)`.
 
 ## Stability
 
@@ -76,6 +77,7 @@ from .export import FORMATS, export, to_ase, to_hex
 from .imageio import frame_info, iter_frames, load_frames, load_image, save_frames, save_image, to_srgb, transfer_animation
 from .metrics import colour_difference, gamut_clipping, lab_to_cam16_ucs, picture_difference, quantisation_error, sliced_wasserstein
 from .vision import CvdPair, cvd_confusions, cvd_matrix, simulate_cvd
+from .warnings import PaletteThiefWarning, StrictModeError
 
 try:
     __version__ = version("palette-thief")
@@ -87,6 +89,8 @@ from .wide import WideImage, from_display_p3, to_display_p3
 __all__ = [
     "CvdPair",
     "FORMATS",
+    "PaletteThiefWarning",
+    "StrictModeError",
     "TransferPlan",
     "WideImage",
     "__version__",
