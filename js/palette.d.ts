@@ -27,11 +27,11 @@ export function posterise(rgb: Float64Array, colours: number[][]): Float64Array;
 /** Mean over a (2r+1)^2 window of an (h, w, ch) array. */
 export function boxMean(a: Float64Array, h: number, w: number, ch: number, r: number): Float64Array;
 /** Exact optimal transport plan (flat n x m) between weights a and b for a flat n x m cost. */
-export function transportPlan(a: number[], b: number[], cost: Float64Array): Float64Array;
+export function transportPlan(a: number[], b: number[], cost: Float64Array, options?: { method?: "exact" | "sinkhorn"; reg?: number }): Float64Array;
 /** Repaint an (h, w) image in another picture's colours, keeping its shading. */
 export function transfer(rgb: Float64Array, h: number, w: number, colours: number[][], options?: {
   smooth?: boolean; seed?: number; alpha?: Float64Array | null; strength?: number; shares?: number[] | null;
-  match?: "transport" | "rank"; lightness?: number; gamut?: "clip" | "map"; mask?: Float64Array | null;
+  match?: "transport" | "sinkhorn" | "rank"; lightness?: number; gamut?: "clip" | "map"; mask?: Float64Array | null;
 }): Float64Array;
 
 export const AA: number;

@@ -490,7 +490,80 @@ function blendedShift(lab, i, centres, shift, k, out, o) {
 
 /** Optimal transport between masses a (n) and b (m) at cost[i * m + j]: the plan (n * m) with the
  *  smallest total cost, solved exactly by successive shortest paths (same method as transport_plan). */
-export function transportPlan(a, b, cost) {
+function logSumExp(vals) {
+  let top = -Infinity;
+  for (const v of vals) if (v > top) top = v;
+  if (!Number.isFinite(top)) return top;
+  let sum = 0;
+  for (const v of vals) sum += Math.exp(v - top);
+  return Math.log(sum) + top;
+}
+
+/** Entropy-regularised transport, as core._sinkhorn: log domain, epsilon halved towards reg * mean(cost), then
+ * rounded so the rows and columns sum exactly to a and b (Altschuler, Weed and Rigollet 2017). */
+function sinkhorn(a, b, cost, reg, tol = 1e-7, maxIter = 5000) {
+  const n = a.length, m = b.length;
+  let scale = 0;
+  for (const c of cost) scale += c;
+  scale = scale / cost.length || 1;
+  const epsFinal = Math.max(reg * scale, 1e-9 * scale);
+  const la = a.map(Math.log), lb = b.map(Math.log);
+  let u = new Float64Array(n), v = new Float64Array(m), eps = Math.max(scale, epsFinal);
+  const row = new Float64Array(n), tmpM = new Float64Array(m), tmpN = new Float64Array(n);
+  for (;;) {
+    const stageTol = eps <= epsFinal ? tol : Math.max(tol, 1e-3);
+    for (let it = 0; it < maxIter; it++) {
+      let err = 0;
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < m; j++) tmpM[j] = -cost[i * m + j] / eps + v[j];
+        row[i] = logSumExp(tmpM);
+        err += Math.abs(Math.exp(u[i] + row[i]) - a[i]);
+      }
+      if (err < stageTol) break;
+      for (let i = 0; i < n; i++) u[i] = la[i] - row[i];
+      for (let j = 0; j < m; j++) {
+        for (let i = 0; i < n; i++) tmpN[i] = -cost[i * m + j] / eps + u[i];
+        v[j] = lb[j] - logSumExp(tmpN);
+      }
+    }
+    if (eps <= epsFinal) break;
+    const next = Math.max(eps / 2, epsFinal);
+    u = u.map((x) => (x * eps) / next); v = v.map((x) => (x * eps) / next); eps = next;
+  }
+  const plan = new Float64Array(n * m);
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+    const e = u[i] + v[j] - cost[i * m + j] / eps;
+    plan[i * m + j] = Number.isNaN(e) ? 0 : Math.exp(e);
+  }
+  // Round to the exact marginals.
+  for (let i = 0; i < n; i++) {
+    let r = 0;
+    for (let j = 0; j < m; j++) r += plan[i * m + j];
+    const f = r > 0 ? Math.min(1, a[i] / r) : 1;
+    for (let j = 0; j < m; j++) plan[i * m + j] *= f;
+  }
+  for (let j = 0; j < m; j++) {
+    let c = 0;
+    for (let i = 0; i < n; i++) c += plan[i * m + j];
+    const f = c > 0 ? Math.min(1, b[j] / c) : 1;
+    for (let i = 0; i < n; i++) plan[i * m + j] *= f;
+  }
+  const er = a.map((x, i) => { let r = 0; for (let j = 0; j < m; j++) r += plan[i * m + j]; return x - r; });
+  const ec = b.map((x, j) => { let c = 0; for (let i = 0; i < n; i++) c += plan[i * m + j]; return x - c; });
+  const total = er.reduce((x, y) => x + y, 0);
+  if (total > 0) for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) plan[i * m + j] = Math.max(0, plan[i * m + j] + (er[i] * ec[j]) / total);
+  return plan;
+}
+
+/** Optimal transport between two small weighted sets, as core.transport_plan: method "exact" (the default) or
+ * "sinkhorn" (entropy-regularised, reg times the mean cost). */
+export function transportPlan(a, b, cost, { method = "exact", reg = 0.01 } = {}) {
+  if (method !== "exact" && method !== "sinkhorn") throw new Error("method must be one of exact, sinkhorn");
+  if (!(reg > 0)) throw new Error("reg must be greater than 0");
+  if (method === "sinkhorn") {
+    const sa0 = a.reduce((x, y) => x + Math.max(y, 0), 0), sb0 = b.reduce((x, y) => x + Math.max(y, 0), 0);
+    return sinkhorn(a.map((v) => Math.max(v, 0) / sa0), b.map((v) => Math.max(v, 0) / sb0), Float64Array.from(cost), reg);
+  }
   const n = a.length, m = b.length;
   const sa = a.reduce((x, y) => x + Math.max(y, 0), 0), sb = b.reduce((x, y) => x + Math.max(y, 0), 0);
   const supply = a.map((v) => Math.max(v, 0) / sa), room = b.map((v) => Math.max(v, 0) / sb);
@@ -547,7 +620,8 @@ export function transportPlan(a, b, cost) {
 }
 
 const LIGHTNESS_WEIGHT = 3;
-const MATCHES = ["transport", "rank"];
+const MATCHES = ["transport", "sinkhorn", "rank"];
+const MATCH_REG = 0.05;   // as core._MATCH_REG
 
 /** How far each target cluster moves in Lab (3 * kt), before strength and lightness scaling. */
 function clusterShifts(centres, labels, src, shares, match) {
@@ -575,7 +649,8 @@ function clusterShifts(centres, labels, src, shares, match) {
   }
   const count = new Array(kt).fill(0);
   for (const l of labels) count[l]++;
-  const plan = transportPlan(count.map((v) => v / labels.length), shares, cost);
+  const plan = transportPlan(count.map((v) => v / labels.length), shares, cost,
+    { method: match === "sinkhorn" ? "sinkhorn" : "exact", reg: MATCH_REG });
   for (let i = 0; i < kt; i++) {   // each cluster moves to the mean of the colours it receives
     let r = 0;
     for (let j = 0; j < k; j++) r += plan[i * k + j];

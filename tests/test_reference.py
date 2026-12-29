@@ -155,3 +155,14 @@ def test_box_mean_matches_scipy():
         # A mean over the part of the window inside the picture: windowed sums of the picture over those of ones.
         want = nd.uniform_filter(a, size, mode="constant") / nd.uniform_filter(np.ones_like(a), size, mode="constant")
         np.testing.assert_allclose(_box(a, r), want, atol=1e-12)
+
+
+def test_sinkhorn_matches_pot():
+    ot = pytest.importorskip("ot")
+    for a, b, cost in list(_problems(20)):
+        reg = 0.05
+        mine = transport_plan(a, b, cost, method="sinkhorn", reg=reg)
+        # POT's log-domain Sinkhorn with the same absolute regularisation, iterated to convergence. Palette Thief's
+        # last step rounds to exact marginals, which moves the plan by about the stopping tolerance.
+        want = ot.sinkhorn(a, b, cost, reg * cost.mean(), method="sinkhorn_log", numItermax=100000, stopThr=1e-12)
+        np.testing.assert_allclose(mine, want, atol=1e-6)

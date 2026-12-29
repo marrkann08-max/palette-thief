@@ -58,6 +58,10 @@ def build() -> dict:
                       "tol": 1e-9},
         "transportPlan": {"cases": [{"a": a.tolist(), "b": b.tolist(), "cost": c.tolist(), "plan": transport_plan(a, b, c).tolist()}
                                     for a, b, c in plans], "tol": 1e-10},
+        # The same algorithm in both languages, iterating to the same tolerance; the rounding makes sums exact.
+        "sinkhorn": {"cases": [{"a": a.tolist(), "b": b.tolist(), "cost": c.tolist(), "reg": reg,
+                                "plan": transport_plan(a, b, c, method="sinkhorn", reg=reg).tolist()}
+                               for a, b, c in plans for reg in (0.05, 0.01)], "tol": 1e-6},
         "boxMean": {"a": box.tolist(), "r": 2, "out": _box(box, 2).tolist(), "tol": 1e-12},
         # The result is made of palette colours, so it is stored as each pixel's index into them.
         "posterise": {"image8": u8, "colours": colours.tolist(), "tol": 1e-12,
@@ -66,7 +70,7 @@ def build() -> dict:
         "fewTransfer": {"rgba": f.tolist(), "colours": colours.tolist(), "shares": shares.tolist(), "tol": 1e-6, "cases": [
             {"match": match, "lightness": light, "out": transfer(f, colours, source_shares=shares, match=match, lightness=light,
                                                                   smooth=False)[..., :3].tolist()}
-            for match in ("transport", "rank") for light in (0, 0.5, 1)]},
+            for match in ("transport", "sinkhorn", "rank") for light in (0, 0.5, 1)]},
         "maskedTransfer": {"rgba": f.tolist(), "colours": colours.tolist(), "shares": shares.tolist(), "mask": mask.tolist(),
                            "out": transfer(f, colours, source_shares=shares, smooth=False, mask=mask)[..., :3].tolist(), "tol": 1e-6},
         "colourMask": {"rgb": rgb.tolist(), "colour": colours[0].tolist(), "tolerance": 12, "softness": 8,

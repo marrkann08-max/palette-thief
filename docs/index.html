@@ -212,6 +212,7 @@
         <div class="slider"><label for="lightness">Lightness</label><input type="range" id="lightness" min="0" max="100" value="50" step="5"><output id="lightness-out" for="lightness">50%</output></div>
         <div class="slider"><label for="match">Matching</label><select id="match">
           <option value="transport" selected>Optimal transport</option>
+          <option value="sinkhorn">Soft transport (Sinkhorn)</option>
           <option value="rank">By lightness rank (0.1)</option>
         </select><span></span></div>
         <label class="toggle"><input type="checkbox" id="smooth" checked> Smooth grain (edge-aware guided filter)</label>

@@ -40,6 +40,8 @@ E.harmonies.colours.forEach((c, i) => {
   for (const k of Object.keys(want)) close(`harmonies ${i} ${k}`, got[k].flat(), want[k], E.harmonies.tol);
 });
 E.transportPlan.cases.forEach(({ a, b, cost, plan }, i) => close(`transportPlan ${i}`, P.transportPlan(a, b, flat(cost)), plan, E.transportPlan.tol));
+E.sinkhorn.cases.forEach(({ a, b, cost, reg, plan }, i) =>
+  close(`sinkhorn ${i}`, P.transportPlan(a, b, flat(cost), { method: "sinkhorn", reg }), plan, E.sinkhorn.tol));
 {
   const a = E.boxMean.a;
   close("boxMean", P.boxMean(flat(a), a.length, a[0].length, 3, E.boxMean.r), E.boxMean.out, E.boxMean.tol);

@@ -777,6 +777,20 @@
      "name": "cost",
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": null
+    },
+    {
+     "name": "method",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'exact'"
+     }
+    },
+    {
+     "name": "reg",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0.01"
+     }
     }
    ]
   }
@@ -1297,6 +1311,14 @@
      "name": "cost",
      "default": null,
      "options": null
+    },
+    {
+     "name": "{options}",
+     "default": null,
+     "options": [
+      "method",
+      "reg"
+     ]
     }
    ]
   }

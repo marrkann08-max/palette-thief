@@ -581,11 +581,68 @@ def _blended_shift(lab: np.ndarray, centres: np.ndarray, shift: np.ndarray) -> n
     return w @ shift
 
 
-_MATCHES = ("transport", "rank")
+_MATCHES = ("transport", "sinkhorn", "rank")
+_MATCH_REG = 0.05          # match="sinkhorn": entropy weight, as a fraction of the mean cost
 _LIGHTNESS_WEIGHT = 3.0   # in the matching cost, a step in lightness counts three times a step in hue
 
 
-def transport_plan(a: np.ndarray, b: np.ndarray, cost: np.ndarray) -> np.ndarray:
+def _logsumexp(x: np.ndarray, axis: int) -> np.ndarray:
+    top = np.max(x, axis=axis, keepdims=True)
+    top = np.where(np.isfinite(top), top, 0.0)
+    with np.errstate(divide="ignore"):
+        return (np.log(np.exp(x - top).sum(axis=axis, keepdims=True)) + top).squeeze(axis)
+
+
+def _round_to_marginals(plan: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """The nearest plan with exactly the given row and column sums (Altschuler, Weed and Rigollet 2017, Algorithm 2)."""
+    rows = plan.sum(1)
+    plan = plan * np.minimum(1, np.divide(a, rows, out=np.ones_like(a), where=rows > 0))[:, None]
+    cols = plan.sum(0)
+    plan = plan * np.minimum(1, np.divide(b, cols, out=np.ones_like(b), where=cols > 0))[None, :]
+    er, ec = a - plan.sum(1), b - plan.sum(0)
+    if er.sum() > 0:
+        plan = plan + np.outer(er, ec) / er.sum()
+    return np.maximum(plan, 0)
+
+
+def _sinkhorn(a: np.ndarray, b: np.ndarray, cost: np.ndarray, reg: float, tol: float = 1e-7, max_iter: int = 5000) -> np.ndarray:
+    """Entropy-regularised optimal transport, in the log domain, with epsilon scaling.
+
+    Minimises <P, C> - eps H(P) with eps = reg * mean(C). Each iteration is two log-sum-exps over the (n, m) cost,
+    so it scales to palettes of hundreds of colours, where the exact solver's shortest-path steps grow steeply.
+    Working with log potentials (not the kernel exp(-C / eps)) keeps small eps from underflowing; starting with a
+    large eps and halving it towards the target, warm-starting each stage, converges in far fewer iterations.
+    Iterations stop once the row sums are within ``tol``; the final rounding then makes both sums exact.
+    """
+    scale = float(cost.mean()) or 1.0
+    eps_final = max(reg * scale, 1e-9 * scale)
+    with np.errstate(divide="ignore"):
+        la, lb = np.log(a), np.log(b)
+    u, v = np.zeros(len(a)), np.zeros(len(b))      # potentials divided by eps
+    eps = max(scale, eps_final)
+    while True:
+        k = -cost / eps
+        stage_tol = tol if eps <= eps_final else max(tol, 1e-3)
+        for _ in range(max_iter):
+            row = _logsumexp(k + v[None, :], 1)
+            # Rows are what this update fixes; their error before it measures how far from converged we are.
+            if np.abs(np.exp(u + row) - a).sum() < stage_tol:
+                break
+            u = la - row
+            v = lb - _logsumexp(k + u[:, None], 0)
+        if eps <= eps_final:
+            break
+        new = max(eps / 2, eps_final)
+        u, v, eps = u * eps / new, v * eps / new, new
+    with np.errstate(invalid="ignore"):
+        plan = np.exp(np.nan_to_num(u[:, None] + v[None, :] + k, nan=-np.inf))
+    return _round_to_marginals(plan, a, b)
+
+
+_SOLVERS = ("exact", "sinkhorn")
+
+
+def transport_plan(a: np.ndarray, b: np.ndarray, cost: np.ndarray, method: str = "exact", reg: float = 0.01) -> np.ndarray:
     """Optimal transport between two small weighted sets: how much of ``a[i]`` goes to ``b[j]``.
 
     ``a`` (n,) and ``b`` (m,) are non-negative masses (each is scaled to sum to 1), and
@@ -597,7 +654,16 @@ def transport_plan(a: np.ndarray, b: np.ndarray, cost: np.ndarray) -> np.ndarray
     allowing earlier moves to be undone, and push as much as that path allows. Each step
     empties a source, fills a sink or undoes a move, so palettes of a few dozen colours
     take well under a millisecond per step.
+
+    ``method="sinkhorn"`` solves the entropy-regularised problem instead (Cuturi 2013): the cheapest plan once
+    a penalty for concentrating mass, ``reg`` times the mean cost, is added. It is much faster for large sets
+    (hundreds of colours) and spreads each source over several near-equal targets rather than picking one; as
+    ``reg`` goes to 0 it approaches the exact plan. Its rows and columns still sum exactly to ``a`` and ``b``.
     """
+    if method not in _SOLVERS:
+        raise ValueError(f"method must be one of {', '.join(_SOLVERS)}")
+    if not reg > 0:
+        raise ValueError("reg must be greater than 0")
     a = np.maximum(np.asarray(a, dtype=float).reshape(-1), 0)
     b = np.maximum(np.asarray(b, dtype=float).reshape(-1), 0)
     cost = np.asarray(cost, dtype=float)
@@ -606,6 +672,8 @@ def transport_plan(a: np.ndarray, b: np.ndarray, cost: np.ndarray) -> np.ndarray
     if not (np.isfinite(a).all() and np.isfinite(b).all() and np.isfinite(cost).all()):
         raise ValueError("transport_plan needs finite masses and costs (found NaN or infinity)")
     a, b = a / a.sum(), b / b.sum()
+    if method == "sinkhorn":
+        return _sinkhorn(a, b, cost, reg)
     n, m = cost.shape
     flow = np.zeros((n, m))
     supply, room = a.copy(), b.copy()
@@ -670,7 +738,8 @@ def _cluster_shifts(centres: np.ndarray, labels: np.ndarray, src: np.ndarray, sh
         return shift
     weight = np.array([_LIGHTNESS_WEIGHT, 1.0, 1.0])
     cost = (((centres[:, None] - src[None]) ** 2) * weight).sum(-1)
-    plan = transport_plan(np.bincount(labels, minlength=kt) / len(labels), shares, cost)
+    method = "sinkhorn" if match == "sinkhorn" else "exact"
+    plan = transport_plan(np.bincount(labels, minlength=kt) / len(labels), shares, cost, method=method, reg=_MATCH_REG)
     return plan @ src / plan.sum(1, keepdims=True) - centres   # each cluster moves to the mean of what it receives
 
 
@@ -809,6 +878,11 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
       average of the colours it receives. The cost of moving a cluster is its
       Lab distance, with lightness counted three times, so shading order mostly
       survives.
+    - ``"sinkhorn"``: entropy-regularised transport (see ``transport_plan``).
+      Each cluster receives a blend of the nearby palette colours rather than
+      the cheapest split, so clusters that sit close together move more
+      alike: softer, with less risk of two similar shades being sent to very
+      different colours, at some cost in colour fidelity.
     - ``"rank"``: 0.1's pairing by lightness rank, darkest with darkest. It
       ignores how much of each picture a colour covers.
 

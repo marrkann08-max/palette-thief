@@ -105,3 +105,61 @@ def test_bad_match_and_shares_are_refused():
     for shares in ([1.0], [1, -1], [0, 0], [np.nan, 1]):
         with pytest.raises(ValueError, match="source_shares"):
             transfer(img, colours, source_shares=shares)
+
+
+# ---------- Sinkhorn ----------
+
+def _problem(n, m, seed):
+    r = np.random.default_rng(seed)
+    return r.random(n) + 0.05, r.random(m) + 0.05, r.random((n, m)) * 100
+
+
+@pytest.mark.parametrize("n, m", [(1, 1), (1, 5), (6, 1), (8, 8), (20, 13), (64, 64)])
+def test_sinkhorn_plans_move_exactly_the_mass_given(n, m):
+    a, b, cost = _problem(n, m, n * 100 + m)
+    plan = transport_plan(a, b, cost, method="sinkhorn")
+    assert plan.min() >= 0
+    np.testing.assert_allclose(plan.sum(1), a / a.sum(), atol=1e-12)
+    np.testing.assert_allclose(plan.sum(0), b / b.sum(), atol=1e-12)
+
+
+def test_sinkhorn_approaches_the_exact_plan_as_reg_shrinks():
+    a, b, cost = _problem(12, 9, 3)
+    exact = (transport_plan(a, b, cost) * cost).sum()
+    gaps = [(transport_plan(a, b, cost, method="sinkhorn", reg=reg) * cost).sum() / exact - 1 for reg in (0.3, 0.1, 0.03, 0.01, 0.001)]
+    assert all(g >= -1e-9 for g in gaps)                       # never cheaper than the optimum
+    assert all(x >= y - 1e-9 for x, y in zip(gaps, gaps[1:]))  # closer as reg shrinks
+    assert gaps[-1] < 1e-3
+
+
+def test_sinkhorn_spreads_mass_where_exact_picks_one():
+    # Two equally cheap targets: the exact plan may send everything to one, Sinkhorn shares it evenly.
+    plan = transport_plan([1.0], [1.0, 1.0], np.array([[5.0, 5.0]]), method="sinkhorn")
+    np.testing.assert_allclose(plan, [[0.5, 0.5]], atol=1e-12)
+    soft = transport_plan([1, 1], [1, 1], np.array([[0.0, 10.0], [10.0, 0.0]]), method="sinkhorn", reg=1.0)
+    assert 0 < soft[0, 1] < soft[0, 0]
+
+
+def test_sinkhorn_handles_zero_masses_and_large_costs():
+    plan = transport_plan([0.0, 1.0, 2.0], [3.0, 0.0], np.array([[1.0, 2.0], [1e6, 3.0], [4.0, 1e-9]]), method="sinkhorn")
+    assert np.isfinite(plan).all()
+    np.testing.assert_allclose(plan.sum(1), [0, 1 / 3, 2 / 3], atol=1e-12)
+    np.testing.assert_allclose(plan.sum(0), [1, 0], atol=1e-12)
+
+
+def test_transport_options_are_checked():
+    with pytest.raises(ValueError, match="method"):
+        transport_plan([1], [1], np.zeros((1, 1)), method="greedy")
+    with pytest.raises(ValueError, match="reg"):
+        transport_plan([1], [1], np.zeros((1, 1)), method="sinkhorn", reg=0)
+
+
+def test_sinkhorn_match_in_transfer():
+    from palette_thief import palette, transfer
+    from palette_thief.scenes import SCENES
+
+    img = SCENES["sunset"]()[::4, ::4]
+    colours, shares = palette(SCENES["forest"](), 5)
+    out = transfer(img, colours, source_shares=shares, match="sinkhorn")
+    assert out.shape == img.shape and np.isfinite(out).all()
+    assert not np.allclose(out, transfer(img, colours, source_shares=shares))   # a different, softer pairing

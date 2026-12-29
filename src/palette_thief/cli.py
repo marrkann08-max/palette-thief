@@ -326,9 +326,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help="skip the edge-aware smoothing of colour shifts (faster, but grainier)")
         sp.add_argument("--strength", type=_strength, default=1.0, metavar="S",
                         help="how far to move towards the palette, from 0 (unchanged) to 1 (full, the default)")
-        sp.add_argument("--match", choices=["transport", "rank"], default="transport",
+        sp.add_argument("--match", choices=["transport", "sinkhorn", "rank"], default="transport",
                         help="how target colours are paired with the palette: transport (optimal transport, weighted by how "
-                             "much of each picture a colour covers; the default) or rank (darkest with darkest, as in 0.1)")
+                             "much of each picture a colour covers; the default), sinkhorn (softer: each colour takes a blend "
+                             "of the nearby palette colours) or rank (darkest with darkest, as in 0.1)")
         sp.add_argument("--lightness", type=_strength, default=0.5, metavar="L",
                         help="how far lightness follows the palette, from 0 (keep the picture's shading) to 1; default 0.5")
         sp.add_argument("--gamut", choices=["map", "clip"], default="map",

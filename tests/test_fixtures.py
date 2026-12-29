@@ -40,6 +40,8 @@ def test_design():
 def test_transport_plans():
     for case in E["transportPlan"]["cases"]:
         close(transport_plan(case["a"], case["b"], A(case["cost"])), case["plan"], E["transportPlan"]["tol"])
+    for case in E["sinkhorn"]["cases"]:
+        close(transport_plan(case["a"], case["b"], A(case["cost"]), method="sinkhorn", reg=case["reg"]), case["plan"], E["sinkhorn"]["tol"])
 
 
 def test_box_mean_and_posterise():
