@@ -5,7 +5,19 @@
 """
 from importlib.metadata import PackageNotFoundError, version
 
-from .core import ciede2000, delta_e, guided_filter, kmeans, lab_to_rgb, palette, posterise, rgb_to_lab, transfer
+from .core import (
+    ciede2000,
+    delta_e,
+    guided_filter,
+    kmeans,
+    lab_to_rgb,
+    oklab_to_rgb,
+    palette,
+    posterise,
+    rgb_to_lab,
+    rgb_to_oklab,
+    transfer,
+)
 from .export import FORMATS, export, to_hex
 from .imageio import load_image, save_image
 
@@ -24,9 +36,11 @@ __all__ = [
     "kmeans",
     "lab_to_rgb",
     "load_image",
+    "oklab_to_rgb",
     "palette",
     "posterise",
     "rgb_to_lab",
+    "rgb_to_oklab",
     "save_image",
     "to_hex",
     "transfer",

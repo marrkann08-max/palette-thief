@@ -128,7 +128,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="output format (default: colour swatches, or picked from the -o extension)")
     ex.add_argument("-o", "--output", metavar="FILE", help="write to a file instead of the terminal")
     ex.add_argument("--name", help="palette name used in css, scss, tailwind, gpl and svg output")
-    ex.add_argument("--space", choices=["lab", "rgb"], default="lab", help="colour space to cluster in (default: lab)")
+    ex.add_argument("--space", choices=["lab", "oklab", "rgb"], default="lab", help="colour space to cluster in (default: lab)")
     ex.set_defaults(func=cmd_extract)
 
     for name, mode, text in [("transfer", "transfer", "repaint TARGET in SOURCE's colours, keeping its shading"),

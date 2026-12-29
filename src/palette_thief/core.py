@@ -14,6 +14,8 @@ import numpy as np
 __all__ = [
     "rgb_to_lab",
     "lab_to_rgb",
+    "rgb_to_oklab",
+    "oklab_to_rgb",
     "kmeans",
     "kmeans_pp_init",
     "sample_pixels",
@@ -61,6 +63,34 @@ def lab_to_rgb(lab: np.ndarray) -> np.ndarray:
     c = xyz @ _M_INV.T
     rgb = np.where(c <= 0.0031308, 12.92 * c, 1.055 * np.clip(c, 0, None) ** (1 / 2.4) - 0.055)
     return np.clip(rgb, 0, 1)
+
+
+# --- OKLab (Ottosson, 2020) ------------------------------------------------------
+
+_OK_M1 = np.array([[0.4122214708, 0.5363325363, 0.0514459929],
+                   [0.2119034982, 0.6806995451, 0.1073969566],
+                   [0.0883024619, 0.2817188376, 0.6299787005]])
+_OK_M2 = np.array([[0.2104542553, 0.7936177850, -0.0040720468],
+                   [1.9779984951, -2.4285922050, 0.4505937099],
+                   [0.0259040371, 0.7827717662, -0.8086757660]])
+_OK_M1_INV, _OK_M2_INV = np.linalg.inv(_OK_M1), np.linalg.inv(_OK_M2)
+
+
+def rgb_to_oklab(rgb: np.ndarray) -> np.ndarray:
+    """sRGB floats in [0, 1], shape (..., 3) -> OKLab (L in 0..1), a newer perceptual space than CIELAB."""
+    rgb = np.asarray(rgb, dtype=float)
+    lin = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+    return np.cbrt(lin @ _OK_M1.T) @ _OK_M2.T
+
+
+def oklab_to_rgb(lab: np.ndarray) -> np.ndarray:
+    """OKLab, shape (..., 3) -> sRGB floats clipped to [0, 1]."""
+    lin = (np.asarray(lab, dtype=float) @ _OK_M2_INV.T) ** 3 @ _OK_M1_INV.T
+    rgb = np.where(lin <= 0.0031308, 12.92 * lin, 1.055 * np.clip(lin, 0, None) ** (1 / 2.4) - 0.055)
+    return np.clip(rgb, 0, 1)
+
+
+_SPACES = {"lab": (rgb_to_lab, lab_to_rgb), "oklab": (rgb_to_oklab, oklab_to_rgb), "rgb": (lambda x: x, lambda x: np.clip(x, 0, 1))}
 
 
 # --- k-means -----------------------------------------------------------------
@@ -177,14 +207,15 @@ def palette(img: np.ndarray, k: int = 6, space: str = "lab", seed: int = 0, samp
 
     Returns ``(colours, shares)``: ``colours`` is (k, 3) RGB in [0, 1] and ``shares``
     is the fraction of pixels each covers, sorted from most to least common.
-    ``space`` is ``"lab"`` (perceptual, the default) or ``"rgb"``.
+    ``space`` is the colour space to cluster in: ``"lab"`` (CIELAB, the default),
+    ``"oklab"`` (Ottosson's OKLab) or ``"rgb"``.
 
     Mostly transparent pixels are ignored. A picture with ``k`` or fewer distinct
     colours (pixel art, a logo, a tiny image) gets exactly those colours back,
     so the result can have fewer than ``k`` rows.
     """
-    if space not in ("lab", "rgb"):
-        raise ValueError("space must be 'lab' or 'rgb'")
+    if space not in _SPACES:
+        raise ValueError(f"space must be one of {', '.join(_SPACES)}")
     if k < 1:
         raise ValueError("k must be at least 1")
     px = sample_pixels(img, n=sample, seed=seed)
@@ -192,10 +223,10 @@ def palette(img: np.ndarray, k: int = 6, space: str = "lab", seed: int = 0, samp
     if len(counts) <= k:
         colours, share = means, counts / counts.sum()
     else:
-        x = rgb_to_lab(px) if space == "lab" else px
-        centres, labels, _ = kmeans(x, k, seed=seed)
+        forward, back = _SPACES[space]
+        centres, labels, _ = kmeans(forward(px), k, seed=seed)
         share = np.bincount(labels, minlength=k) / len(labels)
-        colours = lab_to_rgb(centres) if space == "lab" else centres
+        colours = back(centres)
     order = np.argsort(-share, kind="stable")
     return colours[order], share[order]
 
