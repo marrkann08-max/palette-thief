@@ -3,6 +3,441 @@
   "FORMATS": {
    "type": "value"
   },
+  "InvalidImageError": {
+   "type": "class",
+   "init": [],
+   "methods": {}
+  },
+  "InvalidOptionError": {
+   "type": "class",
+   "init": [],
+   "methods": {}
+  },
+  "InvalidPaletteError": {
+   "type": "class",
+   "init": [],
+   "methods": {}
+  },
+  "Palette": {
+   "type": "class",
+   "init": [
+    {
+     "name": "colours",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "shares",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "name",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'palette'"
+     }
+    },
+    {
+     "name": "space",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'lab'"
+     }
+    },
+    {
+     "name": "gamut",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "provenance",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    }
+   ],
+   "methods": {
+    "export": [
+     {
+      "name": "self",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "fmt",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "'hex'"
+      }
+     },
+     {
+      "name": "name",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "None"
+      }
+     }
+    ],
+    "from_dict": [
+     {
+      "name": "d",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     }
+    ],
+    "from_file": [
+     {
+      "name": "path",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     }
+    ],
+    "from_hex": [
+     {
+      "name": "codes",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "shares",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "None"
+      }
+     },
+     {
+      "name": "name",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "'palette'"
+      }
+     }
+    ],
+    "from_image": [
+     {
+      "name": "source",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "colours",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "6"
+      }
+     },
+     {
+      "name": "space",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "'lab'"
+      }
+     },
+     {
+      "name": "seed",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "0"
+      }
+     },
+     {
+      "name": "vivid",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "0.0"
+      }
+     },
+     {
+      "name": "gamut",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "'srgb'"
+      }
+     },
+     {
+      "name": "wide",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "False"
+      }
+     },
+     {
+      "name": "method",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "'kmeans'"
+      }
+     },
+     {
+      "name": "sample",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "6000"
+      }
+     },
+     {
+      "name": "max_side",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "1024"
+      }
+     },
+     {
+      "name": "name",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "'palette'"
+      }
+     }
+    ],
+    "plan": [
+     {
+      "name": "self",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "target",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "options",
+      "kind": "VAR_KEYWORD",
+      "default": null
+     }
+    ],
+    "save": [
+     {
+      "name": "self",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "path",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "fmt",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "None"
+      }
+     },
+     {
+      "name": "name",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "None"
+      }
+     }
+    ],
+    "sorted_by": [
+     {
+      "name": "self",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "key",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "'share'"
+      }
+     },
+     {
+      "name": "reverse",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "False"
+      }
+     }
+    ],
+    "to_dict": [
+     {
+      "name": "self",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     }
+    ],
+    "transfer": [
+     {
+      "name": "self",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "target",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "options",
+      "kind": "VAR_KEYWORD",
+      "default": null
+     }
+    ],
+    "with_shares": [
+     {
+      "name": "self",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "shares",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     }
+    ]
+   }
+  },
+  "PaletteThiefError": {
+   "type": "class",
+   "init": [],
+   "methods": {}
+  },
+  "PlanFile": {
+   "type": "class",
+   "init": [
+    {
+     "name": "plan",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "options",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "palette",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "library_version",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    }
+   ],
+   "methods": {
+    "apply": [
+     {
+      "name": "self",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "img",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "smooth",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "True"
+      }
+     },
+     {
+      "name": "gamut",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "'map'"
+      }
+     },
+     {
+      "name": "mask",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "None"
+      }
+     }
+    ],
+    "save": [
+     {
+      "name": "self",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "path",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     }
+    ],
+    "settings": [
+     {
+      "name": "self",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "smooth",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "True"
+      }
+     },
+     {
+      "name": "gamut",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "'map'"
+      }
+     }
+    ],
+    "shift_of": [
+     {
+      "name": "self",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "lab",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "xy",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "None"
+      }
+     }
+    ],
+    "to_dict": [
+     {
+      "name": "self",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     }
+    ]
+   }
+  },
+  "PlanFormatError": {
+   "type": "class",
+   "init": [],
+   "methods": {}
+  },
+  "PluginError": {
+   "type": "class",
+   "init": [],
+   "methods": {}
+  },
   "TransferPlan": {
    "type": "class",
    "init": [
@@ -78,6 +513,16 @@
      }
     ]
    }
+  },
+  "UnreadableFileError": {
+   "type": "class",
+   "init": [],
+   "methods": {}
+  },
+  "UnsupportedFormatError": {
+   "type": "class",
+   "init": [],
+   "methods": {}
   },
   "WideImage": {
    "type": "class",
@@ -280,6 +725,26 @@
     }
    ]
   },
+  "fit_plan": {
+   "type": "function",
+   "params": [
+    {
+     "name": "target",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "palette",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "options",
+     "kind": "VAR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
   "frame_info": {
    "type": "function",
    "params": [
@@ -474,6 +939,16 @@
     }
    ]
   },
+  "load_plan": {
+   "type": "function",
+   "params": [
+    {
+     "name": "path",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
   "oklab_to_rgb": {
    "type": "function",
    "params": [
@@ -536,6 +1011,16 @@
     }
    ]
   },
+  "plan_from_dict": {
+   "type": "function",
+   "params": [
+    {
+     "name": "d",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
   "plan_scenes": {
    "type": "function",
    "params": [
@@ -574,6 +1059,30 @@
      "name": "options",
      "kind": "VAR_KEYWORD",
      "default": null
+    }
+   ]
+  },
+  "plan_to_dict": {
+   "type": "function",
+   "params": [
+    {
+     "name": "plan",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "options",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "palette",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
     }
    ]
   },
@@ -790,6 +1299,35 @@
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": {
       "value": "8"
+     }
+    }
+   ]
+  },
+  "save_plan": {
+   "type": "function",
+   "params": [
+    {
+     "name": "plan",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "path",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "options",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "palette",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
      }
     }
    ]

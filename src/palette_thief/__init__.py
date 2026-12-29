@@ -19,6 +19,15 @@ save_image(transfer(forest, colours, source_shares=shares), "forest-at-sunset.pn
 
 ## What is here
 
+- **Palette objects**: `Palette` (colours, shares, gamut and where they came from, as one immutable value:
+  `Palette.from_image`, `.from_file` and `.from_hex`; `.save` and `.export` in every format; `.transfer`, `.plan`).
+- **Saved plans**: `fit_plan` (`plan_transfer` that remembers its options), `PlanFile`, `save_plan`, `load_plan`,
+  `plan_to_dict`, `plan_from_dict` (versioned JSON, exact to the bit).
+- **Plugins**: the module `palette_thief.plugins` holds the clustering and matching methods by name; add your own
+  with a decorator or a package entry point (`Palette.from_image(..., method="name")`).
+- **Errors**: `PaletteThiefError` and its kinds `InvalidImageError`, `InvalidPaletteError`, `InvalidOptionError`,
+  `UnsupportedFormatError`, `PlanFormatError` (all also `ValueError`), `UnreadableFileError` (also `OSError`) and
+  `PluginError` (also `RuntimeError`).
 - **Palettes**: `palette` (k-means++ in CIELAB; `k="auto"`, `vivid`, several pictures at once),
   `choose_k`, `kmeans`.
 - **Recolouring**: `transfer` (optimal transport, guided-filter smoothing, gamut mapping, masks),
@@ -51,6 +60,7 @@ against this package.
 """
 from importlib.metadata import PackageNotFoundError, version
 
+from .api import Palette
 from .core import (
     TransferPlan,
     choose_k,
@@ -71,6 +81,16 @@ from .core import (
     transport_plan,
 )
 from .design import best_contrast, best_text_colour, contrast_ratio, contrast_table, harmonies, readable, relative_luminance
+from .errors import (
+    InvalidImageError,
+    InvalidOptionError,
+    InvalidPaletteError,
+    PaletteThiefError,
+    PlanFormatError,
+    PluginError,
+    UnreadableFileError,
+    UnsupportedFormatError,
+)
 from .export import FORMATS, export, to_ase, to_hex
 from .imageio import frame_info, iter_frames, load_frames, load_image, save_frames, save_image, to_srgb, transfer_animation
 from .temporal import plan_scenes, scene_cuts, temporal_flicker
@@ -80,11 +100,22 @@ try:
 except PackageNotFoundError:  # running from a source checkout without installing
     __version__ = "0.0.0"
 
+from .plans import PlanFile, fit_plan, load_plan, plan_from_dict, plan_to_dict, save_plan
 from .wide import WideImage, from_display_p3, to_display_p3
 
 __all__ = [
     "FORMATS",
+    "InvalidImageError",
+    "InvalidOptionError",
+    "InvalidPaletteError",
+    "Palette",
+    "PaletteThiefError",
+    "PlanFile",
+    "PlanFormatError",
+    "PluginError",
     "TransferPlan",
+    "UnreadableFileError",
+    "UnsupportedFormatError",
     "WideImage",
     "__version__",
     "best_contrast",
@@ -96,6 +127,7 @@ __all__ = [
     "contrast_table",
     "delta_e",
     "export",
+    "fit_plan",
     "frame_info",
     "from_display_p3",
     "guided_filter",
@@ -105,9 +137,12 @@ __all__ = [
     "lab_to_rgb",
     "load_frames",
     "load_image",
+    "load_plan",
     "oklab_to_rgb",
     "palette",
     "plan_scenes",
+    "plan_from_dict",
+    "plan_to_dict",
     "plan_transfer",
     "posterise",
     "readable",
@@ -117,6 +152,7 @@ __all__ = [
     "save_frames",
     "save_image",
     "scene_cuts",
+    "save_plan",
     "to_ase",
     "to_display_p3",
     "to_hex",

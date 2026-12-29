@@ -7,14 +7,16 @@
   "module": "./palette.js",
   "types": "./palette.d.ts",
   "exports": {
-    ".": { "types": "./palette.d.ts", "default": "./palette.js" }
+    ".": { "types": "./palette.d.ts", "default": "./palette.js" },
+    "./async": { "types": "./palette-async.d.ts", "default": "./palette-async.js" },
+    "./worker": "./palette-worker-api.js"
   },
-  "files": ["palette.js", "palette-wasm.js", "palette.wasm", "palette.d.ts", "README.md", "LICENSE"],
+  "files": ["palette.js", "palette-wasm.js", "palette.wasm", "palette.d.ts", "palette-async.js", "palette-worker-api.js", "palette-async.d.ts", "README.md", "LICENSE"],
   "scripts": {
     "prepack": "node copy.mjs",
     "build:wasm": "node build-wasm.mjs",
     "bench": "node bench.mjs",
-    "test": "node copy.mjs && node smoke.mjs && node parity.mjs && node parity.mjs --js"
+    "test": "node copy.mjs && node smoke.mjs && node parity.mjs && node parity.mjs --js && node --test test/async.test.mjs"
   },
   "keywords": ["color", "colour", "palette", "color-transfer", "optimal-transport", "cielab", "oklab", "wcag", "contrast", "design-tokens"],
   "author": "Keshav Markan",
