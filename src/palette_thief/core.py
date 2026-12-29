@@ -515,10 +515,32 @@ def palette(img, k: int | str = 6, space: str = "lab", seed: int = 0, sample: in
     return colours[order], share[order]
 
 
-def posterise(img: np.ndarray, colours: np.ndarray) -> np.ndarray:
-    """Repaint every pixel with its nearest palette colour (measured in Lab). Alpha, if any, is kept."""
+def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None) -> np.ndarray:
+    """Repaint every pixel with its nearest palette colour (measured in Lab). Alpha, if any, is kept.
+
+    ``dither`` mixes the palette colours in a fine pattern so each area keeps its average colour, instead of
+    flat bands: ``"floyd-steinberg"`` (error diffusion), ``"bayer"`` (an ordered 8 x 8 cross-hatch) or
+    ``"blue-noise"`` (ordered, with a grain that has no visible pattern). The error is measured and spread in
+    CIELAB, so it is spread as it is seen; see ``palette_thief.dither`` for the methods. The result uses only
+    the palette's colours and is the same on every run. ``None`` (the default) does not dither.
+    """
     rgb, alpha = _as_image(img)
     colours = _check_colours(colours)
+    if dither is not None:
+        from . import dither as _dither
+
+        if dither not in _dither.METHODS:
+            raise ValueError(f"dither must be None or one of {', '.join(_dither.METHODS)}")
+        pal = rgb_to_lab(colours)
+        h, w = rgb.shape[:2]
+        if dither == "floyd-steinberg":
+            idx = _dither.floyd_steinberg(rgb_to_lab(rgb), pal)
+        else:
+            idx = np.empty((h, w), dtype=np.intp)
+            band = max(1, _CHUNK // (4 * w))
+            for y in range(0, h, band):
+                idx[y:y + band] = _dither.ordered(rgb_to_lab(rgb[y:y + band]), pal, dither, slice(y, min(h, y + band)))
+        return _with_alpha(colours[idx], alpha)
     # Nearest colour by |x - c|^2 = |x|^2 - 2 x.c + |c|^2; |x|^2 is the same for every c, so one
     # small matrix product per chunk finds it. In float32, like transfer's full-size pass: a pixel
     # can only change where two palette colours are equally close to within about 1e-5.
