@@ -6,8 +6,18 @@ import numpy as np
 import pytest
 
 from palette_thief import export, lab_to_rgb, palette, rgb_to_lab, transfer
-from palette_thief.wide import (P3_TO_SRGB, SRGB_TO_P3, WideImage, decode_srgb, encode_srgb, from_display_p3, in_display_p3,
-                                in_srgb, lab_to_wide, to_display_p3)
+from palette_thief.wide import (
+    P3_TO_SRGB,
+    SRGB_TO_P3,
+    WideImage,
+    decode_srgb,
+    encode_srgb,
+    from_display_p3,
+    in_display_p3,
+    in_srgb,
+    lab_to_wide,
+    to_display_p3,
+)
 
 
 def test_p3_matrix_matches_css_color_4():

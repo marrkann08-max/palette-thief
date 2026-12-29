@@ -12,7 +12,10 @@ from typing import TypeVar
 import numpy as np
 from PIL import Image, ImageCms, ImageOps
 
+from .icc import display_p3_profile, matrix_profile
+from .rawio import is_hdr, png_info, read_hdr, read_png, tone_map, write_png16
 from .scenes import SCENES
+from .wide import _RANGE, WideImage, encode_srgb, to_display_p3
 
 SCENE_PREFIX = "scene:"
 
@@ -75,7 +78,7 @@ def to_srgb(img: Image.Image, keep_alpha: bool = False) -> Image.Image:
 
 
 @_readable
-def load_image(source: str | Path, max_side: int | None = None, alpha: bool = False) -> np.ndarray:
+def load_image(source: str | Path, max_side: int | None = None, alpha: bool = False, wide: bool = False) -> np.ndarray:
     """Load an image file (or a demo scene such as ``"scene:sunset"``) as floats in [0, 1], in sRGB.
 
     A picture with an embedded ICC colour profile (Display P3, Adobe RGB, CMYK, ...) is converted to sRGB
@@ -84,6 +87,14 @@ def load_image(source: str | Path, max_side: int | None = None, alpha: bool = Fa
     ``max_side`` shrinks the image, keeping its proportions, so its longest side is at most that many pixels.
     The result is RGB, shape (height, width, 3). With ``alpha=True``, a picture with transparency comes back
     as RGBA, shape (height, width, 4), so transparent pixels can be left out of the palette and kept in repaints.
+
+    16-bit PNGs keep their precision (Pillow would cut them to 8 bits), and Radiance ``.hdr`` pictures are
+    read and tone-mapped (``rawio.tone_map``) to display light.
+
+    With ``wide=True`` the result is a ``WideImage``: colours beyond sRGB, from a wide-gamut profile
+    (Display P3, Adobe RGB, ProPhoto, Rec. 2020: any matrix/TRC profile, converted in floating point) or
+    an HDR picture, are kept in extended sRGB instead of being clipped. Use it with
+    ``palette(..., gamut="p3")`` and ``transfer(..., gamut="p3")``.
     """
     text = str(source)
     if text.startswith(SCENE_PREFIX):
@@ -91,31 +102,144 @@ def load_image(source: str | Path, max_side: int | None = None, alpha: bool = Fa
         if name not in SCENES:
             raise ValueError(f"unknown scene {name!r}; choose from {', '.join(SCENES)}")
         img = Image.fromarray(to_uint8(SCENES[name]()))
-    else:
-        with Image.open(source) as opened:
-            img = ImageOps.exif_transpose(opened)
-            transparent = img.mode in ("RGBA", "LA", "PA") or "transparency" in img.info
-            img = to_srgb(img, keep_alpha=alpha and transparent)
+        if max_side and max(img.size) > max_side:
+            img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+        arr = np.asarray(img, dtype=float) / 255
+        return WideImage(arr) if wide else arr
+    precise = _load_precise(source, max_side, alpha, wide)
+    if precise is not None:
+        return precise
+    with Image.open(source) as opened:
+        img = ImageOps.exif_transpose(opened)
+        transparent = img.mode in ("RGBA", "LA", "PA") or "transparency" in img.info
+        keep = alpha and transparent
+        profile = matrix_profile(img.info["icc_profile"]) if wide and img.info.get("icc_profile") else None
+        if profile is not None and img.mode in ("RGB", "RGBA", "L", "LA", "P", "PA"):
+            img = img.convert("RGBA" if keep else "RGB")   # the profile's own numbers, converted below in float
+        else:
+            img, profile = to_srgb(img, keep_alpha=keep), None
     if max_side and max(img.size) > max_side:
         img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
-    return np.asarray(img, dtype=float) / 255
+    arr = np.asarray(img, dtype=float) / 255
+    if not wide:
+        return arr
+    if profile is not None and not profile.is_srgb():
+        arr = np.concatenate([profile.to_srgb(arr[..., :3]), arr[..., 3:]], -1)
+    return WideImage(np.clip(arr, *_RANGE))
+
+
+_ORIENT = {2: (False, True, 0), 3: (False, False, 2), 4: (True, False, 0), 5: (False, True, 1),
+           6: (False, False, 3), 7: (False, True, 3), 8: (False, False, 1)}   # EXIF orientation: (flip ud, flip lr, rot90 k)
+
+
+def _orient(arr: np.ndarray, orientation: int) -> np.ndarray:
+    """Apply an EXIF orientation to an array the way ``ImageOps.exif_transpose`` does to a picture."""
+    if orientation not in _ORIENT:
+        return arr
+    ud, lr, k = _ORIENT[orientation]
+    if ud:
+        arr = arr[::-1]
+    if lr:
+        arr = arr[:, ::-1]
+    return np.rot90(arr, k) if k else arr
+
+
+def _resize(arr: np.ndarray, max_side: int | None) -> np.ndarray:
+    """Shrink float channels with Lanczos so the longest side is at most ``max_side``, as ``thumbnail`` does."""
+    h, w = arr.shape[:2]
+    if not max_side or max(h, w) <= max_side:
+        return arr
+    scale = max_side / max(h, w)
+    size = (max(1, round(w * scale)), max(1, round(h * scale)))
+    chans = [np.asarray(Image.fromarray(arr[..., i].astype(np.float32), "F").resize(size, Image.Resampling.LANCZOS))
+             for i in range(arr.shape[2])]
+    return np.stack(chans, -1).astype(float)
+
+
+def _load_precise(source, max_side, alpha: bool, wide: bool) -> np.ndarray | None:
+    """16-bit PNGs and Radiance HDR pictures, read without Pillow's 8-bit limit; ``None`` for other files."""
+    try:
+        with open(source, "rb") as f:
+            head = f.read(32)
+            kind = "hdr" if is_hdr(head) else "png16" if head.startswith(b"\x89PNG") and len(head) > 24 and head[24] == 16 else None
+            if kind is None:
+                return None
+            data = head + f.read()
+    except (TypeError, AttributeError):   # not a path (a file object): leave it to Pillow
+        return None
+    try:
+        if kind == "hdr":
+            lin = read_hdr(data)
+            icc, orientation = None, 1
+            rgb, a = encode_srgb(tone_map(lin)), None
+        else:
+            info = png_info(data)
+            if info["width"] * info["height"] > 2 * (Image.MAX_IMAGE_PIXELS or float("inf")):
+                raise Image.DecompressionBombError(f"{info['width']} x {info['height']} pixels is too many")
+            if info["interlaced"]:
+                return None   # Pillow reads it, in 8 bits
+            px, icc = read_png(data)
+            with Image.open(io.BytesIO(data)) as opened:
+                orientation = opened.getexif().get(0x0112, 1)
+            ch = px.shape[2]
+            rgb = np.repeat(px[..., :1], 3, -1) if ch in (1, 2) else px[..., :3]
+            a = px[..., -1] if ch in (2, 4) else None
+    except ValueError as e:
+        raise OSError(f"could not read {source}: {e}") from e
+    if icc:
+        profile = matrix_profile(icc)
+        if profile is None:
+            return None   # a profile only LittleCMS can apply: Pillow's path, in 8 bits
+        if not profile.is_srgb():
+            rgb = profile.to_srgb(rgb)
+    arr = np.concatenate([rgb, a[..., None]], -1) if alpha and a is not None else rgb
+    arr = _resize(_orient(arr, orientation), max_side)
+    if wide:
+        return WideImage(np.clip(arr, *_RANGE))
+    return np.clip(arr, 0, 1)
 
 
 def to_uint8(img: np.ndarray) -> np.ndarray:
     return (np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8)
 
 
-def save_image(img: np.ndarray, path: str | Path) -> None:
+_PROFILE_TYPES = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff"}
+
+
+def save_image(img: np.ndarray, path: str | Path, depth: int = 8) -> None:
     """Save a float RGB or RGBA image; the format comes from the file extension.
 
-    Formats without transparency (such as JPEG) get RGBA images flattened onto white.
+    Formats without transparency (such as JPEG) get RGBA images flattened onto white. ``depth=16`` writes
+    a 16-bit PNG. A ``WideImage`` (from ``load_image(..., wide=True)`` or ``transfer(..., gamut="p3")``)
+    is written in Display P3 with the profile embedded, so colours beyond sRGB survive; PNG, JPEG, WebP
+    and TIFF can hold the profile.
     """
-    out = Image.fromarray(to_uint8(img))
-    if out.mode == "RGBA" and Path(path).suffix.lower() in (".jpg", ".jpeg", ".bmp"):
+    suffix = Path(path).suffix.lower()
+    if depth not in (8, 16):
+        raise ValueError("depth must be 8 or 16")
+    if depth == 16 and suffix != ".png":
+        raise ValueError("16-bit pictures are saved as PNG: use a .png file name")
+    is_wide = isinstance(img, WideImage)
+    if is_wide and suffix not in _PROFILE_TYPES:
+        raise ValueError(f"a wide-gamut picture needs a format that holds a colour profile ({', '.join(sorted(_PROFILE_TYPES))})")
+    arr = np.asarray(img, dtype=float)
+    icc = None
+    if is_wide:
+        colour = arr[..., :3] if arr.ndim == 3 else np.repeat(arr[..., None], 3, -1)
+        arr = np.concatenate([np.clip(to_display_p3(colour), 0, 1), arr[..., 3:] if arr.ndim == 3 else colour[..., :0]], -1)
+        icc = display_p3_profile()
+    if depth == 16:
+        Path(path).write_bytes(write_png16(arr, icc))
+        return
+    out = Image.fromarray(to_uint8(arr))
+    if out.mode == "RGBA" and suffix in (".jpg", ".jpeg", ".bmp"):
         flat = Image.new("RGB", out.size, (255, 255, 255))
         flat.paste(out, mask=out.getchannel("A"))
         out = flat
-    out.save(path)
+    if icc:
+        out.save(path, icc_profile=icc)
+    else:
+        out.save(path)
 
 
 _FRAME_TYPES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif"}

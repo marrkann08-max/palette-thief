@@ -440,6 +440,13 @@
      "default": {
       "value": "False"
      }
+    },
+    {
+     "name": "wide",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "False"
+     }
     }
    ]
   },
@@ -677,6 +684,13 @@
      "name": "path",
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": null
+    },
+    {
+     "name": "depth",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "8"
+     }
     }
    ]
   },

@@ -176,8 +176,8 @@ def cmd_extract(args) -> int:
     paths = _out_paths(args.out_dir, args.image, "." + _EXT[fmt]) if fmt else [None] * len(args.image)
 
     def one(i, image):
-        img = load_image(image, max_side=ANALYSIS_SIDE, alpha=True)
-        colours, shares = palette(img, args.colours, space=args.space, seed=args.seed, vivid=args.vivid)
+        img = load_image(image, max_side=ANALYSIS_SIDE, alpha=True, wide=getattr(args, "wide", False))
+        colours, shares = palette(img, args.colours, space=args.space, seed=args.seed, vivid=args.vivid, gamut=_gamut(args))
         _note_fewer(image, colours, args.colours)
         if fmt is None:
             if len(args.image) > 1:
@@ -201,8 +201,8 @@ def _extract_together(args) -> int:
     """One palette for a whole set of pictures, each counting equally."""
     if args.out_dir:
         raise ValueError("--together makes one palette: use -o for its file, not -d")
-    images = [load_image(image, max_side=ANALYSIS_SIDE, alpha=True) for image in args.image]
-    colours, shares = palette(images, args.colours, space=args.space, seed=args.seed, vivid=args.vivid)
+    images = [load_image(image, max_side=ANALYSIS_SIDE, alpha=True, wide=getattr(args, "wide", False)) for image in args.image]
+    colours, shares = palette(images, args.colours, space=args.space, seed=args.seed, vivid=args.vivid, gamut=_gamut(args))
     fmt = _fmt_for(args.output, args.format)
     if fmt is None:
         print(_swatches(colours, shares))
@@ -274,11 +274,15 @@ def cmd_video(args) -> int:
     return 0
 
 
+def _gamut(args) -> str:
+    return "p3" if getattr(args, "wide", False) else "srgb"
+
+
 def _repaint(args, mode: str) -> int:
     if len(args.target) > 1 and not args.out_dir:
         raise ValueError("with several targets, use -d/--out-dir to name the folder for the results")
-    source = load_image(args.source, max_side=ANALYSIS_SIDE, alpha=True)
-    colours, shares = palette(source, args.colours, seed=args.seed, vivid=args.vivid)
+    source = load_image(args.source, max_side=ANALYSIS_SIDE, alpha=True, wide=getattr(args, "wide", False))
+    colours, shares = palette(source, args.colours, seed=args.seed, vivid=args.vivid, gamut=_gamut(args))
     print(_swatches(colours, shares))
     _note_fewer(args.source, colours, args.colours)
     if args.out_dir:
@@ -289,15 +293,15 @@ def _repaint(args, mode: str) -> int:
     def one(i, image):
         path = paths[i] or args.output
         _check_output(path, args, [args.source, *args.target])
-        target = load_image(image, max_side=args.max_size, alpha=True)
+        target = load_image(image, max_side=args.max_size, alpha=True, wide=getattr(args, "wide", False))
         if mode == "transfer":
             mask = None if args.only is None else colour_mask(target, args.only, tolerance=args.tolerance)
             result = transfer(target, colours, seed=args.seed, smooth=not args.no_smooth, strength=args.strength,
-                              source_shares=shares, match=args.match, lightness=args.lightness, gamut=args.gamut, mask=mask,
-                              spatial=args.spatial)
+                              source_shares=shares, match=args.match, lightness=args.lightness, mask=mask,
+                              gamut="p3" if getattr(args, "wide", False) else args.gamut, spatial=args.spatial)
         else:
             result = posterise(target, colours)
-        save_image(result, path)
+        save_image(result, path, depth=getattr(args, "depth", 8))
         if len(args.target) == 1:
             print(f"Saved {path}", file=sys.stderr)
         return path
@@ -361,6 +365,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="write one palette file per image into DIR, named after the image (json unless -f says otherwise)")
     ex.add_argument("--name", help="palette name used in css, scss, tailwind, gpl and svg output")
     ex.add_argument("--space", choices=["lab", "oklab", "rgb"], default="lab", help="colour space to cluster in (default: lab)")
+    ex.add_argument("--wide", action="store_true",
+                    help="keep colours beyond sRGB (Display P3 pictures, HDR): css, json and tokens output add Display P3 values")
     ex.set_defaults(func=cmd_extract)
 
     for name, mode, text in [("transfer", "transfer", "repaint TARGET in SOURCE's colours, keeping its shading"),
@@ -379,6 +385,10 @@ def build_parser() -> argparse.ArgumentParser:
                             help="repaint only the parts of TARGET near this colour (a hex code such as '#3a7bd5')")
             sp.add_argument("--tolerance", type=float, default=15.0, metavar="D",
                             help="with --only, how far from COLOUR still counts, as a CIELAB distance (default: 15)")
+            sp.add_argument("--wide", action="store_true",
+                            help="keep colours beyond sRGB: read wide-gamut pictures in full and save the result in Display P3")
+            sp.add_argument("--depth", type=int, choices=[8, 16], default=8,
+                            help="bits per channel of the result; 16 writes a 16-bit PNG (default: 8)")
         else:
             sp.set_defaults(no_smooth=False, strength=1.0, match="transport", lightness=0.5, gamut="map", only=None, spatial=0.0)
         common(sp)
