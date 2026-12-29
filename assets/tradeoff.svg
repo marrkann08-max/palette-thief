@@ -1,60 +1,76 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 430" width="720" height="430" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 470" width="760" height="470" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12">
 <title>Colour distance to the source against structure kept, for each recolouring method</title>
-<rect width="720" height="430" fill="#ffffff"/>
-<line x1="64.0" x2="64.0" y1="40" y2="374" stroke="#ececec"/>
-<text x="64.0" y="392" text-anchor="middle" fill="#666666">0</text>
-<line x1="152.0" x2="152.0" y1="40" y2="374" stroke="#ececec"/>
-<text x="152.0" y="392" text-anchor="middle" fill="#666666">2</text>
-<line x1="240.0" x2="240.0" y1="40" y2="374" stroke="#ececec"/>
-<text x="240.0" y="392" text-anchor="middle" fill="#666666">4</text>
-<line x1="328.0" x2="328.0" y1="40" y2="374" stroke="#ececec"/>
-<text x="328.0" y="392" text-anchor="middle" fill="#666666">6</text>
-<line x1="416.0" x2="416.0" y1="40" y2="374" stroke="#ececec"/>
-<text x="416.0" y="392" text-anchor="middle" fill="#666666">8</text>
-<line x1="504.0" x2="504.0" y1="40" y2="374" stroke="#ececec"/>
-<text x="504.0" y="392" text-anchor="middle" fill="#666666">10</text>
-<line x1="592.0" x2="592.0" y1="40" y2="374" stroke="#ececec"/>
-<text x="592.0" y="392" text-anchor="middle" fill="#666666">12</text>
-<line x1="680.0" x2="680.0" y1="40" y2="374" stroke="#ececec"/>
-<text x="680.0" y="392" text-anchor="middle" fill="#666666">14</text>
-<line x1="64" x2="680" y1="374.0" y2="374.0" stroke="#ececec"/>
-<text x="56" y="378.0" text-anchor="end" fill="#666666">0.70</text>
-<line x1="64" x2="680" y1="318.3" y2="318.3" stroke="#ececec"/>
-<text x="56" y="322.3" text-anchor="end" fill="#666666">0.75</text>
-<line x1="64" x2="680" y1="262.7" y2="262.7" stroke="#ececec"/>
-<text x="56" y="266.7" text-anchor="end" fill="#666666">0.80</text>
-<line x1="64" x2="680" y1="207.0" y2="207.0" stroke="#ececec"/>
-<text x="56" y="211.0" text-anchor="end" fill="#666666">0.85</text>
-<line x1="64" x2="680" y1="151.3" y2="151.3" stroke="#ececec"/>
-<text x="56" y="155.3" text-anchor="end" fill="#666666">0.90</text>
-<line x1="64" x2="680" y1="95.7" y2="95.7" stroke="#ececec"/>
-<text x="56" y="99.7" text-anchor="end" fill="#666666">0.95</text>
-<line x1="64" x2="680" y1="40.0" y2="40.0" stroke="#ececec"/>
-<text x="56" y="44.0" text-anchor="end" fill="#666666">1.00</text>
-<text x="372" y="416" text-anchor="middle" fill="#191919">Colour distance to the source photo (lower is closer)</text>
-<text transform="translate(18 207) rotate(-90)" text-anchor="middle" fill="#191919">Structure kept, SSIM (higher is better)</text>
-<text x="64" y="24" fill="#191919" font-weight="600">Better is up and to the left</text>
-<polyline points="676.2,40.0 474.8,60.1 326.4,95.0 236.4,204.3" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
-<circle cx="676.2" cy="40.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="474.8" cy="60.1" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<text x="466.8" y="50.1" text-anchor="end" fill="#666666" font-size="11">strength 0.5</text>
-<circle cx="326.4" cy="95.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<text x="316.4" y="99.0" text-anchor="end" fill="#666666" font-size="11">default</text>
-<circle cx="236.4" cy="204.3" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<text x="226.4" y="208.3" text-anchor="end" fill="#666666" font-size="11">lightness 1</text>
-<text x="240.4" y="226.3" fill="#191919" font-weight="600">Palette Thief</text>
-<polyline points="676.2,40.0 448.2,89.0 306.2,182.3" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round"/>
-<circle cx="676.2" cy="40.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="448.2" cy="89.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<text x="457.2" y="106.0" text-anchor="start" fill="#666666" font-size="11">50%</text>
-<circle cx="306.2" cy="182.3" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<text x="296.2" y="186.3" text-anchor="end" fill="#666666" font-size="11">100%</text>
-<text x="310.2" y="204.3" fill="#191919" font-weight="600">Reinhard</text>
-<polyline points="676.2,40.0 402.9,149.5 192.5,340.0" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round"/>
-<circle cx="676.2" cy="40.0" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
-<circle cx="402.9" cy="149.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
-<text x="411.9" y="166.5" text-anchor="start" fill="#666666" font-size="11">50%</text>
-<circle cx="192.5" cy="340.0" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
-<text x="182.5" y="344.0" text-anchor="end" fill="#666666" font-size="11">100%</text>
-<text x="196.5" y="362.0" fill="#191919" font-weight="600">Histogram matching</text>
+<rect width="760" height="470" fill="#ffffff"/>
+<line x1="64.0" x2="64.0" y1="70" y2="414" stroke="#ececec"/>
+<text x="64.0" y="432" text-anchor="middle" fill="#666666">0</text>
+<line x1="157.7" x2="157.7" y1="70" y2="414" stroke="#ececec"/>
+<text x="157.7" y="432" text-anchor="middle" fill="#666666">2</text>
+<line x1="251.4" x2="251.4" y1="70" y2="414" stroke="#ececec"/>
+<text x="251.4" y="432" text-anchor="middle" fill="#666666">4</text>
+<line x1="345.1" x2="345.1" y1="70" y2="414" stroke="#ececec"/>
+<text x="345.1" y="432" text-anchor="middle" fill="#666666">6</text>
+<line x1="438.9" x2="438.9" y1="70" y2="414" stroke="#ececec"/>
+<text x="438.9" y="432" text-anchor="middle" fill="#666666">8</text>
+<line x1="532.6" x2="532.6" y1="70" y2="414" stroke="#ececec"/>
+<text x="532.6" y="432" text-anchor="middle" fill="#666666">10</text>
+<line x1="626.3" x2="626.3" y1="70" y2="414" stroke="#ececec"/>
+<text x="626.3" y="432" text-anchor="middle" fill="#666666">12</text>
+<line x1="720.0" x2="720.0" y1="70" y2="414" stroke="#ececec"/>
+<text x="720.0" y="432" text-anchor="middle" fill="#666666">14</text>
+<line x1="64" x2="720" y1="414.0" y2="414.0" stroke="#ececec"/>
+<text x="56" y="418.0" text-anchor="end" fill="#666666">0.60</text>
+<line x1="64" x2="720" y1="371.0" y2="371.0" stroke="#ececec"/>
+<text x="56" y="375.0" text-anchor="end" fill="#666666">0.65</text>
+<line x1="64" x2="720" y1="328.0" y2="328.0" stroke="#ececec"/>
+<text x="56" y="332.0" text-anchor="end" fill="#666666">0.70</text>
+<line x1="64" x2="720" y1="285.0" y2="285.0" stroke="#ececec"/>
+<text x="56" y="289.0" text-anchor="end" fill="#666666">0.75</text>
+<line x1="64" x2="720" y1="242.0" y2="242.0" stroke="#ececec"/>
+<text x="56" y="246.0" text-anchor="end" fill="#666666">0.80</text>
+<line x1="64" x2="720" y1="199.0" y2="199.0" stroke="#ececec"/>
+<text x="56" y="203.0" text-anchor="end" fill="#666666">0.85</text>
+<line x1="64" x2="720" y1="156.0" y2="156.0" stroke="#ececec"/>
+<text x="56" y="160.0" text-anchor="end" fill="#666666">0.90</text>
+<line x1="64" x2="720" y1="113.0" y2="113.0" stroke="#ececec"/>
+<text x="56" y="117.0" text-anchor="end" fill="#666666">0.95</text>
+<line x1="64" x2="720" y1="70.0" y2="70.0" stroke="#ececec"/>
+<text x="56" y="74.0" text-anchor="end" fill="#666666">1.00</text>
+<text x="392" y="456" text-anchor="middle" fill="#191919">Colour distance to the source photo (lower is closer)</text>
+<text transform="translate(18 242) rotate(-90)" text-anchor="middle" fill="#191919">Structure kept, SSIM (higher is better)</text>
+<text x="64" y="26" fill="#191919" font-weight="600">Better is up and to the left</text>
+<text x="64" y="404" fill="#666666" font-size="11" dx="650" text-anchor="end">Each line runs from full strength (lowest point) through 50% to the untouched photo (top right)</text>
+<line x1="64" x2="80" y1="48" y2="48" stroke="#257de0" stroke-width="3"/>
+<text x="85" y="52" fill="#191919">Palette Thief</text>
+<line x1="185" x2="201" y1="48" y2="48" stroke="#f47230" stroke-width="3"/>
+<text x="206" y="52" fill="#191919">Reinhard</text>
+<line x1="271" x2="287" y1="48" y2="48" stroke="#00b894" stroke-width="3"/>
+<text x="292" y="52" fill="#191919">Histogram matching</text>
+<line x1="427" x2="443" y1="48" y2="48" stroke="#f2a600" stroke-width="3"/>
+<text x="448" y="52" fill="#191919">Monge-Kantorovich</text>
+<line x1="576" x2="592" y1="48" y2="48" stroke="#ee7fac" stroke-width="3"/>
+<text x="597" y="52" fill="#191919">Iterative distribution</text>
+<polyline points="715.9,70.0 501.5,85.6 343.3,112.6 247.4,197.2" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="715.9" cy="70.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="501.5" cy="85.6" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="493.5" y="75.6" text-anchor="end" fill="#666666" font-size="11">strength 0.5</text>
+<circle cx="343.3" cy="112.6" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="333.3" y="116.6" text-anchor="end" fill="#666666" font-size="11">default</text>
+<circle cx="247.4" cy="197.2" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="237.4" y="201.2" text-anchor="end" fill="#666666" font-size="11">lightness 1</text>
+<polyline points="715.9,70.0 473.2,107.9 322.0,179.9" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="715.9" cy="70.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="473.2" cy="107.9" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="322.0" cy="179.9" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<polyline points="715.9,70.0 425.0,154.6 200.9,301.7" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="715.9" cy="70.0" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="425.0" cy="154.6" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="200.9" cy="301.7" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<polyline points="715.9,70.0 458.9,111.2 287.9,190.0" fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="715.9" cy="70.0" r="5" fill="#f2a600" stroke="#ffffff" stroke-width="2"/>
+<circle cx="458.9" cy="111.2" r="5" fill="#f2a600" stroke="#ffffff" stroke-width="2"/>
+<circle cx="287.9" cy="190.0" r="5" fill="#f2a600" stroke="#ffffff" stroke-width="2"/>
+<polyline points="715.9,70.0 397.6,208.5 98.2,395.2" fill="none" stroke="#ee7fac" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="715.9" cy="70.0" r="5" fill="#ee7fac" stroke="#ffffff" stroke-width="2"/>
+<circle cx="397.6" cy="208.5" r="5" fill="#ee7fac" stroke="#ffffff" stroke-width="2"/>
+<circle cx="98.2" cy="395.2" r="5" fill="#ee7fac" stroke="#ffffff" stroke-width="2"/>
 </svg>

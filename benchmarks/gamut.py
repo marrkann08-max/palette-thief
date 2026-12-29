@@ -7,7 +7,7 @@ before they are turned back into RGB, and keeps those a screen can't show. Each 
 into range twice, by clipping each channel and by CSS Color 4's gamut mapping, and compared with
 the colour that was asked for: how far its hue moved (CIELAB's ΔH*, which weighs a turn by how
 colourful the colour is, so a near-grey's meaningless angle doesn't count), how far its lightness
-moved (ΔL*), and its overall difference (CIEDE2000). Writes the table into README.md between the
+moved (ΔL*), and its overall difference (CIEDE2000). Writes the table into BENCHMARKS.md between the
 <!-- photos:gamut --> markers.
 """
 from __future__ import annotations

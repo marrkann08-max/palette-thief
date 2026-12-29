@@ -5,7 +5,7 @@
 
 Scores every method on the 100 public-domain / CC0 photos listed in benchmarks/photo_set.json
 (downloaded from Wikimedia Commons once and checked by SHA-256), then writes the full tables
-to benchmarks/photos.md and the summary tables into README.md, between the
+to benchmarks/photos.md and the summary tables into BENCHMARKS.md (or README.md), between the
 <!-- photos:... --> markers, so the two can never disagree. The README figure,
 assets/photos.jpg, uses five photos from a fixed scikit-image release.
 """
@@ -175,6 +175,43 @@ def histogram_match(target, source):
     return lab_to_rgb(out)
 
 
+def pitie_idt(target, source, iters=20, seed=0):
+    """Pitié, Kokaram and Dahyot's iterative distribution transfer (2005, 2007): rotate the Lab colour
+    cloud at random, match each rotated axis's 1-D distribution to the source's, repeat. It converges
+    to the source's whole 3-D colour distribution (without their optional grain-reducing step)."""
+    rng = np.random.default_rng(seed)
+    t = rgb_to_lab(target).reshape(-1, 3).copy()
+    s = rgb_to_lab(source).reshape(-1, 3)
+    s = s[rng.choice(len(s), min(len(s), 50000), replace=False)]
+    q = np.linspace(0, 1, 512)
+    for _ in range(iters):
+        rot, _ = np.linalg.qr(rng.normal(size=(3, 3)))
+        tp, sp = t @ rot, s @ rot
+        for c in range(3):
+            tq, sq = np.quantile(tp[:, c], q), np.quantile(sp[:, c], q)
+            tq = np.maximum.accumulate(tq + np.arange(len(q)) * 1e-9)   # strictly increasing for interp
+            tp[:, c] = np.interp(tp[:, c], tq, sq)
+        t = tp @ rot.T
+    return lab_to_rgb(t.reshape(target.shape))
+
+
+def _sqrtm(m):
+    w, v = np.linalg.eigh((m + m.T) / 2)
+    return (v * np.sqrt(np.clip(w, 0, None))) @ v.T
+
+
+def mkl(target, source):
+    """Pitié and Kokaram's linear Monge-Kantorovich transfer (2007): the optimal-transport map between
+    two Gaussians fitted to the Lab colour clouds, so means and full covariances match."""
+    t, s = rgb_to_lab(target).reshape(-1, 3), rgb_to_lab(source).reshape(-1, 3)
+    mt, ms = t.mean(0), s.mean(0)
+    ct, cs = np.cov(t.T) + 1e-6 * np.eye(3), np.cov(s.T) + 1e-6 * np.eye(3)
+    rt = _sqrtm(ct)
+    rti = np.linalg.inv(rt)
+    tmap = rti @ _sqrtm(rt @ cs @ rt) @ rti
+    return lab_to_rgb(((t - mt) @ tmap.T + ms).reshape(target.shape))
+
+
 def ours(**options):
     def run(target, source):
         colours, shares = palette(source, 6)
@@ -197,10 +234,24 @@ TRANSFER_METHODS = {
     "Palette Thief at strength 0.5": ours(strength=0.5),
     "Palette Thief, not smoothed": ours(smooth=False),
     "Palette Thief 0.1 (pairing by lightness rank)": ours(match="rank", lightness=1),
+    "Palette Thief, pairing by lightness rank": ours(match="rank"),
+    "Palette Thief, gamut clipped": ours(gamut="clip"),
     "Reinhard colour transfer": reinhard,
     "Reinhard at 50%": blend(reinhard, 0.5),
     "Lab histogram matching": histogram_match,
     "Lab histogram matching at 50%": blend(histogram_match, 0.5),
+    "Monge-Kantorovich linear (Pitié 2007)": mkl,
+    "Monge-Kantorovich linear at 50%": blend(mkl, 0.5),
+    "Iterative distribution transfer (Pitié 2005)": pitie_idt,
+    "Iterative distribution transfer at 50%": blend(pitie_idt, 0.5),
+}
+# Rows that only take part in the ablation table, not the main comparison.
+ABLATION = {
+    "Palette Thief, pairing by lightness rank": "optimal transport → pairing by lightness rank",
+    "Palette Thief, not smoothed": "guided-filter smoothing → none",
+    "Palette Thief, gamut clipped": "gamut mapping → clipping",
+    "Palette Thief, lightness followed fully": "lightness 0.5 → 1 (follow the palette fully)",
+    "Palette Thief, lightness kept": "lightness 0.5 → 0 (keep the target's)",
 }
 
 
@@ -221,6 +272,17 @@ def ssim_lightness(a, b, r=3):
     mx, my = _box(x, r), _box(y, r)
     vx, vy, cxy = _box(x * x, r) - mx ** 2, _box(y * y, r) - my ** 2, _box(x * y, r) - mx * my
     return float((((2 * mx * my + c1) * (2 * cxy + c2)) / ((mx ** 2 + my ** 2 + c1) * (vx + vy + c2))).mean())
+
+
+def edges_kept(a, b):
+    """Correlation between the gradient magnitudes of two pictures' lightness: 1.0 means every edge is
+    where it was, as strong relative to the others."""
+    def grad(img):
+        L = rgb_to_lab(img)[..., 0]
+        gy, gx = np.gradient(L)
+        return np.hypot(gx, gy).ravel()
+    ga, gb = grad(a), grad(b)
+    return float(np.corrcoef(ga, gb)[0, 1])
 
 
 def grain(img):
@@ -411,31 +473,61 @@ def main():
             pairs.append((s, t))
     base = np.array([sliced_wasserstein(photos[t], photos[s]) for s, t in pairs])
     d0 = ci(base)
-    table = ["| Method | Colour distance to the source ↓ | Structure kept (SSIM) ↑ | Grain | Time per photo |",
-             "| --- | --- | --- | --- | --- |",
-             f"| (photo left as it is) | {d0[0]:.1f} ± {d0[1]:.1f} | 1.000 | 1.00× | |"]
-    scores = {}
+    table = ["| Method | Colour distance to the source ↓ | Structure kept (SSIM) ↑ | Edges kept ↑ | Grain | Time per photo (median) |",
+             "| --- | --- | --- | --- | --- | --- |",
+             f"| (photo left as it is) | {d0[0]:.1f} ± {d0[1]:.1f} | 1.000 | 1.000 | 1.00× | |"]
+    scores, per_pair, rows_by_name = {}, {}, {}
     for name, fn in TRANSFER_METHODS.items():
-        dist, struct, gr, ts = [], [], [], []
+        dist, struct, edge, gr, ts = [], [], [], [], []
         for s, t in pairs:
             out, dt = timed(lambda: fn(photos[t], photos[s]), repeat=1)
             dist.append(sliced_wasserstein(out, photos[s]))
             struct.append(ssim_lightness(out, photos[t]))
+            edge.append(edges_kept(out, photos[t]))
             gr.append(grain(out) / grain(photos[t]))
             ts.append(dt)
-        (dm, dh), (sm, sh), gm = ci(dist), ci(struct), float(np.mean(gr))
+        (dm, dh), (sm, sh), (em, eh), gm = ci(dist), ci(struct), ci(edge), float(np.mean(gr))
         label = f"**{name}**" if name == OURS else name
-        table.append(f"| {label} | {dm:.1f} ± {dh:.1f} | {sm:.3f} ± {sh:.3f} | {gm:.2f}× | {np.mean(ts):.2f} s |")
+        row = f"| {label} | {dm:.1f} ± {dh:.1f} | {sm:.3f} ± {sh:.3f} | {em:.3f} ± {eh:.3f} | {gm:.2f}× | {np.median(ts):.2f} s |"
+        rows_by_name[name] = row
+        if name not in ABLATION or name in ("Palette Thief, not smoothed", "Palette Thief, lightness followed fully",
+                                            "Palette Thief, lightness kept"):
+            table.append(row)
         scores[name] = (dm, sm)
-        print(f"recolouring: {name}: {dm:.1f} {sm:.3f} {gm:.2f}", file=sys.stderr, flush=True)
+        per_pair[name] = {"distance": dist, "ssim": struct, "edges": edge, "grain": gr, "seconds": ts}
+        print(f"recolouring: {name}: {dm:.1f} {sm:.3f} {em:.3f} {gm:.2f}", file=sys.stderr, flush=True)
     readme["recolouring"] = table
+
+    # Ablation: switch off one part of the default at a time, with each change's paired confidence interval.
+    ab = ["| Change from the default | Colour distance ↓ | Structure kept (SSIM) ↑ | Edges kept ↑ | Grain |",
+          "| --- | --- | --- | --- | --- |"]
+    base_pp = per_pair[OURS]
+    for name, what in ABLATION.items():
+        cells = []
+        for key, fmt in (("distance", "{:+.2f}"), ("ssim", "{:+.3f}"), ("edges", "{:+.3f}"), ("grain", "{:+.2f}×")):
+            diff = np.array(per_pair[name][key]) - np.array(base_pp[key])
+            m, h = ci(diff)
+            sig = "" if abs(m) > h else " (n.s.)"
+            cells.append(fmt.format(m) + f" ± {h:.{3 if key in ('ssim', 'edges') else 2}f}{sig}")
+        ab.append(f"| {what} | " + " | ".join(cells) + " |")
+    readme["ablation"] = ab
+    import json as _json
+    (ROOT / "docs" / "results.json").write_text(_json.dumps({
+        "pairs": [[entries[s][0]["title"], entries[t][0]["title"]] for s, t in pairs],
+        "baseline_distance": base.tolist(), "methods": per_pair, "default": OURS,
+        "environment": env,
+    }), encoding="utf-8")
     start = (d0[0], 1.0, "", "")
     sc = lambda name, label, where: (*scores[name], label, where)   # noqa: E731
     tradeoff_svg({
         "Palette Thief": [start, sc("Palette Thief at strength 0.5", "strength 0.5", "above"), sc(OURS, "default", "left"),
                           sc("Palette Thief, lightness followed fully", "lightness 1", "left")],
-        "Reinhard": [start, sc("Reinhard at 50%", "50%", "right"), sc("Reinhard colour transfer", "100%", "left")],
-        "Histogram matching": [start, sc("Lab histogram matching at 50%", "50%", "right"), sc("Lab histogram matching", "100%", "left")],
+        "Reinhard": [start, sc("Reinhard at 50%", "", ""), sc("Reinhard colour transfer", "", "")],
+        "Histogram matching": [start, sc("Lab histogram matching at 50%", "", ""), sc("Lab histogram matching", "", "")],
+        "Monge-Kantorovich": [start, sc("Monge-Kantorovich linear at 50%", "", ""),
+                              sc("Monge-Kantorovich linear (Pitié 2007)", "", "")],
+        "Iterative distribution": [start, sc("Iterative distribution transfer at 50%", "", ""),
+                                   sc("Iterative distribution transfer (Pitié 2005)", "", "")],
     }, ROOT / "assets" / "tradeoff.svg")
     md += ["", "## Recolouring", "",
            f"{len(pairs)} pairs of photos drawn at random (seed 0): the target is repainted in the source's colours. "
@@ -444,10 +536,14 @@ def main():
            "as the sliced Wasserstein distance between their Lab colour distributions.",
            "- **Structure kept** (higher is better): SSIM between the result's lightness and the original's, in 7 × 7 windows. "
            "1.0 means the shading and edges are untouched.",
+           "- **Edges kept** (higher is better): correlation between the gradient magnitudes of the result's lightness and "
+           "the original's.",
            "- **Grain**: fine detail in the result's lightness as a multiple of the original's (1.0 = unchanged).", "",
            "Every method can be dialled back (Palette Thief with `strength` or `lightness`, the others by mixing their result "
            "with the original), so compare methods at similar structure, not only at full strength.", "",
-           *table]
+           *table, "", "### Ablation", "",
+           "Each row switches off one part of the default and reports the change in each score, averaged over the same "
+           "pairs, with a 95% bootstrap interval; (n.s.) marks a change smaller than its interval.", "", *ab]
 
     # ---------- speed and memory ----------
     rows, _ = scale_test(fetch("astronaut"))
@@ -470,11 +566,12 @@ def tradeoff_svg(curves: dict[str, list[tuple[float, float, str, str]]], path: P
 
     ``curves`` maps a method to its settings as (distance, ssim, label, where), from gentlest to
     strongest; ``where`` puts the label "left", "right" (below the point) or "above" (to its left), away from the lines.
-    Colours are the first three slots of a colour-blind-checked categorical order; every line is
-    labelled at its end, so colour never carries the identity alone.
+    Colours are the first five slots of a colour-blind-checked categorical order (validated for
+    adjacent lines). The legend names every line, so colour never carries the identity alone; only the
+    first method's settings are labelled on the chart, and a note explains the others' points.
     """
-    colours = ["#257de0", "#f47230", "#00b894"]
-    W, H, left, right, top, bottom = 720, 430, 64, 40, 40, 56
+    colours = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"]
+    W, H, left, right, top, bottom = 760, 470, 64, 40, 70, 56
     xs = [d for c in curves.values() for d, *_ in c]
     ys = [q for c in curves.values() for _, q, *_ in c]
     x0, x1 = 0, np.ceil(max(xs) / 2) * 2
@@ -495,8 +592,15 @@ def tradeoff_svg(curves: dict[str, list[tuple[float, float, str, str]]], path: P
             'Colour distance to the source photo (lower is closer)</text>',
             f'<text transform="translate(18 {(top + H - bottom) / 2:.0f}) rotate(-90)" text-anchor="middle" fill="#191919">'
             'Structure kept, SSIM (higher is better)</text>',
-            f'<text x="{left}" y="{top - 16}" fill="#191919" font-weight="600">Better is up and to the left</text>']
-    for (name, pts), colour in zip(curves.items(), colours):
+            f'<text x="{left}" y="{top - 44}" fill="#191919" font-weight="600">Better is up and to the left</text>',
+            f'<text x="{left}" y="{H - bottom - 10}" fill="#666666" font-size="11" dx="{W - left - right - 6}" text-anchor="end">'
+            'Each line runs from full strength (lowest point) through 50% to the untouched photo (top right)</text>']
+    lx = left
+    for name, colour in zip(curves, colours):   # legend
+        out.append(f'<line x1="{lx}" x2="{lx + 16}" y1="{top - 22}" y2="{top - 22}" stroke="{colour}" stroke-width="3"/>')
+        out.append(f'<text x="{lx + 21}" y="{top - 18}" fill="#191919">{name}</text>')
+        lx += 30 + 7 * len(name)
+    for pts, colour in zip(curves.values(), colours):
         line = " ".join(f"{X(d):.1f},{Y(q):.1f}" for d, q, *_ in pts)
         out.append(f'<polyline points="{line}" fill="none" stroke="{colour}" stroke-width="2" stroke-linejoin="round"/>')
         for d, q, label, where in pts:
@@ -505,25 +609,29 @@ def tradeoff_svg(curves: dict[str, list[tuple[float, float, str, str]]], path: P
             if label:
                 out.append(f'<text x="{X(d) + dx:.1f}" y="{Y(q) + dy:.1f}" text-anchor="{anchor}" fill="#666666" '
                            f'font-size="11">{label}</text>')
-        d, q, *_ = pts[-1]
-        out.append(f'<text x="{X(d) + 4:.1f}" y="{Y(q) + 22:.1f}" fill="#191919" font-weight="600">{name}</text>')
     out.append("</svg>")
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
+REPORT_FILES = ("README.md", "BENCHMARKS.md")
+
+
 def fill_readme(blocks: dict[str, list[str]]) -> None:
-    """Replace the text between <!-- photos:NAME --> and <!-- /photos:NAME --> in README.md."""
-    path = ROOT / "README.md"
-    text = path.read_text(encoding="utf-8")
+    """Replace the text between <!-- photos:NAME --> and <!-- /photos:NAME -->.
+
+    Each block lives in exactly one of README.md (the summary) and BENCHMARKS.md (the full report).
+    """
+    texts = {name: (ROOT / name).read_text(encoding="utf-8") for name in REPORT_FILES if (ROOT / name).exists()}
     for name, lines in blocks.items():
         start, end = f"<!-- photos:{name} -->", f"<!-- /photos:{name} -->"
-        if text.count(start) != 1 or text.count(end) != 1:
-            raise SystemExit(f"README.md needs exactly one {start} ... {end} pair")
-        before, rest = text.split(start)
+        homes = [f for f, t in texts.items() if t.count(start) == 1 and t.count(end) == 1]
+        if len(homes) != 1 or sum(t.count(start) for t in texts.values()) != 1:
+            raise SystemExit(f"exactly one of {', '.join(REPORT_FILES)} needs one {start} ... {end} pair")
+        before, rest = texts[homes[0]].split(start)
         _, after = rest.split(end)
-        text = before + start + "\n" + "\n".join(lines) + "\n" + end + after
-    path.write_text(text, encoding="utf-8")
-
+        texts[homes[0]] = before + start + "\n" + "\n".join(lines) + "\n" + end + after
+    for name, text in texts.items():
+        (ROOT / name).write_text(text, encoding="utf-8")
 
 if __name__ == "__main__":
     main()
