@@ -138,7 +138,8 @@ def _repaint(args, mode: str) -> int:
     def one(image):
         target = load_image(image, max_side=args.max_size, alpha=True)
         if mode == "transfer":
-            result = transfer(target, colours, seed=args.seed, smooth=not args.no_smooth, strength=args.strength)
+            result = transfer(target, colours, seed=args.seed, smooth=not args.no_smooth, strength=args.strength,
+                              source_shares=shares, match=args.match)
         else:
             result = posterise(target, colours)
         path = _out_path(args.out_dir, image, ".png") if args.out_dir else args.output
@@ -198,8 +199,12 @@ def build_parser() -> argparse.ArgumentParser:
                             help="skip the edge-aware smoothing of colour shifts (faster, but grainier)")
             sp.add_argument("--strength", type=_strength, default=1.0, metavar="S",
                             help="how far to move towards the palette, from 0 (unchanged) to 1 (full, the default)")
+            sp.add_argument("--match", choices=["transport", "spread", "lightness"], default="transport",
+                            help="how target colours are paired with the palette: transport (optimal transport, weighted by how "
+                                 "much of each picture a colour covers; the default), spread (the same, but a colour can split "
+                                 "across several; closest to the source), lightness (darkest with darkest; the gentlest)")
         else:
-            sp.set_defaults(no_smooth=False, strength=1.0)
+            sp.set_defaults(no_smooth=False, strength=1.0, match="transport")
         common(sp)
         sp.set_defaults(func=lambda a, m=mode: _repaint(a, m))
 

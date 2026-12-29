@@ -80,6 +80,19 @@ def test_transfer_strength_flag(tmp_path):
         main(["transfer", "scene:neon", "scene:sunset", "--strength", "2"])
 
 
+@pytest.mark.parametrize("match", ["transport", "spread", "lightness"])
+def test_transfer_match_flag(tmp_path, match):
+    out = tmp_path / f"{match}.png"
+    assert main(["transfer", "scene:neon", "scene:sunset", "-o", str(out), "--match", match, "-k", "4"]) == 0
+    assert Image.open(out).size == (480, 320)
+
+
+def test_transfer_match_flag_rejects_unknown(capsys):
+    with pytest.raises(SystemExit):
+        main(["transfer", "scene:neon", "scene:sunset", "--match", "closest"])
+    assert "invalid choice" in capsys.readouterr().err
+
+
 def test_batch_transfer_into_a_folder(tmp_path, capsys):
     out = tmp_path / "out"
     assert main(["transfer", "scene:sunset", "scene:forest", "scene:neon", "-d", str(out), "-k", "4"]) == 0
