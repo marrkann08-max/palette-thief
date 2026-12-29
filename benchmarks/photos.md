@@ -10,15 +10,15 @@ Each method's palette redraws the photo: every pixel takes its closest palette c
 
 | Method | 6 colours | 10 colours | Palette Thief closer on (6 / 10) | Time per photo |
 | --- | --- | --- | --- | --- |
-| scikit-learn KMeans in Lab | **5.42 ± 0.32** | **4.27 ± 0.25** | 44% / 40% | 38 ms |
-| **Palette Thief (k-means++ in Lab)** | 5.48 ± 0.33 | 4.31 ± 0.25 |  | 54 ms |
+| scikit-learn KMeans in Lab | **5.42 ± 0.32** | **4.27 ± 0.25** | 44% / 40% | 52 ms |
+| **Palette Thief (k-means++ in Lab)** | 5.48 ± 0.33 | 4.31 ± 0.25 |  | 53 ms |
 | scikit-learn KMeans in RGB | 5.58 ± 0.35 | 4.43 ± 0.28 | 60% / 68% | 11 ms |
 | Palette Thief, clustering in RGB | 5.59 ± 0.34 | 4.48 ± 0.28 | 63% / 71% | 56 ms |
-| Palette Thief, clustering in OKLab | 5.70 ± 0.35 | 4.53 ± 0.28 | 73% / 81% | 60 ms |
-| Pillow fast octree | 6.03 ± 0.35 | 4.86 ± 0.29 | 90% / 97% | 10 ms |
-| Pillow median cut | 6.57 ± 0.34 | 5.29 ± 0.31 | 97% / 100% | 122 ms |
-| colorthief (modified median cut) | 7.57 ± 0.37 | 5.83 ± 0.29 | 100% / 100% | 343 ms |
-| Pillow maximum coverage | 12.50 ± 0.69 | 9.87 ± 0.59 | 100% / 100% | 56 ms |
+| Palette Thief, clustering in OKLab | 5.70 ± 0.35 | 4.53 ± 0.28 | 73% / 81% | 58 ms |
+| Pillow fast octree | 6.03 ± 0.35 | 4.86 ± 0.29 | 90% / 97% | 9 ms |
+| Pillow median cut | 6.57 ± 0.34 | 5.29 ± 0.31 | 97% / 100% | 142 ms |
+| colorthief (modified median cut) | 7.57 ± 0.37 | 5.83 ± 0.29 | 100% / 100% | 310 ms |
+| Pillow maximum coverage | 12.50 ± 0.69 | 9.87 ± 0.59 | 100% / 100% | 65 ms |
 
 Per photo, 6 colours:
 
@@ -133,18 +133,21 @@ Per photo, 6 colours:
 - **Structure kept** (higher is better): SSIM between the result's lightness and the original's, in 7 × 7 windows. 1.0 means the shading and edges are untouched.
 - **Grain**: fine detail in the result's lightness as a multiple of the original's (1.0 = unchanged).
 
-Lowering Palette Thief's strength moves along the trade-off: less colour change, more of the photo kept.
+Every method can be dialled back (Palette Thief with `strength` or `lightness`, the others by mixing their result with the original), so compare methods at similar structure, not only at full strength.
 
 | Method | Colour distance to the source ↓ | Structure kept (SSIM) ↑ | Grain | Time per photo |
 | --- | --- | --- | --- | --- |
 | (photo left as it is) | 13.7 ± 1.1 | 1.000 | 1.00× | |
-| **Palette Thief transfer (smoothed)** | 7.8 ± 0.9 | 0.917 ± 0.014 | 0.96× | 0.64 s |
-| Palette Thief at strength 0.75 | 8.6 ± 0.8 | 0.945 ± 0.011 | 0.97× | 0.64 s |
-| Palette Thief at strength 0.5 | 10.0 ± 0.8 | 0.969 ± 0.008 | 0.98× | 0.63 s |
-| Palette Thief at strength 0.25 | 11.7 ± 0.9 | 0.988 ± 0.005 | 0.99× | 0.68 s |
-| Palette Thief transfer, not smoothed | 7.7 ± 0.9 | 0.879 ± 0.016 | 1.05× | 0.28 s |
+| **Palette Thief (optimal transport)** | 5.8 ± 0.5 | 0.941 ± 0.016 | 0.95× | 0.77 s |
+| Palette Thief, lightness followed fully | 3.6 ± 0.4 | 0.843 ± 0.028 | 0.90× | 0.78 s |
+| Palette Thief, lightness kept | 9.0 ± 0.9 | 0.999 ± 0.001 | 1.00× | 0.78 s |
+| Palette Thief at strength 0.5 | 9.2 ± 0.7 | 0.974 ± 0.010 | 0.97× | 0.78 s |
+| Palette Thief, not smoothed | 5.6 ± 0.5 | 0.922 ± 0.017 | 0.98× | 0.37 s |
+| Palette Thief 0.1 (pairing by lightness rank) | 7.8 ± 0.9 | 0.917 ± 0.015 | 0.96× | 0.64 s |
 | Reinhard colour transfer | 5.1 ± 0.4 | 0.862 ± 0.026 | 0.99× | 0.19 s |
-| Lab histogram matching | 2.8 ± 0.3 | 0.731 ± 0.034 | 1.28× | 0.37 s |
+| Reinhard at 50% | 8.5 ± 0.6 | 0.947 ± 0.015 | 0.99× | 0.34 s |
+| Lab histogram matching | 2.8 ± 0.2 | 0.731 ± 0.033 | 1.28× | 0.38 s |
+| Lab histogram matching at 50% | 7.5 ± 0.6 | 0.897 ± 0.018 | 1.08× | 0.52 s |
 
 ## Speed and memory
 
@@ -152,7 +155,7 @@ The astronaut photo from scikit-image resized to each size; one run each, 6 colo
 
 | Image | `palette` | `posterise` | `transfer` |
 | --- | --- | --- | --- |
-| 600 × 400 (0.25 MP) | 0.09 s, 2 MiB | 0.12 s, 73 MiB | 0.40 s, 63 MiB |
-| 1200 × 800 (1 MP) | 0.09 s, 2 MiB | 0.58 s, 85 MiB | 1.39 s, 89 MiB |
-| 2400 × 1600 (4 MP) | 0.05 s, 2 MiB | 2.09 s, 117 MiB | 4.35 s, 159 MiB |
-| 4200 × 2800 (12 MP) | 0.09 s, 2 MiB | 6.65 s, 359 MiB | 12.23 s, 339 MiB |
+| 600 × 400 (0.25 MP) | 0.09 s, 2 MiB | 0.12 s, 73 MiB | 0.44 s, 63 MiB |
+| 1200 × 800 (1 MP) | 0.07 s, 2 MiB | 0.49 s, 85 MiB | 1.22 s, 89 MiB |
+| 2400 × 1600 (4 MP) | 0.05 s, 2 MiB | 1.97 s, 117 MiB | 4.18 s, 159 MiB |
+| 4200 × 2800 (12 MP) | 0.07 s, 2 MiB | 5.71 s, 359 MiB | 11.92 s, 339 MiB |

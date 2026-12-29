@@ -159,14 +159,32 @@ def histogram_match(target, source):
     return lab_to_rgb(out)
 
 
+def ours(**options):
+    def run(target, source):
+        colours, shares = palette(source, 6)
+        return transfer(target, colours, source_shares=shares, **options)
+    return run
+
+
+def blend(method, amount):
+    """Any method at part strength: the result mixed with the original in Lab."""
+    def run(target, source):
+        return lab_to_rgb((1 - amount) * rgb_to_lab(target) + amount * rgb_to_lab(method(target, source)))
+    return run
+
+
+OURS = "Palette Thief (optimal transport)"
 TRANSFER_METHODS = {
-    "Palette Thief transfer (smoothed)": lambda t, s: transfer(t, palette(s, 6)[0]),
-    "Palette Thief at strength 0.75": lambda t, s: transfer(t, palette(s, 6)[0], strength=0.75),
-    "Palette Thief at strength 0.5": lambda t, s: transfer(t, palette(s, 6)[0], strength=0.5),
-    "Palette Thief at strength 0.25": lambda t, s: transfer(t, palette(s, 6)[0], strength=0.25),
-    "Palette Thief transfer, not smoothed": lambda t, s: transfer(t, palette(s, 6)[0], smooth=False),
+    OURS: ours(),
+    "Palette Thief, lightness followed fully": ours(lightness=1),
+    "Palette Thief, lightness kept": ours(lightness=0),
+    "Palette Thief at strength 0.5": ours(strength=0.5),
+    "Palette Thief, not smoothed": ours(smooth=False),
+    "Palette Thief 0.1 (pairing by lightness rank)": ours(match="rank", lightness=1),
     "Reinhard colour transfer": reinhard,
+    "Reinhard at 50%": blend(reinhard, 0.5),
     "Lab histogram matching": histogram_match,
+    "Lab histogram matching at 50%": blend(histogram_match, 0.5),
 }
 
 
@@ -238,7 +256,7 @@ def figure(photos):
             d.rectangle([int(x), y + th + 2, int(x + sh * tw), y + th + 16], fill=tuple(u8(c)))
             x += sh * tw
         tile(photos[tgt], tw, y)
-        tile(transfer(photos[tgt], colours), tw * 2, y)
+        tile(transfer(photos[tgt], colours, source_shares=shares), tw * 2, y)
         tile(posterise(photos[tgt], colours), tw * 3, y)
         labels = [f"{src}: its 6 colours", f"{tgt}: original", f"{tgt} in {src} colours", f"{tgt}, {src}'s 6 colours only"]
         for i, text in enumerate(labels):
@@ -285,7 +303,7 @@ def main():
     readme = {}
 
     # ---------- palettes ----------
-    ours = "Palette Thief (k-means++ in Lab)"
+    ours_palette = "Palette Thief (k-means++ in Lab)"
     errs = {k: {} for k in (6, 10)}
     times = {k: {} for k in (6, 10)}
     for k in (6, 10):
@@ -305,14 +323,14 @@ def main():
         return f"**{text}**" if m == min(errs[k], key=lambda x: errs[k][x].mean()) else text
 
     def wins(m):
-        if m == ours:
+        if m == ours_palette:
             return ""
-        return " / ".join(f"{np.mean(errs[k][ours] < errs[k][m]):.0%}" for k in (6, 10))
+        return " / ".join(f"{np.mean(errs[k][ours_palette] < errs[k][m]):.0%}" for k in (6, 10))
 
     table = ["| Method | 6 colours | 10 colours | Palette Thief closer on (6 / 10) | Time per photo |",
              "| --- | --- | --- | --- | --- |"]
     for m in order:
-        label = f"**{m}**" if m == ours else m
+        label = f"**{m}**" if m == ours_palette else m
         table.append(f"| {label} | {cell(6, m)} | {cell(10, m)} | {wins(m)} | {times[6][m].mean() * 1000:.0f} ms |")
     readme["palettes"] = table
     md += ["## Palettes", "",
@@ -341,6 +359,7 @@ def main():
     table = ["| Method | Colour distance to the source ↓ | Structure kept (SSIM) ↑ | Grain | Time per photo |",
              "| --- | --- | --- | --- | --- |",
              f"| (photo left as it is) | {d0[0]:.1f} ± {d0[1]:.1f} | 1.000 | 1.00× | |"]
+    scores = {}
     for name, fn in TRANSFER_METHODS.items():
         dist, struct, gr, ts = [], [], [], []
         for s, t in pairs:
@@ -350,10 +369,19 @@ def main():
             gr.append(grain(out) / grain(photos[t]))
             ts.append(dt)
         (dm, dh), (sm, sh), gm = ci(dist), ci(struct), float(np.mean(gr))
-        label = f"**{name}**" if name.endswith("(smoothed)") else name
+        label = f"**{name}**" if name == OURS else name
         table.append(f"| {label} | {dm:.1f} ± {dh:.1f} | {sm:.3f} ± {sh:.3f} | {gm:.2f}× | {np.mean(ts):.2f} s |")
+        scores[name] = (dm, sm)
         print(f"recolouring: {name}: {dm:.1f} {sm:.3f} {gm:.2f}", file=sys.stderr, flush=True)
     readme["recolouring"] = table
+    start = (d0[0], 1.0, "", "")
+    sc = lambda name, label, where: (*scores[name], label, where)   # noqa: E731
+    tradeoff_svg({
+        "Palette Thief": [start, sc("Palette Thief at strength 0.5", "strength 0.5", "above"), sc(OURS, "default", "left"),
+                          sc("Palette Thief, lightness followed fully", "lightness 1", "left")],
+        "Reinhard": [start, sc("Reinhard at 50%", "50%", "right"), sc("Reinhard colour transfer", "100%", "left")],
+        "Histogram matching": [start, sc("Lab histogram matching at 50%", "50%", "right"), sc("Lab histogram matching", "100%", "left")],
+    }, ROOT / "assets" / "tradeoff.svg")
     md += ["", "## Recolouring", "",
            f"{len(pairs)} pairs of photos drawn at random (seed 0): the target is repainted in the source's colours. "
            "Three things matter, and they pull against each other:", "",
@@ -362,7 +390,8 @@ def main():
            "- **Structure kept** (higher is better): SSIM between the result's lightness and the original's, in 7 × 7 windows. "
            "1.0 means the shading and edges are untouched.",
            "- **Grain**: fine detail in the result's lightness as a multiple of the original's (1.0 = unchanged).", "",
-           "Lowering Palette Thief's strength moves along the trade-off: less colour change, more of the photo kept.", "",
+           "Every method can be dialled back (Palette Thief with `strength` or `lightness`, the others by mixing their result "
+           "with the original), so compare methods at similar structure, not only at full strength.", "",
            *table]
 
     # ---------- speed and memory ----------
@@ -378,6 +407,52 @@ def main():
     (ROOT / "benchmarks" / "photos.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     fill_readme(readme)
     figure({name: fetch(name) for name in FIGURE_PHOTOS})
+
+
+def tradeoff_svg(curves: dict[str, list[tuple[float, float, str, str]]], path: Path) -> None:
+    """Colour distance against structure kept, one line per method, as a static SVG.
+
+    ``curves`` maps a method to its settings as (distance, ssim, label, where), from gentlest to
+    strongest; ``where`` puts the label "left", "right" (below the point) or "above" (to its left), away from the lines.
+    Colours are the first three slots of a colour-blind-checked categorical order; every line is
+    labelled at its end, so colour never carries the identity alone.
+    """
+    colours = ["#257de0", "#f47230", "#00b894"]
+    W, H, left, right, top, bottom = 720, 430, 64, 40, 40, 56
+    xs = [d for c in curves.values() for d, *_ in c]
+    ys = [q for c in curves.values() for _, q, *_ in c]
+    x0, x1 = 0, np.ceil(max(xs) / 2) * 2
+    y0, y1 = np.floor(min(ys) * 20) / 20, 1.0
+    X = lambda v: left + (v - x0) / (x1 - x0) * (W - left - right)   # noqa: E731
+    Y = lambda v: top + (y1 - v) / (y1 - y0) * (H - top - bottom)    # noqa: E731
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
+           'font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12">',
+           '<title>Colour distance to the source against structure kept, for each recolouring method</title>',
+           f'<rect width="{W}" height="{H}" fill="#ffffff"/>']
+    for v in np.arange(x0, x1 + 1e-9, 2):
+        out.append(f'<line x1="{X(v):.1f}" x2="{X(v):.1f}" y1="{top}" y2="{H - bottom}" stroke="#ececec"/>')
+        out.append(f'<text x="{X(v):.1f}" y="{H - bottom + 18}" text-anchor="middle" fill="#666666">{v:g}</text>')
+    for v in np.arange(y0, y1 + 1e-9, 0.05):
+        out.append(f'<line x1="{left}" x2="{W - right}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" stroke="#ececec"/>')
+        out.append(f'<text x="{left - 8}" y="{Y(v) + 4:.1f}" text-anchor="end" fill="#666666">{v:.2f}</text>')
+    out += [f'<text x="{(left + W - right) / 2:.0f}" y="{H - 14}" text-anchor="middle" fill="#191919">'
+            'Colour distance to the source photo (lower is closer)</text>',
+            f'<text transform="translate(18 {(top + H - bottom) / 2:.0f}) rotate(-90)" text-anchor="middle" fill="#191919">'
+            'Structure kept, SSIM (higher is better)</text>',
+            f'<text x="{left}" y="{top - 16}" fill="#191919" font-weight="600">Better is up and to the left</text>']
+    for (name, pts), colour in zip(curves.items(), colours):
+        line = " ".join(f"{X(d):.1f},{Y(q):.1f}" for d, q, *_ in pts)
+        out.append(f'<polyline points="{line}" fill="none" stroke="{colour}" stroke-width="2" stroke-linejoin="round"/>')
+        for d, q, label, where in pts:
+            out.append(f'<circle cx="{X(d):.1f}" cy="{Y(q):.1f}" r="5" fill="{colour}" stroke="#ffffff" stroke-width="2"/>')
+            dx, dy, anchor = {"left": (-10, 4, "end"), "right": (9, 17, "start"), "above": (-8, -10, "end")}.get(where, (0, 0, ""))
+            if label:
+                out.append(f'<text x="{X(d) + dx:.1f}" y="{Y(q) + dy:.1f}" text-anchor="{anchor}" fill="#666666" '
+                           f'font-size="11">{label}</text>')
+        d, q, *_ = pts[-1]
+        out.append(f'<text x="{X(d) + 4:.1f}" y="{Y(q) + 22:.1f}" fill="#191919" font-weight="600">{name}</text>')
+    out.append("</svg>")
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
 def fill_readme(blocks: dict[str, list[str]]) -> None:
