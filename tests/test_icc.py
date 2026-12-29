@@ -2,9 +2,10 @@
 import struct
 
 import numpy as np
+import pytest
 from PIL import Image, ImageCms
 
-from palette_thief import load_image
+from palette_thief import PaletteThiefWarning, load_image
 from palette_thief.imageio import load_frames, to_srgb
 
 # Display P3 primaries, adapted to D50 as an ICC profile stores them.
@@ -75,7 +76,8 @@ def test_transparency_survives_conversion(tmp_path):
 def test_cmyk_and_greyscale_pictures_load_as_rgb(tmp_path):
     Image.new("CMYK", (4, 4), (0, 255, 255, 0)).save(tmp_path / "c.jpg")
     Image.new("L", (4, 4), 128).save(tmp_path / "g.png")
-    assert load_image(tmp_path / "c.jpg").shape == (4, 4, 3)
+    with pytest.warns(PaletteThiefWarning, match="CMYK"):   # no profile: converted naively, and said so
+        assert load_image(tmp_path / "c.jpg").shape == (4, 4, 3)
     assert np.allclose(load_image(tmp_path / "g.png") * 255, 128)
 
 
