@@ -73,7 +73,7 @@ def main():
         err = np.abs(np.array(ks) - truth)
         rows.append(f"| {name} | {np.mean(err == 0):.0%} | {np.mean(err <= 1):.0%} | {err.mean():.2f} |")
     photos.SIDE = 512
-    chosen = [choose_k(photos.read(path)) for _, path in load_set()]
+    chosen = [choose_k(photos.read(path)) for _, path in load_set("dev")]
     counts = np.bincount(chosen, minlength=13)
     spread = ", ".join(f"{k}: {counts[k]}" for k in range(1, 13) if counts[k])
     rows += ["", f"On {len(cases)} test pictures ({TRIALS} for each true count from 2 to 10, at two noise levels). "
