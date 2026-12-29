@@ -17,6 +17,7 @@ from .core import (
     rgb_to_lab,
     rgb_to_oklab,
     transfer,
+    transport_plan,
 )
 from .export import FORMATS, export, to_hex
 from .imageio import load_image, save_image
@@ -33,6 +34,7 @@ __all__ = [
     "delta_e",
     "export",
     "guided_filter",
+    "transport_plan",
     "kmeans",
     "lab_to_rgb",
     "load_image",

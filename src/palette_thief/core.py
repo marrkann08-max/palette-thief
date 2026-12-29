@@ -331,14 +331,153 @@ def _blended_shift(lab: np.ndarray, centres: np.ndarray, shift: np.ndarray) -> n
     return w @ shift
 
 
+_MATCHES = ("transport", "spread", "lightness")
+_LIGHTNESS_WEIGHT = 3.0   # in the matching cost, a step in lightness counts three times a step in hue
+
+
+def transport_plan(a: np.ndarray, b: np.ndarray, cost: np.ndarray) -> np.ndarray:
+    """Optimal transport between two small weighted sets: how much of ``a[i]`` goes to ``b[j]``.
+
+    ``a`` (n,) and ``b`` (m,) are non-negative masses (each is scaled to sum to 1), and
+    ``cost`` (n, m) is the price of moving one unit from i to j. Returns the plan (n, m)
+    whose rows sum to ``a`` and columns to ``b`` with the smallest total cost.
+
+    Solved exactly as a min-cost flow by successive shortest paths: repeatedly find the
+    cheapest way to move mass from a source with mass left to a sink with room left,
+    allowing earlier moves to be undone, and push as much as that path allows. Each step
+    empties a source, fills a sink or undoes a move, so palettes of a few dozen colours
+    take well under a millisecond per step.
+    """
+    a = np.maximum(np.asarray(a, dtype=float).reshape(-1), 0)
+    b = np.maximum(np.asarray(b, dtype=float).reshape(-1), 0)
+    cost = np.asarray(cost, dtype=float)
+    if a.sum() <= 0 or b.sum() <= 0 or cost.shape != (len(a), len(b)):
+        raise ValueError("transport_plan needs two non-empty sets of masses and a cost of shape (len(a), len(b))")
+    a, b = a / a.sum(), b / b.sum()
+    n, m = cost.shape
+    flow = np.zeros((n, m))
+    supply, room = a.copy(), b.copy()
+    tol = 1e-12
+    step = 1e-12 * (np.abs(cost).max() + 1)   # distance changes smaller than rounding error don't count
+    for _ in range(4 * (n + m) ** 2):
+        if supply.max() <= tol or room.max() <= tol:
+            break
+        # Bellman-Ford from every source with mass left. Forward moves i -> j cost cost[i, j];
+        # undoing part of an earlier move j -> i earns it back.
+        di = np.where(supply > tol, 0.0, np.inf)
+        dj = np.full(m, np.inf)
+        via_i = np.full(m, -1)   # dj[j] was reached from source via_i[j]
+        via_j = np.full(n, -1)   # di[i] was reached by undoing a move from sink via_j[i]
+        for _ in range(n + m + 1):
+            cand = di[:, None] + cost
+            best = cand.argmin(0)
+            new_dj = cand[best, np.arange(m)]
+            better_j = new_dj < dj - step
+            dj = np.where(better_j, new_dj, dj)
+            via_i = np.where(better_j, best, via_i)
+            back = np.where(flow > tol, dj[None, :] - cost, np.inf)
+            bj = back.argmin(1)
+            new_di = back[np.arange(n), bj]
+            better_i = new_di < di - step
+            if not better_i.any() and not better_j.any():
+                break
+            di = np.where(better_i, new_di, di)
+            via_j = np.where(better_i, bj, via_j)
+        open_j = np.where(room > tol, dj, np.inf)
+        j = int(open_j.argmin())
+        # Walk the path back to its source, noting the moves it makes and undoes.
+        path, push = [], room[j]
+        for _ in range(n + m):
+            i = int(via_i[j])
+            path.append((i, j, +1))
+            if via_j[i] < 0:
+                break
+            j = int(via_j[i])
+            path.append((i, j, -1))
+            push = min(push, flow[i, j])
+        else:
+            raise RuntimeError("transport_plan: shortest-path search did not reach a source")
+        push = min(push, supply[i])
+        for pi, pj, sign in path:
+            flow[pi, pj] += sign * push
+        supply[i] -= push
+        room[path[0][1]] -= push
+    return np.maximum(flow, 0)
+
+
+def _shift_function(lab_sample: np.ndarray, centres: np.ndarray, labels: np.ndarray, src: np.ndarray,
+                    shares: np.ndarray, match: str):
+    """Return f(lab (n, 3)) -> shift (n, 3): how far each pixel moves in Lab before smoothing."""
+    kt, k = len(centres), len(src)
+    if kt == 1 and match != "spread":
+        shift = src[np.argmax(shares)][None] - centres   # a one-colour target takes the palette's most common colour
+        return lambda lab: _blended_shift(lab, centres, shift)
+    if match == "lightness":
+        t_order, s_order = np.argsort(centres[:, 0]), np.argsort(src[:, 0])
+        ranks = np.round(np.arange(kt) * (k - 1) / (kt - 1)).astype(int)
+        shift = np.empty((kt, 3))
+        shift[t_order] = src[s_order[ranks]] - centres[t_order]
+        return lambda lab: _blended_shift(lab, centres, shift)
+
+    weight = np.array([_LIGHTNESS_WEIGHT, 1.0, 1.0])
+    cost = (((centres[:, None] - src[None]) ** 2) * weight).sum(-1)
+    plan = transport_plan(np.bincount(labels, minlength=kt) / len(labels), shares, cost)
+    if match == "transport":
+        shift = plan @ src / plan.sum(1, keepdims=True) - centres
+        return lambda lab: _blended_shift(lab, centres, shift)
+
+    # "spread": each cluster's pixels are shared out among the colours the plan sends them to,
+    # darker pixels to darker colours, along a smooth curve from the pixel's lightness rank in
+    # its cluster to a colour.
+    s_order = np.argsort(src[:, 0])
+    curves = []
+    for i in range(kt):
+        lightness = np.sort(lab_sample[labels == i, 0])
+        row = plan[i, s_order] / plan[i].sum()
+        edges = np.concatenate([[0.0], np.cumsum(row)])
+        keep = row > 1e-4
+        curves.append((lightness, ((edges[:-1] + edges[1:]) / 2)[keep], src[s_order][keep]))
+
+    def spread(lab):
+        d = _sq_dists(lab, centres)
+        w = np.exp(-(d - d.min(1, keepdims=True)) / 60.0)
+        w /= w.sum(1, keepdims=True)
+        out = np.zeros_like(lab)
+        for i, (lightness, at, colours) in enumerate(curves):
+            if len(at) == 1 or len(lightness) == 0:
+                colour = colours[:1]
+            else:
+                q = np.searchsorted(lightness, lab[:, 0]) / len(lightness)
+                colour = np.stack([np.interp(q, at, colours[:, c]) for c in range(3)], 1)
+            out += w[:, i:i + 1] * (colour - centres[i])
+        return out
+    return spread
+
+
 def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = None, seed: int = 0,
-             smooth: bool = True, strength: float = 1.0) -> np.ndarray:
+             smooth: bool = True, strength: float = 1.0, source_shares: np.ndarray | None = None,
+             match: str = "transport") -> np.ndarray:
     """Repaint ``target`` with another picture's palette, keeping its shading.
 
-    Cluster the target into the same number of colours, then pair its clusters
-    with the source colours by lightness (darkest with darkest, and so on),
-    and shift every pixel by its cluster's offset in Lab, so texture and
-    shading survive.
+    Cluster the target into the same number of colours, decide which palette
+    colour each cluster becomes, and shift every pixel by its cluster's offset
+    in Lab, so texture and shading survive.
+
+    ``match`` decides the pairing:
+
+    - ``"transport"`` (the default): optimal transport between the target's
+      clusters and the palette, weighted by how much of each picture every
+      colour covers (``source_shares``, from ``palette``; equal if not given).
+      A sky that fills half the target can't all become a colour that covers
+      5% of the source: it is shared out, and each cluster moves to the
+      average of the colours it receives. The cost of moving a cluster is its
+      Lab distance, with lightness counted three times, so shading order mostly
+      survives.
+    - ``"spread"``: the same plan, but a cluster sent to several colours is
+      spread across them by lightness instead of averaged. Closest to the
+      source's colours, at some cost to structure.
+    - ``"lightness"``: 0.1's pairing by lightness rank, darkest with darkest. The
+      gentlest change; ignores how much of each picture a colour covers.
 
     Each pixel's shift blends the shifts of its nearest clusters. On a noisy
     pixel that blend flickers, and a high-contrast palette turns the flicker
@@ -349,30 +488,35 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     guided filter, 2015), so memory stays small for large photos.
 
     ``strength`` scales every shift: 0 leaves the picture as it is, 1 moves each
-    cluster all the way to its palette colour. Values between trade colour
-    fidelity for the picture's own look (see benchmarks/photos.md).
+    cluster all the way. Values between trade colour fidelity for the
+    picture's own look (see benchmarks/photos.md).
     """
     if not 0 <= strength <= 1:
         raise ValueError("strength must be between 0 (unchanged) and 1 (full transfer)")
+    if match not in _MATCHES:
+        raise ValueError(f"match must be one of {', '.join(_MATCHES)}")
     sample = sample_pixels(target, seed=seed)
     target, alpha = _as_image(target)
     source_colours = _check_colours(source_colours)
     k = k or len(source_colours)
     if k != len(source_colours):
         raise ValueError("k must match the number of source colours")
-    # A target with fewer distinct colours than the palette gets fewer clusters,
-    # each paired with the palette colour at the same rank of lightness.
-    kt = min(k, len(_distinct(sample)[1]))
-    centres, _, _ = kmeans(rgb_to_lab(sample), kt, seed=seed)
-    src = rgb_to_lab(source_colours)
-    t_order, s_order = np.argsort(centres[:, 0]), np.argsort(src[:, 0])
-    if kt == 1:
-        shift = src[:1] - centres   # a one-colour target takes the palette's most common colour
+    if source_shares is None:
+        shares = np.full(k, 1 / k)
     else:
-        ranks = np.round(np.arange(kt) * (k - 1) / (kt - 1)).astype(int)
-        shift = np.empty((kt, 3))
-        shift[t_order] = src[s_order[ranks]] - centres[t_order]
-    shift = shift * strength
+        shares = np.asarray(source_shares, dtype=float).reshape(-1)
+        if len(shares) != k or not np.all(np.isfinite(shares)) or shares.min() < 0 or shares.sum() <= 0:
+            raise ValueError("source_shares must be one non-negative number per source colour, not all zero")
+        shares = shares / shares.sum()
+    # A target with fewer distinct colours than the palette gets fewer clusters.
+    kt = min(k, len(_distinct(sample)[1]))
+    lab_sample = rgb_to_lab(sample)
+    centres, labels, _ = kmeans(lab_sample, kt, seed=seed)
+    base = _shift_function(lab_sample, centres, labels, rgb_to_lab(source_colours), shares, match)
+
+    def shift_of(lab):
+        return base(lab) * strength
+
     h, w = target.shape[:2]
     out = np.empty_like(target)
 
@@ -380,13 +524,13 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
         flat, res = target.reshape(-1, 3), out.reshape(-1, 3)
         for i in range(0, len(flat), _CHUNK):
             lab = rgb_to_lab(flat[i:i + _CHUNK])
-            res[i:i + _CHUNK] = lab_to_rgb(lab + _blended_shift(lab, centres, shift))
+            res[i:i + _CHUNK] = lab_to_rgb(lab + shift_of(lab))
         return _with_alpha(out, alpha)
 
     s = max(1, -(-max(h, w) // _GUIDE_SIDE))
     small = rgb_to_lab(_shrink(target, s))
     hs, ws = small.shape[:2]
-    offset = _blended_shift(small.reshape(-1, 3), centres, shift).reshape(hs, ws, 3)
+    offset = shift_of(small.reshape(-1, 3)).reshape(hs, ws, 3)
     a, b = _guided_coeffs(small[..., 0] / 100, offset, max(2, round(min(hs, ws) / 100)), _GUIDE_EPS)
     band = max(1, _CHUNK // w)
     for y in range(0, h, band):
