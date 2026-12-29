@@ -37,6 +37,8 @@ def run():
         "colours": colours.tolist(), "shares": shares.tolist(), "k": 5,
         "image": {"rgb": image.tolist(), "h": image.shape[0], "w": image.shape[1]},
         "few": {"rgb": FEW[..., :3].tolist(), "alpha": FEW[..., 3].tolist(), "h": 12, "w": 12},
+        "plans": [{"a": rng.random(n).tolist(), "b": rng.random(m).tolist(), "cost": (rng.random((n, m)) * 100).tolist()}
+                  for n, m in [(1, 4), (5, 5), (6, 3), (9, 12)]],
     }
     res = subprocess.run(["node", str(ROOT / "tests" / "web" / "run.mjs")], input=json.dumps(job),
                          capture_output=True, text=True, encoding="utf-8", check=True)
@@ -75,11 +77,35 @@ def test_palette_finds_the_same_colours(run):
     assert abs(sum(out["palette"]["shares"]) - 1) < 1e-9
 
 
+# The two sides cluster with different random numbers. Python against itself with another seed
+# differs by about 1.2 on this picture, so the ports must agree to within that noise.
 @pytest.mark.parametrize("smooth, strength, key", [(True, 1, "transfer"), (False, 1, "transferRaw"), (True, 0.5, "transferHalf")])
 def test_transfer_looks_the_same(run, smooth, strength, key):
     _, out, _, _, image, colours, _ = run
     js = np.reshape(out[key], image.shape)
-    assert core.delta_e(js, transfer(image, colours, smooth=smooth, strength=strength), "ciede2000") < 1.0
+    assert core.delta_e(js, transfer(image, colours, smooth=smooth, strength=strength), "ciede2000") < 1.5
+
+
+def test_spread_with_shares_looks_the_same(run):
+    _, out, _, _, image, colours, shares = run
+    js = np.reshape(out["spread"], image.shape)
+    assert core.delta_e(js, transfer(image, colours, source_shares=shares, match="spread"), "ciede2000") < 1.5
+
+
+def test_transport_plans_match_exactly(run):
+    job, out, *_ = run
+    for problem, js in zip(job["plans"], out["plans"]):
+        py = core.transport_plan(problem["a"], problem["b"], np.array(problem["cost"]))
+        np.testing.assert_allclose(np.reshape(js, py.shape), py, atol=1e-12)
+
+
+@pytest.mark.parametrize("match", ["transport", "spread", "lightness"])
+def test_every_match_is_exact_when_the_clusters_are(run, match):
+    # FEW has three flat colours, so both sides find the same clusters and must agree exactly.
+    job, out, *_, colours, shares = run
+    js = np.reshape(out["fewMatches"][match], (12, 12, 3))
+    py = transfer(FEW, colours, source_shares=shares, match=match, smooth=False)
+    np.testing.assert_allclose(js, py[..., :3], atol=1e-6)
 
 
 def test_few_colours_and_transparency_match(run):
