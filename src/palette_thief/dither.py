@@ -165,7 +165,7 @@ def floyd_steinberg(lab: np.ndarray, pal: np.ndarray) -> np.ndarray:
     buf = np.zeros(((h + 1) * stride, 3))
     buf.reshape(h + 1, stride, 3)[:h, 1:w + 1] = lab
     lo, hi = pal.min(0), pal.max(0)
-    out = np.empty((h, w), dtype=np.intp)
+    out = np.full((h, w), -1, dtype=np.intp)
     ys_all = np.arange(h)
     for t in range(w + 2 * (h - 1)):
         y0, y1 = max(0, -(-(t - w + 1) // 2)), min(h - 1, t // 2)

@@ -55,7 +55,7 @@ def test_ordered_dithering_lines_up_across_bands(method, monkeypatch):
 def test_floyd_steinberg_diffuses_error_like_the_textbook_loop():
     # The wavefront order must give exactly what the plain pixel-by-pixel loop gives.
     rng = np.random.default_rng(5)
-    lab = rgb_to_lab(rng.random((9, 13, 3)))
+    lab = rgb_to_lab(rng.random((24, 31, 3)))
     pal = rgb_to_lab(PAL)
     h, w = lab.shape[:2]
     buf = np.zeros((h + 1, w + 2, 3))

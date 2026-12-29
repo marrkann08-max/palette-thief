@@ -58,6 +58,22 @@ def test_min_length_skips_a_flash():
     assert scene_cuts(frames, min_length=3) == [4]
 
 
+def test_soft_histogram_shares_each_pixel_between_neighbouring_bins():
+    from palette_thief.temporal import _chi_square, _histogram
+
+    step = np.array([100.0, 160.0, 160.0]) / 7          # bin centres sit at multiples of this from (0, -80, -80)
+    on_centre = np.array([0.0, -80.0, -80.0]) + step * [2, 3, 4]
+    halfway = on_centre + step * [0.5, 0, 0]
+    lab = np.stack([on_centre, halfway]).reshape(1, 2, 3)
+    h = _histogram(lab, np.array([[True, False]]))
+    assert h.sum() == pytest.approx(1) and h.max() == pytest.approx(1)
+    h2 = _histogram(lab, np.array([[False, True]]))
+    assert sorted(h2[h2 > 1e-12]) == pytest.approx([0.5, 0.5])
+    assert _chi_square(h, h) == 0
+    assert _chi_square(h, h2) == pytest.approx(0.5 * (0.25 / 1.5 + 0.25 / 0.5))
+    assert _histogram(lab, np.zeros((1, 2), bool)).sum() == 0
+
+
 def test_cut_options_are_checked():
     with pytest.raises(ValueError, match="threshold"):
         scene_cuts([np.zeros((4, 4, 3))], threshold=0)
