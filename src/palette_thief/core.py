@@ -9,6 +9,8 @@ Every image here is a float array of shape (height, width, 3) with values in [0,
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
 
 __all__ = [
@@ -309,7 +311,54 @@ _VIVID_CHROMA = 30.0   # a pixel of chroma 30 counts 2 ** (4 * vivid) times as m
 _VIVID_POWER = 4.0
 
 
-def palette(img: np.ndarray, k: int = 6, space: str = "lab", seed: int = 0, sample: int = 6000, vivid: float = 0.0):
+_AUTO_K_MAX = 12      # k="auto" looks at most this many colours
+_AUTO_DISTINCT = 0.06  # OKLab distance (3 just-noticeable differences): colours closer than this count as one shade
+_AUTO_MIN_SHARE = 0.01  # a colour covering less of the picture than this doesn't earn a slot
+
+
+def choose_k(img, k_max: int = _AUTO_K_MAX, distinct: float = _AUTO_DISTINCT, min_share: float = _AUTO_MIN_SHARE,
+             seed: int = 0, sample: int = 6000) -> int:
+    """How many colours a picture has that a person would tell apart.
+
+    Cluster the picture into ``k_max`` colours, then repeatedly merge the two closest
+    (weighted by how much of the picture each covers) while they are less than ``distinct``
+    apart in OKLab, and drop colours covering less than ``min_share``. What is left is the
+    count. OKLab rather than CIELAB, because CIELAB exaggerates differences between very dark
+    colours, so noise in a black area would count as several colours. On test pictures with a
+    known number of colours this finds it far more often than the knee of the error curve
+    (benchmarks/auto_k.py).
+    """
+    if k_max < 1 or distinct < 0 or not 0 <= min_share < 1:
+        raise ValueError("need k_max >= 1, distinct >= 0 and 0 <= min_share < 1")
+    px = _pooled_sample(img, sample, seed)
+    means, counts = _distinct(px)
+    if len(counts) <= k_max:
+        cols, share = rgb_to_oklab(means), counts / counts.sum()
+    else:
+        x = rgb_to_lab(px)
+        centres, labels, _ = kmeans(x, k_max, seed=seed)
+        cols = rgb_to_oklab(lab_to_rgb(centres))
+        share = np.bincount(labels, minlength=k_max) / len(labels)
+    cols, share = list(cols), list(share)
+    while len(cols) > 1:
+        c = np.array(cols)
+        d = np.sqrt(((c[:, None] - c[None]) ** 2).sum(-1))
+        np.fill_diagonal(d, np.inf)
+        i, j = np.unravel_index(int(d.argmin()), d.shape)
+        smallest = int(np.argmin(share))
+        if d[i, j] < distinct:
+            total = share[i] + share[j]
+            cols[i] = (cols[i] * share[i] + cols[j] * share[j]) / total
+            share[i] = total
+            del cols[j], share[j]
+        elif share[smallest] < min_share:
+            del cols[smallest], share[smallest]
+        else:
+            break
+    return len(cols)
+
+
+def palette(img, k: int | str = 6, space: str = "lab", seed: int = 0, sample: int = 6000, vivid: float = 0.0):
     """Dominant colours of an image.
 
     Returns ``(colours, shares)``: ``colours`` is (k, 3) RGB in [0, 1] and ``shares``
@@ -325,17 +374,28 @@ def palette(img: np.ndarray, k: int = 6, space: str = "lab", seed: int = 0, samp
     counted on an unweighted sample, so they say how much of the picture each
     colour really covers.
 
+    ``k="auto"`` picks the number of colours with ``choose_k``: as many as a
+    person would tell apart, up to 12.
+
+    ``img`` can also be a list of pictures: their colours are pooled, each
+    picture counting equally, for one palette that suits a whole set (a photo
+    series, a brand's images, a video's frames).
+
     Mostly transparent pixels are ignored. A picture with ``k`` or fewer distinct
     colours (pixel art, a logo, a tiny image) gets exactly those colours back,
     so the result can have fewer than ``k`` rows.
     """
     if space not in _SPACES:
         raise ValueError(f"space must be one of {', '.join(_SPACES)}")
+    if k == "auto":
+        k = choose_k(img, seed=seed, sample=sample)
+    if not isinstance(k, (int, np.integer)) or isinstance(k, bool):
+        raise ValueError("k must be a whole number or 'auto'")
     if k < 1:
         raise ValueError("k must be at least 1")
     if not 0 <= vivid <= 1:
         raise ValueError("vivid must be between 0 (colours by area) and 1 (favour colourful pixels)")
-    px = sample_pixels(img, n=sample if vivid == 0 else 10 * sample, seed=seed)
+    px = _pooled_sample(img, sample if vivid == 0 else 10 * sample, seed)
     means, counts = _distinct(px)
     if len(counts) <= k:
         colours, share = means, counts / counts.sum()
@@ -432,7 +492,7 @@ def _shrink(img: np.ndarray, s: int) -> np.ndarray:
     h, w = img.shape[:2]
     ys, xs = np.arange(0, h, s), np.arange(0, w, s)
     total = np.add.reduceat(np.add.reduceat(img, ys, axis=0), xs, axis=1)
-    count = np.outer(np.diff(np.append(ys, h)), np.diff(np.append(xs, w)))
+    count = np.outer(np.diff(np.append(ys, h)).astype(float), np.diff(np.append(xs, w)).astype(float))
     return total / count.reshape(count.shape + (1,) * (img.ndim - 2))
 
 
@@ -562,9 +622,125 @@ def _cluster_shifts(centres: np.ndarray, labels: np.ndarray, src: np.ndarray, sh
     return plan @ src / plan.sum(1, keepdims=True) - centres   # each cluster moves to the mean of what it receives
 
 
+@dataclass(frozen=True)
+class TransferPlan:
+    """How ``transfer`` moves a picture's colours: its clusters in Lab and each one's offset.
+
+    Made by ``plan_transfer``. ``apply`` repaints any picture with it, so one plan made from a
+    whole clip repaints every frame the same way and nothing flickers.
+    """
+
+    centres: np.ndarray   # (n, 3) the target's colour clusters, in CIELAB
+    shifts: np.ndarray    # (n, 3) each cluster's offset in CIELAB, already scaled by strength and lightness
+
+    def shift_of(self, lab: np.ndarray) -> np.ndarray:
+        """Each Lab colour's offset: a soft blend of the offsets of the clusters nearest to it."""
+        return _blended_shift(lab, self.centres, self.shifts)
+
+    def apply(self, img: np.ndarray, smooth: bool = True, gamut: str = "map", mask: np.ndarray | None = None) -> np.ndarray:
+        """Repaint ``img`` with this plan; see ``transfer`` for ``smooth``, ``gamut`` and ``mask``."""
+        if gamut not in ("clip", "map"):
+            raise ValueError("gamut must be 'clip' or 'map'")
+        target, alpha = _as_image(img)
+        h, w = target.shape[:2]
+        m = None if mask is None else _check_mask(mask, h, w)
+        out = np.empty_like(target)
+
+        if not smooth or min(h, w) < 8:
+            flat, res = target.reshape(-1, 3), out.reshape(-1, 3)
+            mflat = None if m is None else m.reshape(-1, 1)
+            for i in range(0, len(flat), _CHUNK):
+                lab = rgb_to_lab(flat[i:i + _CHUNK])
+                off = self.shift_of(lab)
+                if mflat is not None:
+                    off *= mflat[i:i + _CHUNK]
+                res[i:i + _CHUNK] = lab_to_rgb(lab + off, gamut)
+            return _with_alpha(out, alpha)
+
+        s = max(1, -(-max(h, w) // _GUIDE_SIDE))
+        small = rgb_to_lab(_shrink(target, s))
+        hs, ws = small.shape[:2]
+        offset = self.shift_of(small.reshape(-1, 3)).reshape(hs, ws, 3)
+        a, b = _guided_coeffs(small[..., 0] / 100, offset, max(2, round(min(hs, ws) / 100)), _GUIDE_EPS)
+        # Full size, in float32 (a result within 1e-5 of float64, far below one 8-bit step): stretch the
+        # small coefficient maps across once, then each band only blends two rows of them.
+        wide = _stretch_columns(np.concatenate([a, b], -1).astype(np.float32), w)
+        band = max(1, _CHUNK // w)
+        for y in range(0, h, band):
+            y1 = min(h, y + band)
+            lab = rgb_to_lab(target[y:y1].astype(np.float32))
+            ab = _stretch_rows(wide, h, y, y1)
+            off = ab[..., :3] * (lab[..., :1] / 100) + ab[..., 3:]
+            if m is not None:
+                off *= m[y:y1, :, None]
+            lab += off
+            out[y:y1] = lab_to_rgb(lab, gamut)
+        return _with_alpha(out, alpha)
+
+
+def _check_mask(mask, h: int, w: int) -> np.ndarray:
+    m = np.asarray(mask, dtype=np.float32)
+    if m.shape != (h, w):
+        raise ValueError(f"mask must have the picture's height and width, {(h, w)}, got {m.shape}")
+    if not np.isfinite(m).all() or m.min() < 0 or m.max() > 1:
+        raise ValueError("mask values must be between 0 (leave as it is) and 1 (repaint fully)")
+    return m
+
+
+def _pooled_sample(images, n: int, seed: int) -> np.ndarray:
+    """Up to ``n`` pixels drawn equally from each picture of a sequence (or from one picture)."""
+    if isinstance(images, np.ndarray) and images.ndim in (2, 3):
+        return sample_pixels(images, n=n, seed=seed)
+    images = list(images)
+    if not images:
+        raise ValueError("expected at least one picture")
+    each = max(1, -(-n // len(images)))
+    rng = np.random.default_rng(seed)
+    parts = []
+    for i, img in enumerate(images):
+        px = sample_pixels(img, n=each, seed=seed + i)
+        if len(px) < each:   # a small picture is drawn from again, so every picture counts equally
+            px = px[rng.integers(0, len(px), each)]
+        parts.append(px)
+    return np.concatenate(parts)
+
+
+def plan_transfer(target, source_colours: np.ndarray, k: int | None = None, seed: int = 0, strength: float = 1.0,
+                  source_shares: np.ndarray | None = None, match: str = "transport", lightness: float = 0.5) -> TransferPlan:
+    """Decide how ``transfer`` will move each of the target's colours, without repainting anything.
+
+    ``target`` is a picture, or a sequence of pictures (such as a video's frames) whose colours
+    are pooled, so one plan suits them all. The other arguments are ``transfer``'s.
+    """
+    if not 0 <= strength <= 1:
+        raise ValueError("strength must be between 0 (unchanged) and 1 (full transfer)")
+    if match not in _MATCHES:
+        raise ValueError(f"match must be one of {', '.join(_MATCHES)}")
+    if not 0 <= lightness <= 1:
+        raise ValueError("lightness must be between 0 (keep the target's) and 1 (follow the palette's)")
+    sample = _pooled_sample(target, 6000, seed)
+    source_colours = _check_colours(source_colours)
+    k = k or len(source_colours)
+    if k != len(source_colours):
+        raise ValueError("k must match the number of source colours")
+    if source_shares is None:
+        shares = np.full(k, 1 / k)
+    else:
+        shares = np.asarray(source_shares, dtype=float).reshape(-1)
+        if len(shares) != k or not np.all(np.isfinite(shares)) or shares.min() < 0 or shares.sum() <= 0:
+            raise ValueError("source_shares must be one non-negative number per source colour, not all zero")
+        shares = shares / shares.sum()
+    # A target with fewer distinct colours than the palette gets fewer clusters.
+    kt = min(k, len(_distinct(sample)[1]))
+    centres, labels, _ = kmeans(rgb_to_lab(sample), kt, seed=seed)
+    shift = _cluster_shifts(centres, labels, rgb_to_lab(source_colours), shares, match) * (np.array([lightness, 1.0, 1.0]) * strength)
+    return TransferPlan(centres, shift)
+
+
 def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = None, seed: int = 0,
              smooth: bool = True, strength: float = 1.0, source_shares: np.ndarray | None = None,
-             match: str = "transport", lightness: float = 0.5, gamut: str = "map") -> np.ndarray:
+             match: str = "transport", lightness: float = 0.5, gamut: str = "map",
+             mask: np.ndarray | None = None) -> np.ndarray:
     """Repaint ``target`` with another picture's palette, keeping its shading.
 
     Cluster the target into the same number of colours, decide which palette
@@ -602,6 +778,14 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     cluster all the way. Values between trade colour fidelity for the
     picture's own look (see benchmarks/photos.md).
 
+    ``mask`` (an array of the picture's height and width, 0 to 1) limits the
+    repaint to part of the picture: 1 repaints fully, 0 leaves the pixel as it
+    is. ``colour_mask`` builds one from a colour picked in the picture.
+
+    The steps that decide each cluster's move are ``plan_transfer``; this
+    function is ``plan_transfer(...).apply(...)``. Planning once and applying
+    the plan to many frames keeps a video from flickering.
+
     Some shifted colours fall outside what a screen can show. ``gamut="map"``
     (the default) brings them back keeping their hue and lightness, giving up
     only colourfulness (CSS Color 4's gamut mapping); ``"clip"`` clips each
@@ -610,59 +794,45 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     """
     if gamut not in ("clip", "map"):
         raise ValueError("gamut must be 'clip' or 'map'")
-    if not 0 <= strength <= 1:
-        raise ValueError("strength must be between 0 (unchanged) and 1 (full transfer)")
-    if match not in _MATCHES:
-        raise ValueError(f"match must be one of {', '.join(_MATCHES)}")
-    if not 0 <= lightness <= 1:
-        raise ValueError("lightness must be between 0 (keep the target's) and 1 (follow the palette's)")
-    sample = sample_pixels(target, seed=seed)
-    target, alpha = _as_image(target)
-    source_colours = _check_colours(source_colours)
-    k = k or len(source_colours)
-    if k != len(source_colours):
-        raise ValueError("k must match the number of source colours")
-    if source_shares is None:
-        shares = np.full(k, 1 / k)
-    else:
-        shares = np.asarray(source_shares, dtype=float).reshape(-1)
-        if len(shares) != k or not np.all(np.isfinite(shares)) or shares.min() < 0 or shares.sum() <= 0:
-            raise ValueError("source_shares must be one non-negative number per source colour, not all zero")
-        shares = shares / shares.sum()
-    # A target with fewer distinct colours than the palette gets fewer clusters.
-    kt = min(k, len(_distinct(sample)[1]))
-    centres, labels, _ = kmeans(rgb_to_lab(sample), kt, seed=seed)
-    shift = _cluster_shifts(centres, labels, rgb_to_lab(source_colours), shares, match) * (np.array([lightness, 1.0, 1.0]) * strength)
+    plan = plan_transfer(target, source_colours, k=k, seed=seed, strength=strength, source_shares=source_shares,
+                         match=match, lightness=lightness)
+    return plan.apply(target, smooth=smooth, gamut=gamut, mask=mask)
 
-    def shift_of(lab):
-        return _blended_shift(lab, centres, shift)
 
-    h, w = target.shape[:2]
-    out = np.empty_like(target)
+def transfer_frames(frames, source_colours: np.ndarray, source_shares: np.ndarray | None = None, smooth: bool = True,
+                    gamut: str = "map", **options):
+    """Repaint a sequence of frames (a video, an animation) with one plan, so colours don't flicker.
 
-    if not smooth or min(h, w) < 8:
-        flat, res = target.reshape(-1, 3), out.reshape(-1, 3)
-        for i in range(0, len(flat), _CHUNK):
-            lab = rgb_to_lab(flat[i:i + _CHUNK])
-            res[i:i + _CHUNK] = lab_to_rgb(lab + shift_of(lab), gamut)
-        return _with_alpha(out, alpha)
+    Repainting each frame on its own clusters each frame afresh, and the clusters (and so the
+    colours) jump a little from frame to frame. Here the plan is made once from all the frames'
+    pooled colours and applied to every frame. ``frames`` is a list of pictures; ``options``
+    are ``plan_transfer``'s. Yields the repainted frames in order.
+    """
+    frames = list(frames)
+    plan = plan_transfer(frames, source_colours, source_shares=source_shares, **options)
+    for frame in frames:
+        yield plan.apply(frame, smooth=smooth, gamut=gamut)
 
-    s = max(1, -(-max(h, w) // _GUIDE_SIDE))
-    small = rgb_to_lab(_shrink(target, s))
-    hs, ws = small.shape[:2]
-    offset = shift_of(small.reshape(-1, 3)).reshape(hs, ws, 3)
-    a, b = _guided_coeffs(small[..., 0] / 100, offset, max(2, round(min(hs, ws) / 100)), _GUIDE_EPS)
-    # Full size, in float32 (a result within 1e-5 of float64, far below one 8-bit step): stretch the
-    # small coefficient maps across once, then each band only blends two rows of them.
-    wide = _stretch_columns(np.concatenate([a, b], -1).astype(np.float32), w)
-    band = max(1, _CHUNK // w)
-    for y in range(0, h, band):
-        y1 = min(h, y + band)
-        lab = rgb_to_lab(target[y:y1].astype(np.float32))
-        ab = _stretch_rows(wide, h, y, y1)
-        lab += ab[..., :3] * (lab[..., :1] / 100) + ab[..., 3:]
-        out[y:y1] = lab_to_rgb(lab, gamut)
-    return _with_alpha(out, alpha)
+
+def colour_mask(img: np.ndarray, colour, tolerance: float = 15.0, softness: float = 10.0) -> np.ndarray:
+    """A mask for ``transfer`` selecting the parts of a picture near ``colour`` (RGB in [0, 1]).
+
+    Pixels within ``tolerance`` (CIELAB distance; about 2.3 is just noticeable) get 1, those
+    more than ``tolerance + softness`` away get 0, with a smooth ramp between so the edit has
+    no hard edge. Returns floats of the picture's height and width.
+    """
+    if tolerance < 0 or softness < 0:
+        raise ValueError("tolerance and softness must not be negative")
+    rgb, _ = _as_image(img)
+    target = rgb_to_lab(_check_colours(np.reshape(colour, (1, 3))))[0].astype(np.float32)
+    h, w = rgb.shape[:2]
+    out = np.empty(h * w, dtype=np.float32)
+    flat = rgb.reshape(-1, 3)
+    for i in range(0, len(flat), _CHUNK):
+        d = np.sqrt(((rgb_to_lab(flat[i:i + _CHUNK].astype(np.float32)) - target) ** 2).sum(1))
+        t = np.clip((tolerance + softness - d) / max(softness, 1e-6), 0, 1)
+        out[i:i + _CHUNK] = t * t * (3 - 2 * t)   # smoothstep
+    return out.reshape(h, w)
 
 
 def ciede2000(lab1: np.ndarray, lab2: np.ndarray) -> np.ndarray:
