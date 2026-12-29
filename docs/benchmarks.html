@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Palette Thief benchmarks: recolouring 100 photo pairs</title>
+<title>Palette Thief benchmarks: recolouring 900 held-out photo pairs</title>
 <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
 <style>
   :root {
@@ -50,7 +50,7 @@
 <main class="wrap viz-root">
   <a href="./">← Palette Thief</a>
   <h1>Recolouring benchmark</h1>
-  <p>100 random pairs of public-domain and CC0 photos from Wikimedia Commons: each target photo repainted in its source photo's colours by every method. Dots are means over the 100 pairs; bars are 95% bootstrap intervals. <a href="https://github.com/marrkann08-max/palette-thief/blob/main/benchmarks/photos.py">The script</a> regenerates everything here.</p>
+  <p>900 pairs of public-domain and CC0 photos from Wikimedia Commons, all from the test split that was never used to tune Palette Thief: each target photo repainted in its source photo's colours by every method. Dots are means over the pairs; bars are 95% bootstrap intervals. Times are medians from a smaller subset, timed one method at a time. <a href="https://github.com/marrkann08-max/palette-thief/blob/main/benchmarks/photos.py">The script</a> regenerates everything here.</p>
   <p id="env" class="note"></p>
 
   <section class="panel" aria-labelledby="chart-title">
