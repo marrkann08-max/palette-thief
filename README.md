@@ -244,12 +244,13 @@ git clone https://github.com/marrkann08-max/palette-thief.git
 cd palette-thief
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
-pip install -e ".[app]" pytest ruff
+pip install -e ".[app]" --group dev
 pytest
 ruff check .
+pyright
 ```
 
-Continuous integration runs the tests on Linux and Windows for Python 3.10 to 3.14, and on macOS for 3.10 and 3.14. Pushing a `v*` tag builds the package, creates a GitHub release and publishes to PyPI. See [CHANGELOG.md](CHANGELOG.md) for each release's changes.
+Continuous integration runs the tests on Linux and Windows for Python 3.10 to 3.14 on every push, and on macOS for 3.10 and 3.14 weekly. It also type-checks with Pyright, requires 90% test coverage, guards time and peak memory at 1 megapixel (`pytest -m perf`), installs the built wheel in a clean environment and tests that, audits dependencies with pip-audit, and drives the browser demo in Chromium with Playwright. Actions are pinned to commit SHAs and kept current by Dependabot. See [CONTRIBUTING.md](CONTRIBUTING.md) to help, and [SECURITY.md](SECURITY.md) to report a vulnerability. Pushing a `v*` tag builds the package, creates a GitHub release and publishes to PyPI. See [CHANGELOG.md](CHANGELOG.md) for each release's changes.
 
 Palette Thief began as Day 020 of my [30 Days, 30 Projects](https://github.com/marrkann08-max/100-days-ai-ml) series.
 
