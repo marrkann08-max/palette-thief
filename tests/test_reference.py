@@ -258,3 +258,16 @@ def test_sliced_wasserstein_matches_pot():
     xa, xb = rgb_to_lab(sample_pixels(a, 10 ** 6)), rgb_to_lab(sample_pixels(b, 10 ** 6))
     want = ot.sliced_wasserstein_distance(xa, xb, projections=theta.T, p=2)
     assert mine == pytest.approx(float(want), rel=1e-9)
+
+
+# ---------- chromatic adaptation ----------
+
+def test_adaptation_matrices_match_colour_science():
+    colour = _colour()
+    from palette_thief.icc import _D50, _D65, adaptation_matrix
+
+    whites = [(_D50, _D65), (_D65, _D50), (np.array([1.0985, 1.0, 0.35585]), _D65), (np.array([1.0, 1.0, 1.0]), _D50)]   # A, E
+    for ours, theirs in [("bradford", "Bradford"), ("cat02", "CAT02"), ("cat16", "CAT16"), ("von kries", "Von Kries")]:
+        for src, dst in whites:
+            want = colour.adaptation.matrix_chromatic_adaptation_VonKries(src, dst, transform=theirs)
+            np.testing.assert_allclose(adaptation_matrix(src, dst, ours), want, atol=1e-12, err_msg=ours)
