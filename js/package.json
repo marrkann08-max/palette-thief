@@ -12,6 +12,7 @@
   "files": ["palette.js", "palette.d.ts", "README.md", "LICENSE"],
   "scripts": {
     "prepack": "node copy.mjs",
+    "build:wasm": "node build-wasm.mjs",
     "test": "node copy.mjs && node smoke.mjs && node parity.mjs"
   },
   "keywords": ["color", "colour", "palette", "color-transfer", "optimal-transport", "cielab", "oklab", "wcag", "contrast", "design-tokens"],
@@ -21,5 +22,6 @@
   "homepage": "https://marrkann08-max.github.io/palette-thief/",
   "bugs": "https://github.com/marrkann08-max/palette-thief/issues",
   "sideEffects": false,
-  "engines": { "node": ">=18" }
+  "engines": { "node": ">=18" },
+  "devDependencies": { "assemblyscript": "0.28.21" }
 }
