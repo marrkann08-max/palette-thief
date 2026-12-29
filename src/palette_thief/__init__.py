@@ -29,6 +29,8 @@ save_image(transfer(forest, colours, source_shares=shares), "forest-at-sunset.pn
 - **Colour science**: `rgb_to_lab`, `lab_to_rgb` (with CSS Color 4 gamut mapping), `rgb_to_oklab`,
   `oklab_to_rgb`, `ciede2000`, `delta_e`, `transport_plan` (exact optimal transport, or Sinkhorn),
   `guided_filter`.
+- **Colour difference**: `colour_difference` (CIE76, CIE94, CIEDE2000, CMC l:c, CAM16-UCS), `lab_to_cam16_ucs`;
+  for pictures `picture_difference`, `sliced_wasserstein`, `gamut_clipping`, `quantisation_error`.
 - **Colour vision**: `simulate_cvd`, `cvd_matrix` (protan, deutan and tritan vision, Machado et al. 2009),
   `cvd_confusions` and `CvdPair` (palette colours that become hard to tell apart).
 - **Wide gamut**: `WideImage` (pictures and palettes with colours beyond sRGB, in extended sRGB),
@@ -72,6 +74,7 @@ from .core import (
 from .design import best_contrast, best_text_colour, contrast_ratio, contrast_table, harmonies, readable, relative_luminance
 from .export import FORMATS, export, to_ase, to_hex
 from .imageio import frame_info, iter_frames, load_frames, load_image, save_frames, save_image, to_srgb, transfer_animation
+from .metrics import colour_difference, gamut_clipping, lab_to_cam16_ucs, picture_difference, quantisation_error, sliced_wasserstein
 from .vision import CvdPair, cvd_confusions, cvd_matrix, simulate_cvd
 
 try:
@@ -91,6 +94,7 @@ __all__ = [
     "best_text_colour",
     "choose_k",
     "ciede2000",
+    "colour_difference",
     "colour_mask",
     "contrast_ratio",
     "contrast_table",
@@ -100,17 +104,21 @@ __all__ = [
     "export",
     "frame_info",
     "from_display_p3",
+    "gamut_clipping",
     "guided_filter",
     "harmonies",
     "iter_frames",
     "kmeans",
+    "lab_to_cam16_ucs",
     "lab_to_rgb",
     "load_frames",
     "load_image",
     "oklab_to_rgb",
     "palette",
+    "picture_difference",
     "plan_transfer",
     "posterise",
+    "quantisation_error",
     "readable",
     "relative_luminance",
     "rgb_to_lab",
@@ -118,6 +126,7 @@ __all__ = [
     "save_frames",
     "save_image",
     "simulate_cvd",
+    "sliced_wasserstein",
     "to_ase",
     "to_display_p3",
     "to_hex",
