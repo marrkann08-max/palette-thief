@@ -1068,12 +1068,13 @@ def tradeoff_svg(curves: dict[str, list[tuple[float, float, str, str]]], path: P
 
     ``curves`` maps a method to its settings as (distance, ssim, label, where), from gentlest to
     strongest; ``where`` puts the label "left", "right" (below the point) or "above" (to its left), away from the lines.
-    Colours are the first six slots of a colour-blind-checked categorical order. The legend names every
-    line, so colour never carries the identity alone; only the first method's settings are labelled on
-    the chart, and a note explains the others' points.
+    Colours are the first five slots of a colour-blind-checked categorical order, plus a dark brown that
+    differs from all of them in lightness. The legend names every line, so colour never carries the
+    identity alone; only the first method's settings are labelled on the chart, and a note explains the
+    others' points.
     """
-    colours = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#7b61c9"]
-    W, H, left, right, top, bottom = 820, 470, 64, 40, 70, 56
+    colours = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#7a4b2a"]
+    W, H, left, right, top, bottom = 900, 470, 64, 40, 70, 56
     xs = [d for c in curves.values() for d, *_ in c]
     ys = [q for c in curves.values() for _, q, *_ in c]
     x0, x1 = 0, np.ceil(max(xs) / 2) * 2
