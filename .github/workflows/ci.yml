@@ -139,6 +139,12 @@ jobs:
       - name: The packaged module, and parity with the Python package's recorded answers
         working-directory: js
         run: npm test
+      # The build is deterministic (same bytes every time), so the committed kernels must equal a fresh build of their
+      # source. AssemblyScript needs Node 20 or later.
+      - name: The committed WebAssembly kernels are built from js/wasm/kernels.ts
+        if: matrix.node != '18'
+        working-directory: js
+        run: npm ci --quiet && npm run build:wasm -- --check
       - name: Pack it as npm would publish it, and use the tarball from a clean folder
         run: |
           cd js && npm pack --quiet && cd ..
