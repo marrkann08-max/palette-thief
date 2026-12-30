@@ -57,10 +57,7 @@ for (const folder of readdirSync(COMPAT).filter((f) => f.startsWith("settings-v"
 // (and the shares, for formats that keep them). The app keeps shares only from its own json export; it reads the
 // others' colours with equal shares. Formats it does not read (svg's shares, ase) are listed in UNREAD.
 const UNREAD = new Set(["palette.ase"]);
-// .palette.json (Palette.save's own lossless format) holds colours as [r, g, b] arrays, which the app's import does not read.
-const KNOWN_GAPS = new Set(["palette.palette.json", "wide-palette.palette.json"]);
 const hexOf = (c) => S.hexOf(c);
-const gaps = [];
 for (const folder of readdirSync(COMPAT).filter((f) => f.startsWith("palette-"))) {
   const expected = JSON.parse(readFileSync(at(folder, "expected.json"), "utf8"));
   for (const [file, want] of Object.entries(expected)) {
@@ -73,17 +70,10 @@ for (const folder of readdirSync(COMPAT).filter((f) => f.startsWith("palette-"))
       checks++;
       continue;
     }
-    let got;
-    try {
-      got = S.parseImport(readFileSync(at(folder, file), "utf8"), file);
-    } catch (e) {
-      if (KNOWN_GAPS.has(file)) { gaps.push(`${folder}/${file}: ${e.message}`); continue; }
-      throw new Error(`${folder}/${file}: ${e.message}`);
-    }
-    if (KNOWN_GAPS.has(file)) throw new Error(`${folder}/${file} now loads: remove it from KNOWN_GAPS (and the xfail)`);
+    const got = S.parseImport(readFileSync(at(folder, file), "utf8"), file);
     assert.deepEqual(got.palette.colours.map(hexOf), want.hex, `${folder}/${file} hex codes`);
     if (/^palette\.json$/.test(file)) close(got.palette.shares, want.shares, 1e-4, `${folder}/${file} shares`);
     checks++;
   }
 }
-console.log(`ok: ${checks} saved files load in the app${gaps.length ? `; known gaps: ${gaps.join("; ")}` : ""}`);
+console.log(`ok: ${checks} saved files load in the app`);

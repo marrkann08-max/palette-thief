@@ -119,9 +119,6 @@ def test_app_reads_its_old_settings_and_python_palettes():
 
 
 @node
-@pytest.mark.xfail(strict=True, reason="BUG: the browser app's import (docs/settings.js parseImport) refuses the Python "
-                                       "package's own .palette.json ('Colour 1 has no hex code.'): its colours are [r, g, b] "
-                                       "arrays, though settings.js says it reads palettes the Python package exports")
 @pytest.mark.parametrize("name", ["palette.palette.json", "wide-palette.palette.json"])
 def test_app_reads_python_native_palette_files(name):
     path = COMPAT / "palette-0.2.0" / name

@@ -96,6 +96,14 @@ function fromJSON(data) {
     const pal = checkPalette(entries.map((e, i) => fromEntry(e, i, true)), entries.map((e) => e.share ?? 1), entries.map((e) => !!e.locked));
     return { kind: "settings", palette: pal, options: checkOptions(data.options) };
   }
+  // The Python package's own Palette file (Palette.save, *.palette.json): colours are [r, g, b] lists, extended
+  // sRGB for a wide palette, so the hex codes it also stores (already brought into sRGB) are what the app reads.
+  if (data && data.format === "palette-thief.palette") {
+    if (!(data.version >= 1)) fail("Unknown palette file version.");
+    if (data.version > 1) fail(`This palette file is from a newer version (${data.version}) of Palette Thief.`);
+    if (!Array.isArray(data.hex)) fail("The palette file has no hex codes.");
+    return { kind: "palette", name: data.name ?? undefined, palette: checkPalette(data.hex.map((e, i) => fromEntry(e, i)), Array.isArray(data.shares) ? data.shares : undefined) };
+  }
   // The app's (and export.py's) "json" export: { name, colours: [{ hex, rgb, share }] }
   if (data && Array.isArray(data.colours)) {
     return { kind: "palette", name: data.name, palette: checkPalette(data.colours.map((e, i) => fromEntry(e, i)), data.colours.map((e) => e.share ?? 1)) };
