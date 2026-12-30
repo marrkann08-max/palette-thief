@@ -1,0 +1,13 @@
+:root {
+  --wide-1: #ff0f0e;
+  --wide-2: #00f968;
+  --wide-3: #4c6680;
+}
+
+@media (color-gamut: p3) {
+  :root {
+    --wide-1: color(display-p3 1 0.0019 0);
+    --wide-2: color(display-p3 0.0978 1 0.3214);
+    --wide-3: color(display-p3 0.3205 0.3972 0.4909);
+  }
+}

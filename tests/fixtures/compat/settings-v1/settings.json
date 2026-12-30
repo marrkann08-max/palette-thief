@@ -1,0 +1,59 @@
+{
+ "format": "palette-thief-settings",
+ "version": 1,
+ "palette": [
+  {
+   "hex": "#e4572e",
+   "rgb": [
+    0.894,
+    0.341,
+    0.18
+   ],
+   "share": 0.4,
+   "locked": false
+  },
+  {
+   "hex": "#808080",
+   "rgb": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "share": 0.3,
+   "locked": true
+  },
+  {
+   "hex": "#0033ff",
+   "rgb": [
+    0,
+    0.2,
+    1
+   ],
+   "share": 0.2,
+   "locked": false
+  },
+  {
+   "hex": "#1ffc55",
+   "rgb": [
+    0.123457,
+    0.987654,
+    0.333333
+   ],
+   "share": 0.1,
+   "locked": false
+  }
+ ],
+ "options": {
+  "k": 4,
+  "auto": false,
+  "vivid": 35,
+  "mode": "transfer",
+  "strength": 80,
+  "lightness": 50,
+  "match": "sinkhorn",
+  "smooth": true,
+  "region": "pick",
+  "tolerance": 20,
+  "pick": "#e4572e"
+ }
+}

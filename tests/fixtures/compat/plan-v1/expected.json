@@ -1,0 +1,284 @@
+{
+ "transport.plan.json": {
+  "settings": {
+   "palette": [
+    [
+     0.894,
+     0.341,
+     0.18
+    ],
+    [
+     0.5,
+     0.5,
+     0.5
+    ],
+    [
+     0.0,
+     0.2,
+     1.0
+    ],
+    [
+     0.998039,
+     0.86,
+     0.0196
+    ],
+    [
+     0.12,
+     0.125,
+     0.13
+    ]
+   ],
+   "shares": [
+    0.4,
+    0.25,
+    0.2,
+    0.1,
+    0.05
+   ],
+   "seed": 0,
+   "match": "transport",
+   "strength": 1.0,
+   "lightness": 0.5,
+   "spatial": 0.0,
+   "gamut": "map",
+   "smooth": true
+  },
+  "options": {
+   "k": null,
+   "seed": 0,
+   "strength": 1.0,
+   "match": "transport",
+   "lightness": 0.5,
+   "spatial": 0.0
+  },
+  "library_version": "0.2.0"
+ },
+ "sinkhorn.plan.json": {
+  "settings": {
+   "palette": [
+    [
+     0.894,
+     0.341,
+     0.18
+    ],
+    [
+     0.5,
+     0.5,
+     0.5
+    ],
+    [
+     0.0,
+     0.2,
+     1.0
+    ],
+    [
+     0.998039,
+     0.86,
+     0.0196
+    ],
+    [
+     0.12,
+     0.125,
+     0.13
+    ]
+   ],
+   "shares": [
+    0.4,
+    0.25,
+    0.2,
+    0.1,
+    0.05
+   ],
+   "seed": 0,
+   "match": "sinkhorn",
+   "strength": 0.7,
+   "lightness": 0.9,
+   "spatial": 0.0,
+   "gamut": "map",
+   "smooth": true
+  },
+  "options": {
+   "k": null,
+   "seed": 0,
+   "strength": 0.7,
+   "match": "sinkhorn",
+   "lightness": 0.9,
+   "spatial": 0.0
+  },
+  "library_version": "0.2.0"
+ },
+ "rank.plan.json": {
+  "settings": {
+   "palette": [
+    [
+     0.894,
+     0.341,
+     0.18
+    ],
+    [
+     0.5,
+     0.5,
+     0.5
+    ],
+    [
+     0.0,
+     0.2,
+     1.0
+    ],
+    [
+     0.998039,
+     0.86,
+     0.0196
+    ],
+    [
+     0.12,
+     0.125,
+     0.13
+    ]
+   ],
+   "shares": [
+    0.4,
+    0.25,
+    0.2,
+    0.1,
+    0.05
+   ],
+   "seed": 3,
+   "match": "rank",
+   "strength": 1.0,
+   "lightness": 0.5,
+   "spatial": 0.0,
+   "gamut": "map",
+   "smooth": true
+  },
+  "options": {
+   "k": null,
+   "seed": 3,
+   "strength": 1.0,
+   "match": "rank",
+   "lightness": 0.5,
+   "spatial": 0.0
+  },
+  "library_version": "0.2.0"
+ },
+ "unbalanced.plan.json": {
+  "settings": {
+   "seed": 0,
+   "match": "unbalanced",
+   "strength": 1.0,
+   "lightness": 0.5,
+   "spatial": 0.0,
+   "gamut": "map",
+   "smooth": true
+  },
+  "options": {
+   "k": 5,
+   "seed": 0,
+   "strength": 1.0,
+   "match": "unbalanced",
+   "lightness": 0.5,
+   "spatial": 0.0,
+   "strictness": 0.5,
+   "fraction": 0.8
+  },
+  "library_version": "0.2.0"
+ },
+ "partial.plan.json": {
+  "settings": {
+   "seed": 0,
+   "match": "partial",
+   "strength": 1.0,
+   "lightness": 0.5,
+   "spatial": 0.0,
+   "gamut": "map",
+   "smooth": true
+  },
+  "options": {
+   "k": 5,
+   "seed": 0,
+   "strength": 1.0,
+   "match": "partial",
+   "lightness": 0.5,
+   "spatial": 0.0,
+   "strictness": 1.0,
+   "fraction": 0.6
+  },
+  "library_version": "0.2.0"
+ },
+ "spatial.plan.json": {
+  "settings": {
+   "palette": [
+    [
+     0.894,
+     0.341,
+     0.18
+    ],
+    [
+     0.5,
+     0.5,
+     0.5
+    ],
+    [
+     0.0,
+     0.2,
+     1.0
+    ],
+    [
+     0.998039,
+     0.86,
+     0.0196
+    ],
+    [
+     0.12,
+     0.125,
+     0.13
+    ]
+   ],
+   "shares": [
+    0.4,
+    0.25,
+    0.2,
+    0.1,
+    0.05
+   ],
+   "seed": 0,
+   "match": "transport",
+   "strength": 1.0,
+   "lightness": 0.5,
+   "spatial": 1.0,
+   "gamut": "map",
+   "smooth": true
+  },
+  "options": {
+   "k": null,
+   "seed": 0,
+   "strength": 1.0,
+   "match": "transport",
+   "lightness": 0.5,
+   "spatial": 1.0
+  },
+  "library_version": "0.2.0"
+ },
+ "transport-plain.plan.json": {
+  "settings": {
+   "seed": 0,
+   "match": "transport",
+   "strength": 1.0,
+   "lightness": 0.5,
+   "spatial": 0.0,
+   "gamut": "map",
+   "smooth": true
+  },
+  "options": {
+   "k": 5,
+   "seed": 0,
+   "strength": 1.0,
+   "match": "transport",
+   "lightness": 0.5,
+   "spatial": 0.0,
+   "strictness": 1.0,
+   "fraction": 0.8
+  },
+  "library_version": "0.2.0"
+ }
+}

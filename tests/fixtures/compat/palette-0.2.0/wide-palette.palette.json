@@ -1,0 +1,35 @@
+{
+ "format": "palette-thief.palette",
+ "version": 1,
+ "name": "wide",
+ "colours": [
+  [
+   1.093,
+   -0.2263,
+   -0.1502
+  ],
+  [
+   -0.5,
+   1.02,
+   0.12
+  ],
+  [
+   0.3,
+   0.4,
+   0.5
+  ]
+ ],
+ "shares": [
+  0.5,
+  0.3,
+  0.2
+ ],
+ "hex": [
+  "#ff0f0e",
+  "#00f968",
+  "#4c6680"
+ ],
+ "space": "lab",
+ "gamut": "p3",
+ "provenance": null
+}

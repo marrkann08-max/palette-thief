@@ -1,0 +1,42 @@
+{
+  "wide": {
+    "$type": "color",
+    "$description": "Palette Thief palette: wide",
+    "1": {
+      "$value": {
+        "colorSpace": "display-p3",
+        "components": [
+          1.0,
+          0.0019,
+          0.0
+        ],
+        "hex": "#ff0f0e"
+      },
+      "$description": "50.0% of the picture"
+    },
+    "2": {
+      "$value": {
+        "colorSpace": "display-p3",
+        "components": [
+          0.0978,
+          1.0,
+          0.3214
+        ],
+        "hex": "#00f968"
+      },
+      "$description": "30.0% of the picture"
+    },
+    "3": {
+      "$value": {
+        "colorSpace": "display-p3",
+        "components": [
+          0.3205,
+          0.3972,
+          0.4909
+        ],
+        "hex": "#4c6680"
+      },
+      "$description": "20.0% of the picture"
+    }
+  }
+}
