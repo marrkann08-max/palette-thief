@@ -30,7 +30,7 @@
     "space": { "enum": ["lab", "oklab", "rgb"], "default": "lab", "description": "The colour space to cluster in." },
     "seed": { "type": "integer", "default": 0 },
     "vivid": { "type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "Favour colourful pixels when taking the palette." },
-    "match": { "type": "string", "default": "transport", "description": "transport, sinkhorn, rank, or a matching plugin's name.",
+    "match": { "type": "string", "default": "transport", "description": "transport, sinkhorn, rank, unbalanced, partial, or a matching plugin's name.",
                "examples": ["transport", "sinkhorn", "rank"] },
     "strength": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
     "lightness": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5 },

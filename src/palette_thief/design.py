@@ -10,6 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from .core import _check_colours, _map_into_gamut, _oklab_to_linear, rgb_to_oklab
+from .errors import InvalidOptionError
 
 AA, AA_LARGE, AAA = 4.5, 3.0, 7.0
 
@@ -80,7 +81,7 @@ def readable(colour, background, ratio: float = AA, strict: bool = False) -> np.
     more, which does *not* reach ``ratio``; with ``strict=True`` a ``ValueError`` is raised instead.
     """
     if not 1 <= ratio <= 21:
-        raise ValueError("ratio must be between 1 and 21")
+        raise InvalidOptionError("ratio must be between 1 and 21")
     c = np.asarray(colour, dtype=float).reshape(3)
     bg = np.asarray(background, dtype=float).reshape(3)
 
@@ -108,7 +109,7 @@ def readable(colour, background, ratio: float = AA, strict: bool = False) -> np.
             best = found
     if best is None:
         if strict:
-            raise ValueError(f"no colour reaches {ratio:g}:1 on this background; the most any can is {best_contrast(bg):.2f}:1")
+            raise InvalidOptionError(f"no colour reaches {ratio:g}:1 on this background; the most any can is {best_contrast(bg):.2f}:1")
         return best_text_colour(bg)
     return _as_hex(_from_oklch(best, C, h)[0])   # the 8-bit colour that was checked, so it is exactly what passes
 

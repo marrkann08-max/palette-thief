@@ -16,6 +16,7 @@ from typing import TypeVar
 import numpy as np
 from PIL import Image, ImageCms, ImageOps
 
+from .errors import InvalidImageError, InvalidOptionError, MissingFileError, UnreadableFileError, UnsupportedFormatError
 from .icc import _adaptation_name, display_p3_profile, matrix_profile
 from .rawio import TONE_MAPS, is_hdr, png_info, read_hdr, read_png, tone_map, write_png16
 from .scenes import SCENES
@@ -38,10 +39,23 @@ def _readable(fn: F) -> F:
     def wrapper(source, *args, **kwargs):
         try:
             return fn(source, *args, **kwargs)
+        except FileNotFoundError as e:
+            raise _missing(e) from e
+        except OSError as e:
+            if type(e) is not OSError:   # PermissionError and the like, and our own errors, as they are
+                raise
+            raise UnreadableFileError(*e.args) from e   # what Pillow raises for a damaged file: same message
         except _DECODE_ERRORS as e:
-            raise OSError(f"could not read {source}: the file is damaged or not a picture ({type(e).__name__}: {e})") from e
+            raise UnreadableFileError(f"could not read {source}: the file is damaged or not a picture ({type(e).__name__}: {e})") from e
 
     return wrapper  # type: ignore[return-value]
+
+
+def _missing(e: FileNotFoundError) -> MissingFileError:
+    """``e`` as a ``MissingFileError``, with the same errno, message and file name."""
+    if isinstance(e, MissingFileError):
+        return e
+    return MissingFileError(e.errno, e.strerror, e.filename) if e.errno is not None else MissingFileError(*e.args)
 
 _SRGB = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB"))
 
@@ -127,7 +141,7 @@ def load_image(source: str | Path, max_side: int | None = None, alpha: bool = Fa
     if text.startswith(SCENE_PREFIX):
         name = text[len(SCENE_PREFIX):]
         if name not in SCENES:
-            raise ValueError(f"unknown scene {name!r}; choose from {', '.join(SCENES)}")
+            raise InvalidOptionError(f"unknown scene {name!r}; choose from {', '.join(SCENES)}")
         img = Image.fromarray(to_uint8(SCENES[name]()))
         if max_side and max(img.size) > max_side:
             img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
@@ -270,7 +284,7 @@ def _load_precise(source, max_side, alpha: bool, wide: bool, adaptation: str = "
             rgb = np.repeat(px[..., :1], 3, -1) if ch in (1, 2) else px[..., :3]
             a = px[..., -1] if ch in (2, 4) else None
     except ValueError as e:
-        raise OSError(f"could not read {source}: {e}") from e
+        raise UnreadableFileError(f"could not read {source}: {e}") from e
     if icc:
         profile = matrix_profile(icc, adaptation)
         if profile is None:
@@ -301,12 +315,13 @@ def save_image(img: np.ndarray, path: str | Path, depth: int = 8) -> None:
     """
     suffix = Path(path).suffix.lower()
     if depth not in (8, 16):
-        raise ValueError("depth must be 8 or 16")
+        raise InvalidOptionError("depth must be 8 or 16")
     if depth == 16 and suffix != ".png":
-        raise ValueError("16-bit pictures are saved as PNG: use a .png file name")
+        raise UnsupportedFormatError("16-bit pictures are saved as PNG: use a .png file name")
     is_wide = isinstance(img, WideImage)
     if is_wide and suffix not in _PROFILE_TYPES:
-        raise ValueError(f"a wide-gamut picture needs a format that holds a colour profile ({', '.join(sorted(_PROFILE_TYPES))})")
+        kinds = ", ".join(sorted(_PROFILE_TYPES))
+        raise UnsupportedFormatError(f"a wide-gamut picture needs a format that holds a colour profile ({kinds})")
     arr = np.asarray(img, dtype=float)
     icc = None
     if is_wide:
@@ -334,7 +349,7 @@ def _format_for(suffix: str) -> str:
     """Pillow's format name for a file extension (the file itself is written under a temporary name)."""
     fmt = Image.registered_extensions().get(suffix.lower())
     if fmt is None:
-        raise ValueError(f"unknown picture format {suffix!r}: use .png, .jpg, .webp, .tif, .bmp or .gif")
+        raise UnsupportedFormatError(f"unknown picture format {suffix!r}: use .png, .jpg, .webp, .tif, .bmp or .gif")
     return fmt
 
 
@@ -365,7 +380,7 @@ def _natural(p: Path):
 def _frame_files(path: Path) -> list[Path]:
     files = sorted((p for p in path.iterdir() if p.suffix.lower() in _FRAME_TYPES), key=_natural)
     if not files:
-        raise ValueError(f"no pictures in {path}")
+        raise InvalidImageError(f"no pictures in {path}")
     return files
 
 
@@ -451,8 +466,14 @@ def iter_frames(source: str | Path, max_side: int | None = None, alpha: bool = F
         for frame, _ in _frames(source, max_side, alpha=alpha):
             assert frame is not None
             yield frame
+    except FileNotFoundError as e:
+        raise _missing(e) from e
+    except OSError as e:
+        if type(e) is not OSError:
+            raise
+        raise UnreadableFileError(*e.args) from e
     except _DECODE_ERRORS as e:
-        raise OSError(f"could not read {source}: the file is damaged or not a picture ({type(e).__name__}: {e})") from e
+        raise UnreadableFileError(f"could not read {source}: the file is damaged or not a picture ({type(e).__name__}: {e})") from e
 
 
 @_readable
@@ -491,7 +512,7 @@ def save_frames(frames: Iterable[np.ndarray], target: str | Path, info: dict | N
     if path.suffix.lower() in (".gif", ".webp", ".png"):
         first = next(images, None)
         if first is None:
-            raise ValueError("no frames to save")
+            raise InvalidImageError("no frames to save")
         durations = (info or {}).get("duration") or 100
         suffix = path.suffix.lower()
         extra: dict = {"lossless": True} if suffix == ".webp" else {}

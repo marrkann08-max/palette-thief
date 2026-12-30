@@ -11,11 +11,12 @@ catches ``ValueError`` or ``OSError`` keeps working::
     ├── InvalidOptionError     (also ValueError)  an option out of range or unknown (k, strength, match, a method name)
     ├── PluginError            (also RuntimeError) a plugin that failed to load or returned something unusable
     └── UnreadableFileError    (also OSError)     a file that is missing, damaged or not what it claims
+        └── MissingFileError   (also FileNotFoundError) a picture file that does not exist
 """
 from __future__ import annotations
 
-__all__ = ["InvalidImageError", "InvalidOptionError", "InvalidPaletteError", "PaletteThiefError", "PlanFormatError",
-           "PluginError", "UnreadableFileError", "UnsupportedFormatError"]
+__all__ = ["InvalidImageError", "InvalidOptionError", "InvalidPaletteError", "MissingFileError", "PaletteThiefError",
+           "PlanFormatError", "PluginError", "UnreadableFileError", "UnsupportedFormatError"]
 
 
 class PaletteThiefError(Exception):
@@ -32,6 +33,10 @@ class InvalidPaletteError(PaletteThiefError, ValueError):
 
 class UnreadableFileError(PaletteThiefError, OSError):
     """A file that cannot be read: missing, damaged, or not the kind of file its name says."""
+
+
+class MissingFileError(UnreadableFileError, FileNotFoundError):
+    """A file that does not exist. Also a ``FileNotFoundError``, so ``except FileNotFoundError`` still catches it."""
 
 
 class UnsupportedFormatError(PaletteThiefError, ValueError):

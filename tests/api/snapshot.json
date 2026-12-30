@@ -44,6 +44,11 @@
    "init": [],
    "methods": {}
   },
+  "MissingFileError": {
+   "type": "class",
+   "init": [],
+   "methods": {}
+  },
   "Palette": {
    "type": "class",
    "init": [
@@ -493,6 +498,13 @@
      "default": {
       "value": "0.0"
      }
+    },
+    {
+     "name": "options",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
     }
    ],
    "methods": {
@@ -529,6 +541,49 @@
       }
      }
     ],
+    "fit": [
+     {
+      "name": "target",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "source_colours",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "options",
+      "kind": "VAR_KEYWORD",
+      "default": null
+     }
+    ],
+    "from_dict": [
+     {
+      "name": "d",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     }
+    ],
+    "load": [
+     {
+      "name": "path",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     }
+    ],
+    "save": [
+     {
+      "name": "self",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     },
+     {
+      "name": "path",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
+     }
+    ],
     "shift_of": [
      {
       "name": "self",
@@ -546,6 +601,13 @@
       "default": {
        "value": "None"
       }
+     }
+    ],
+    "to_dict": [
+     {
+      "name": "self",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": null
      }
     ]
    }
@@ -1284,6 +1346,13 @@
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": {
       "value": "'srgb'"
+     }
+    },
+    {
+     "name": "method",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'kmeans'"
      }
     }
    ]

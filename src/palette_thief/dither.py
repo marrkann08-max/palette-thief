@@ -26,6 +26,8 @@ from functools import lru_cache
 
 import numpy as np
 
+from .errors import InvalidOptionError
+
 METHODS = ("floyd-steinberg", "bayer", "blue-noise")
 
 _CANDIDATES = 32       # pattern dithering: candidate colours per pixel (so 33 levels of mix)
@@ -45,7 +47,7 @@ def bayer_matrix(n: int = 8) -> np.ndarray:
     Built by the recursion :math:`M_{2n} = \\begin{pmatrix} 4M_n & 4M_n + 2 \\\\ 4M_n + 3 & 4M_n + 1 \\end{pmatrix}`.
     """
     if n < 1 or n & (n - 1):
-        raise ValueError("n must be a power of two")
+        raise InvalidOptionError("n must be a power of two")
     m = np.zeros((1, 1), dtype=np.int64)
     while len(m) < n:
         m = np.block([[4 * m, 4 * m + 2], [4 * m + 3, 4 * m + 1]])

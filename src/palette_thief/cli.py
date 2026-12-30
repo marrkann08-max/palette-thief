@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from . import __version__
-from .core import colour_mask, palette, posterise, rgb_to_oklab, transfer
+from .core import _match_names, colour_mask, palette, posterise, rgb_to_oklab, transfer
 from .design import AA, AA_LARGE, AAA, best_contrast, best_text_colour, contrast_table, readable
 from .export import EXTENSIONS, FORMATS, export, to_ase, to_hex
 from .imageio import load_image, save_image
@@ -417,12 +417,12 @@ def build_parser() -> argparse.ArgumentParser:
                         help="skip the edge-aware smoothing of colour shifts (faster, but grainier)")
         sp.add_argument("--strength", type=_strength, default=1.0, metavar="S",
                         help="how far to move towards the palette, from 0 (unchanged) to 1 (full, the default)")
-        sp.add_argument("--match", choices=["transport", "sinkhorn", "rank", "unbalanced", "partial"], default="transport",
+        sp.add_argument("--match", choices=_match_names(), default="transport",
                         help="how target colours are paired with the palette: transport (optimal transport, weighted by how "
                              "much of each picture a colour covers; the default), sinkhorn (softer: each colour takes a blend "
                              "of the nearby palette colours), rank (darkest with darkest, as in 0.1), unbalanced (like "
-                             "sinkhorn, but the palette's shares are a preference; see --strictness) or partial (only "
-                             "the part of the picture nearest the palette moves; see --fraction)")
+                             "sinkhorn, but the palette's shares are a preference; see --strictness), partial (only "
+                             "the part of the picture nearest the palette moves; see --fraction), or an installed matching plugin")
         sp.add_argument("--strictness", type=_positive, default=1.0, metavar="S",
                         help="with --match unbalanced: how closely the palette's shares are followed, above 0 (default 1); "
                              "small values send each colour to its nearest palette colours, large ones approach sinkhorn")

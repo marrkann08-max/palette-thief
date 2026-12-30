@@ -16,6 +16,7 @@ from __future__ import annotations
 import numpy as np
 
 from .core import _lab_to_linear, _linear_to_oklab, _oklab_to_linear, _sq_dists_rows
+from .errors import InvalidImageError, InvalidOptionError
 
 __all__ = ["WideImage", "decode_srgb", "encode_srgb", "lab_to_wide", "to_display_p3", "from_display_p3",
            "in_srgb", "in_display_p3"]
@@ -52,9 +53,9 @@ class WideImage(np.ndarray):
     def __new__(cls, array):
         arr = np.asarray(array, dtype=float)
         if not np.isfinite(arr).all():
-            raise ValueError("the image contains NaN or infinite values")
+            raise InvalidImageError("the image contains NaN or infinite values")
         if arr.size and (arr.min() < _RANGE[0] or arr.max() > _RANGE[1]):
-            raise ValueError(f"a wide picture's values must lie between {_RANGE[0]} and {_RANGE[1]}")
+            raise InvalidImageError(f"a wide picture's values must lie between {_RANGE[0]} and {_RANGE[1]}")
         return arr.view(cls)
 
     def __array_wrap__(self, obj, context=None, return_scalar=False):
@@ -144,7 +145,7 @@ def lab_to_wide(lab: np.ndarray, gamut: str = "p3") -> np.ndarray:
     show but Display P3 can are kept, so the result may run outside [0, 1]."""
     into = {"p3": SRGB_TO_P3, "srgb": np.eye(3)}.get(gamut)
     if into is None:
-        raise ValueError("gamut must be 'p3' or 'srgb'")
+        raise InvalidOptionError("gamut must be 'p3' or 'srgb'")
     lab = np.asarray(lab, dtype=float)
     lin = _lab_to_linear(lab).reshape(-1, 3)
     t = lin @ into.T

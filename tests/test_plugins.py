@@ -7,7 +7,6 @@ import numpy as np
 import pytest
 
 from palette_thief import InvalidOptionError, Palette, PluginError, palette
-from palette_thief.api import _palette_with
 from palette_thief.plugins import Registry, check_matching_result, clustering, matching
 from palette_thief.scenes import SCENES
 
@@ -36,15 +35,30 @@ def test_builtins_are_registered():
 @pytest.mark.parametrize("options", [{"k": 5}, {"k": "auto"}, {"k": 4, "vivid": 0.8, "seed": 2}, {"k": 6, "space": "oklab"},
                                      {"k": 3, "space": "rgb", "gamut": "p3"}])
 def test_registry_path_gives_exactly_palette(options):
-    """Palette.from_image(method=...) runs a copy of palette's steps; with the built-in k-means it must give
-    palette's answer exactly, so the copy can't drift from the original."""
+    """palette(method=...) takes its clustering from the registry; the built-in k-means, also under another name
+    (so nothing can short-cut it), gives exactly the k-means answer, and Palette.from_image gives palette's."""
+    from palette_thief.core import kmeans
+
     img = SCENES["sunset"]()
     k = options.pop("k")
     want = palette(img, k, **options)
-    got = _palette_with(img, k, options.get("space", "lab"), options.get("seed", 0), 6000, options.get("vivid", 0.0),
-                        options.get("gamut", "srgb"), "kmeans")
+    clustering.register("kmeans-copy", lambda x, k, seed: kmeans(x, k, seed=seed, restarts="auto")[:2])
+    try:
+        got = palette(img, k, method="kmeans-copy", **options)
+    finally:
+        clustering.unregister("kmeans-copy")
     assert np.array_equal(np.asarray(got[0]), np.asarray(want[0])) and np.array_equal(got[1], want[1])
     assert type(got[0]) is type(want[0])
+    p = Palette.from_image(img, colours=k, **options)
+    assert np.array_equal(np.asarray(p.colours), np.asarray(want[0])) and np.array_equal(p.shares, want[1])
+
+
+def test_palette_with_a_toy_method(toy):
+    img = SCENES["sunset"]()
+    colours, shares = palette(img, 4, method=toy)
+    assert np.array_equal(colours, Palette.from_image(img, colours=4, method=toy).colours)
+    with pytest.raises(InvalidOptionError, match="unknown clustering method"):
+        palette(img, 4, method="no-such-method")
 
 
 def test_a_toy_clustering_plugin(toy):
@@ -139,3 +153,55 @@ def test_matching_builtins_are_the_transport_solvers():
         check_matching_result("x", np.ones((3, 5)), 4, 5)
     with pytest.raises(PluginError):
         check_matching_result("x", -np.ones((4, 5)), 4, 5)
+
+
+def nearest(a, b, cost):
+    """A toy matching method: each target colour goes, whole, to its cheapest palette colour."""
+    plan = np.zeros_like(cost)
+    plan[np.arange(len(a)), cost.argmin(1)] = a
+    return plan
+
+
+@pytest.fixture
+def nearest_plugin():
+    calls = []
+
+    def fn(a, b, cost):
+        calls.append(cost.shape)
+        return nearest(a, b, cost)
+
+    matching.register("nearest", fn)
+    yield calls
+    matching.unregister("nearest")
+
+
+def test_a_toy_matching_plugin_is_used(nearest_plugin):
+    from palette_thief import plan_transfer, transfer
+
+    img, (c, sh) = SCENES["sunset"](), palette(SCENES["neon"](), 4)
+    plan = plan_transfer(img, c, source_shares=sh, match="nearest")
+    assert nearest_plugin and plan.options["match"] == "nearest"
+    assert not np.array_equal(plan.shifts, plan_transfer(img, c, source_shares=sh).shifts)
+    out = transfer(img, c, source_shares=sh, match="nearest")
+    assert np.array_equal(out, plan.apply(img))
+    assert len(nearest_plugin) == 2
+
+
+def test_unknown_and_bad_matching_methods():
+    from palette_thief import plan_transfer
+
+    img, c = SCENES["sunset"](), palette(SCENES["neon"](), 4)[0]
+    with pytest.raises(InvalidOptionError, match="match must be one of transport, sinkhorn, rank, unbalanced, partial"):
+        plan_transfer(img, c, match="no-such-method")
+    matching.register("broken", lambda a, b, cost: np.ones((len(a) + 1, len(b))))
+    try:
+        with pytest.raises(PluginError, match="broken"):
+            plan_transfer(img, c, match="broken")
+    finally:
+        matching.unregister("broken")
+
+
+def test_cli_offers_registered_matching_methods(nearest_plugin):
+    from palette_thief.core import _match_names
+
+    assert _match_names()[:5] == ["transport", "sinkhorn", "rank", "unbalanced", "partial"] and "nearest" in _match_names()
