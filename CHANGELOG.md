@@ -119,6 +119,7 @@ Everything since 0.1.0. It will be released as 0.2.0. Breaking changes are liste
 
 ### Changed
 
+- `transfer` and `posterise` use every core (up to 8) on pictures from 4 megapixels (`threads="auto"`, the default): at 12 megapixels on an 8-core laptop, transfer takes 2.0 s instead of 4.7 and posterise 0.45 s instead of 1.9, for about 14 MiB more memory a thread. Smaller pictures stay on one thread, where threads would save little and double the memory. The result is the same, byte for byte, either way.
 - Reading untrusted pictures is bounded more tightly by default: a picture may have as many pixels as Pillow's `MAX_IMAGE_PIXELS` (about 89 megapixels, where Pillow warns of a decompression bomb) rather than twice that, `load_frames` may hold 100 million pixels in all, an animation may have 10,000 frames and a file 512 MiB. Each is one argument to raise (`limits.Limits`, `--max-pixels`).
 - The README is half as long; the full command-line reference, every Python topic, the JavaScript worker API and the Action's options moved to [docs/GUIDE.md](docs/GUIDE.md), and the results table to [BENCHMARKS.md](BENCHMARKS.md#headline).
 - **`transfer` uses optimal transport and moves lightness only halfway by default**, so results differ from 0.1. Its colours are much closer to the source's while more of the picture's structure is kept (see the README's results). For 0.1's look, use `match="rank", lightness=1`.
