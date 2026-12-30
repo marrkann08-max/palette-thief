@@ -352,3 +352,10 @@ def test_from_file_names_the_file_in_its_error(tmp_path):
     path.write_bytes(_palette_doc(colours=[[1, 0], [0, 0, 0]]))
     with pytest.raises(PaletteThiefError, match="bad.palette.json"):
         Palette.from_file(path)
+
+
+@pytest.mark.parametrize("field", [{"space": []}, {"space": {}}, {"gamut": []}, {"gamut": {}}])
+def test_palette_from_dict_refuses_an_unhashable_space_or_gamut(field):
+    d = {"format": "palette-thief.palette", "version": 1, "colours": [[1.0, 0.0, 0.0]], **field}
+    with pytest.raises(PaletteThiefError):
+        Palette.from_dict(d)

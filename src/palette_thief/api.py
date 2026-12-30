@@ -116,9 +116,9 @@ class Palette:
         from .wide import WideImage
 
         gamut = self.gamut if self.gamut is not None else ("p3" if isinstance(self.colours, WideImage) else "srgb")
-        if gamut not in ("srgb", "p3"):
+        if not isinstance(gamut, str) or gamut not in ("srgb", "p3"):
             raise InvalidOptionError("gamut must be 'srgb' or 'p3'")
-        if self.space not in _SPACES:
+        if not isinstance(self.space, str) or self.space not in _SPACES:   # a list from a file is unhashable
             raise InvalidOptionError(f"space must be one of {', '.join(_SPACES)}")
         if not isinstance(self.name, str):
             raise InvalidOptionError("a palette's name must be a string")
@@ -156,7 +156,7 @@ class Palette:
 
         if space not in _SPACES:
             raise InvalidOptionError(f"space must be one of {', '.join(_SPACES)}")
-        if gamut not in ("srgb", "p3"):
+        if not isinstance(gamut, str) or gamut not in ("srgb", "p3"):
             raise InvalidOptionError("gamut must be 'srgb' or 'p3'")
         if colours != "auto" and (not isinstance(colours, (int, np.integer)) or isinstance(colours, bool) or colours < 1):
             raise InvalidOptionError("colours must be a whole number of at least 1, or 'auto'")
