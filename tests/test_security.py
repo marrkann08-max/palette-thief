@@ -267,8 +267,6 @@ def test_8bit_png_colour_profile_bomb_is_refused(tmp_path):
     refused(lambda: load_image(path))
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: rawio.read_png inflates a 16-bit PNG's iCCP chunk up to 64 MB (peak ~128 MB "
-                                       "from a 65 KB file); Pillow stops at 1 MB")
 def test_16bit_png_colour_profile_bomb_is_refused_cheaply(tmp_path):
     path = _write(tmp_path, "icc16.png", png(4, 1, 16, 2, zlib.compress(b"\0" * 25), iccp(b"\0" * (64 << 20))))
     assert os.path.getsize(path) < 100_000

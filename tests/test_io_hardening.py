@@ -53,3 +53,12 @@ def test_an_8bit_png_profile_bomb_is_an_unreadable_file_naming_it(tmp_path):
     with pytest.raises(UnreadableFileError) as info:
         load_image(path)
     assert str(path) in str(info.value)
+
+
+def test_a_16bit_png_profile_over_1mb_is_refused(tmp_path):
+    from palette_thief.rawio import write_png16
+
+    path = tmp_path / "big-profile.png"
+    path.write_bytes(write_png16(np.zeros((2, 2, 3)), b"\0" * ((1 << 20) + 1)))
+    with pytest.raises(UnreadableFileError, match="colour profile"):
+        load_image(path)

@@ -31,6 +31,9 @@ def _check_size(w: int, h: int) -> None:
         raise ValueError("the picture has no pixels")
     if limit and w * h > 2 * limit:
         raise Image.DecompressionBombError(f"{w} x {h} pixels is more than the {2 * limit} allowed")
+
+
+_MAX_PROFILE = 1 << 20   # the most an iCCP chunk may inflate to, as Pillow's PngImagePlugin.MAX_TEXT_CHUNK
 _PNG_CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}   # colour type -> samples per pixel (grey, RGB, grey+alpha, RGBA)
 
 
@@ -101,7 +104,9 @@ def read_png(data: bytes) -> tuple[np.ndarray, bytes | None]:
             idat.append(body)
         elif kind == b"iCCP":
             name_end = body.index(b"\0")
-            icc = _inflate(body[name_end + 2:], 64 << 20)   # a profile is at most a few MB
+            icc = _inflate(body[name_end + 2:], _MAX_PROFILE + 1)
+            if len(icc) > _MAX_PROFILE:
+                raise ValueError(f"the PNG colour profile is larger than {_MAX_PROFILE >> 20} MB")
         elif kind == b"tRNS":
             trns = body
     if info is None or not idat:
