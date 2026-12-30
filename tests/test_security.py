@@ -267,8 +267,6 @@ def test_8bit_png_colour_profile_bomb_is_refused(tmp_path):
     refused(lambda: load_image(path))
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: rawio.read_png inflates a 16-bit PNG's iCCP chunk up to 64 MB (peak ~128 MB "
-                                       "from a 65 KB file); Pillow stops at 1 MB")
 def test_16bit_png_colour_profile_bomb_is_refused_cheaply(tmp_path):
     path = _write(tmp_path, "icc16.png", png(4, 1, 16, 2, zlib.compress(b"\0" * 25), iccp(b"\0" * (64 << 20))))
     assert os.path.getsize(path) < 100_000
@@ -302,8 +300,6 @@ def test_many_frames_stream_in_the_memory_of_one(tmp_path, fmt):
     assert count == 400 and peak < 4 * MB
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: load_frames has no bound on the total decoded pixels: Pillow's limit is "
-                                       "per frame, so a 100 KB animation of many frames can expand to gigabytes")
 @pytest.mark.parametrize("fmt", ["GIF", "WEBP"])
 def test_load_frames_refuses_an_animation_too_big_in_total(tmp_path, small_pixel_limit, fmt):
     """Each 64 x 64 frame is far under the (lowered) limit of 100,000 pixels, but 600 of them are 2.4 million:
@@ -312,9 +308,6 @@ def test_load_frames_refuses_an_animation_too_big_in_total(tmp_path, small_pixel
     refused(lambda: load_frames(path), seconds=20)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: load_image/frame_info/iter_frames let Pillow try every format it knows; "
-                                       "its GIMP-brush reader allocates the ~1.2 GB a 29-byte header claims before "
-                                       "any size check")
 @pytest.mark.parametrize("entry", ["load_image", "frame_info", "iter_frames"])
 def test_a_tiny_file_in_an_exotic_format_cannot_allocate_a_gigabyte(tmp_path, entry):
     path = _write(tmp_path, "brush.png", gimp_brush())
@@ -345,8 +338,6 @@ def test_hdr_with_lying_or_broken_headers_fails_fast(tmp_path, data):
     refused(lambda: load_image(path), memory=4 * MB, seconds=2)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: an HDR header with EXPOSURE=0 (or a tiny one) makes load_image return "
-                                       "NaN/infinite pixels instead of refusing the file")
 @pytest.mark.parametrize("exposure", ["0", "1e-320"])
 def test_hdr_exposure_cannot_make_pixels_nan(tmp_path, exposure):
     body = bytes([128, 128, 128, 129] * 4)
@@ -373,8 +364,6 @@ def test_broken_colour_profiles_are_ignored_or_refused(tmp_path, kind):
     clean_or_refused(lambda: load_image(path8, wide=True), memory=8 * MB)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: a matrix/TRC profile whose tone curve has a negative gamma makes "
-                                       "load_image return NaN pixels for a 16-bit PNG (icc._Curve accepts any gamma)")
 def test_a_tone_curve_with_negative_gamma_cannot_make_pixels_nan(tmp_path):
     path = _write(tmp_path, "gamma.png", write_png16(_picture16(), broken_profile("negative-gamma")))
     clean_or_refused(lambda: load_image(path))
@@ -466,15 +455,8 @@ def _open_everything(path: str) -> None:
     clean_or_refused(lambda: sum(1 for _ in iter_frames(path)), seconds=10)
 
 
-_KNOWN_BAD = {   # corpus files that trip a bug reported above (their own tests are strict xfails)
-    "hdr-exposure-zero.hdr", "png16-icc-negative-gamma.png", "gbr-huge-header.bin",
-}
-
-
 @pytest.mark.parametrize("name", sorted(p.name for p in _corpus()))
 def test_every_corpus_file_is_read_or_refused_cleanly(tmp_path, name):
-    if name in _KNOWN_BAD:
-        pytest.skip("covered by a strict xfail above")
     _open_everything(str(CORPUS / name))
 
 
@@ -485,7 +467,7 @@ def test_the_corpus_is_complete_and_small():
 
 
 def _seeds() -> dict[str, bytes]:
-    return {p.name: p.read_bytes() for p in sorted(_corpus()) if p.name not in _KNOWN_BAD}
+    return {p.name: p.read_bytes() for p in sorted(_corpus())}
 
 
 SEEDS = _seeds()

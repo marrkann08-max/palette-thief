@@ -16,6 +16,7 @@ import struct
 
 import numpy as np
 
+from .errors import InvalidOptionError
 from .wide import _P3_TO_XYZ, _SRGB_TO_XYZ, encode_srgb
 
 _BRADFORD = np.array([[0.8951, 0.2664, -0.1614], [-0.7502, 1.7135, 0.0367], [0.0389, -0.0685, 1.0296]])
@@ -40,7 +41,7 @@ def _adaptation_name(method: str) -> str:
     name = str(method).lower().replace("_", " ").replace("-", " ")
     name = {"vonkries": "von kries", "von kries": "von kries"}.get(name, name)
     if name not in CAT_MATRICES:
-        raise ValueError(f"unknown chromatic adaptation {method!r}: choose from {', '.join(ADAPTATIONS)}")
+        raise InvalidOptionError(f"unknown chromatic adaptation {method!r}: choose from {', '.join(ADAPTATIONS)}")
     return name
 
 
@@ -86,6 +87,8 @@ class _Curve:
                 self.params, self.table = (1.0,), None
             elif n == 1:
                 (g,) = struct.unpack_from(">H", data, offset + 12)
+                if g == 0:
+                    raise ValueError("a tone curve has a gamma of 0")
                 self.params, self.table = (g / 256,), None
             else:
                 self.table = np.array(struct.unpack_from(f">{n}H", data, offset + 12), dtype=float) / 65535
@@ -97,6 +100,10 @@ class _Curve:
                 raise ValueError(f"unknown parametric curve type {fn}")
             p = _s15(data, offset + 12, count)
             g, a, b, c, d, e, f = (list(p) + [0.0] * 7)[:7]
+            if not g > 0:   # Y = X^g with g <= 0 is infinite (or undefined) at black
+                raise ValueError(f"a tone curve has a gamma of {g}, not a positive number")
+            if fn in (1, 2) and a == 0:
+                raise ValueError("a tone curve's threshold -b/a divides by zero")
             if fn == 0:
                 self.params = (g,)
             elif fn == 1:     # Y = (aX + b)^g for X >= -b/a, else 0
@@ -178,7 +185,7 @@ def matrix_profile(data: bytes, adaptation: str = "bradford") -> MatrixProfile |
     """The profile as matrices and curves, or ``None`` if it isn't a readable matrix/TRC RGB profile.
 
     ``adaptation`` is the chromatic adaptation from D50 to D65 (``adaptation_matrix``); an unknown one raises
-    ``ValueError``."""
+    ``InvalidOptionError`` (a ``ValueError``)."""
     adaptation = _adaptation_name(adaptation)
     try:
         return MatrixProfile(data, adaptation)

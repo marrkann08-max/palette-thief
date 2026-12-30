@@ -13,11 +13,14 @@ files at all. Both formats are simple enough to read with zlib and numpy:
 """
 from __future__ import annotations
 
+import math
 import re
 import struct
 import zlib
 
 import numpy as np
+
+from .errors import InvalidOptionError
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -31,6 +34,9 @@ def _check_size(w: int, h: int) -> None:
         raise ValueError("the picture has no pixels")
     if limit and w * h > 2 * limit:
         raise Image.DecompressionBombError(f"{w} x {h} pixels is more than the {2 * limit} allowed")
+
+
+_MAX_PROFILE = 1 << 20   # the most an iCCP chunk may inflate to, as Pillow's PngImagePlugin.MAX_TEXT_CHUNK
 _PNG_CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}   # colour type -> samples per pixel (grey, RGB, grey+alpha, RGBA)
 
 
@@ -101,7 +107,9 @@ def read_png(data: bytes) -> tuple[np.ndarray, bytes | None]:
             idat.append(body)
         elif kind == b"iCCP":
             name_end = body.index(b"\0")
-            icc = _inflate(body[name_end + 2:], 64 << 20)   # a profile is at most a few MB
+            icc = _inflate(body[name_end + 2:], _MAX_PROFILE + 1)
+            if len(icc) > _MAX_PROFILE:
+                raise ValueError(f"the PNG colour profile is larger than {_MAX_PROFILE >> 20} MB")
         elif kind == b"tRNS":
             trns = body
     if info is None or not idat:
@@ -178,7 +186,14 @@ def read_hdr(data: bytes) -> np.ndarray:
         raise ValueError("only RGBE HDR files are read (not XYZE)")
     exposure = 1.0
     for m in re.finditer(r"^EXPOSURE=\s*([0-9.eE+-]+)", header, re.M):
-        exposure *= float(m.group(1))
+        try:
+            value = float(m.group(1))
+        except ValueError:
+            continue
+        if math.isfinite(value) and value > 0:   # zero, negative or not a number would make every pixel NaN or infinite
+            exposure *= value
+    if not (math.isfinite(exposure) and exposure > 0):   # the product of several over- or underflowed
+        exposure = 1.0
     line_end = data.index(b"\n", end + 2)
     size = data[end + 2:line_end].decode("ascii", "replace").split()
     if len(size) != 4 or size[0] != "-Y" or size[2] != "+X":
@@ -223,7 +238,11 @@ def read_hdr(data: bytes) -> np.ndarray:
     scale = np.where(e == 0, 0.0, np.ldexp(1.0, e - 136))   # (mantissa + 0.5) / 256 * 2^(e - 128)
     rgb = (out[..., :3] + 0.5) * scale[..., None]
     rgb[e == 0] = 0
-    return rgb / exposure
+    with np.errstate(over="ignore"):   # checked just below
+        rgb /= exposure
+    if not np.isfinite(rgb).all():
+        raise ValueError("the HDR picture's exposure makes its pixels too bright to represent")
+    return rgb
 
 
 def write_hdr(img: np.ndarray) -> bytes:
@@ -286,12 +305,12 @@ def tone_map(lin: np.ndarray, white: float | None = None, operator: str = "reinh
     sRGB stay (the curves above are usually applied to each channel, which desaturates bright colours).
     """
     if operator not in TONE_MAPS:
-        raise ValueError(f"unknown tone mapping {operator!r}: choose from {', '.join(TONE_MAPS)}")
+        raise InvalidOptionError(f"unknown tone mapping {operator!r}: choose from {', '.join(TONE_MAPS)}")
     exposure = float(exposure)
     if not np.isfinite(exposure):
-        raise ValueError("exposure must be a finite number of stops")
+        raise InvalidOptionError("exposure must be a finite number of stops")
     if white is not None and not (np.isfinite(white) and white > 0):
-        raise ValueError("white must be a positive number")
+        raise InvalidOptionError("white must be a positive number")
     lin = np.maximum(np.asarray(lin, dtype=float), 0)
     lum = lin @ np.array([0.2126, 0.7152, 0.0722])
     key = np.percentile(lum, 99) if lum.size else 1.0
