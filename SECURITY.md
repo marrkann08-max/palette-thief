@@ -2,12 +2,13 @@
 
 ## Supported versions
 
-The Python package (PyPI) and the JavaScript package (npm) share version numbers, and a release publishes both.
+The Python package (PyPI) and the JavaScript package (npm) share version numbers. Releases are published to PyPI;
+npm publishing is set up but not yet switched on, so npm has no release yet.
 
 | Version | Security fixes |
 | --- | --- |
-| 0.2.x (unreleased; on `main`) | Yes, from its release |
-| 0.1.x | Until 0.2.0 is released |
+| 0.2.x | Yes: the latest 0.2 release. 0.2.0 has a memory problem with tampered PNG files, fixed on `main` for the next release |
+| 0.1.x | No: upgrade to 0.2 (0.1.0 has the same PNG problem) |
 | The browser app | Only the current version at [marrkann08-max.github.io/palette-thief](https://marrkann08-max.github.io/palette-thief/) |
 
 ## Reporting a vulnerability

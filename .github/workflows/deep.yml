@@ -45,10 +45,12 @@ jobs:
       - run: pip install -e . pytest hypothesis colour-science scikit-image POT scipy scikit-learn
       - name: Break the algorithms one change at a time; the tests must notice
         run: |
-          n="${{ inputs.mutants || '250' }}"
+          n="${MUTANTS:-250}"
+          case "$n" in ''|*[!0-9]*) echo "::error::mutants must be a whole number, got $n"; exit 1;; esac
           sample=$([ "$n" = "0" ] && echo "" || echo "--sample $n")
           python tools/mutate.py $sample --jobs 4 --min-score 72 --report mutation.md
         env:
           PYTHONIOENCODING: utf-8
+          MUTANTS: ${{ inputs.mutants }}
       - if: always()
         run: cat mutation.md >> "$GITHUB_STEP_SUMMARY" || true

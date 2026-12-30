@@ -18,11 +18,37 @@ permissions:
   contents: read
 
 jobs:
+  # Which version to check: the one the Release workflow just ran for (its tag, whatever became of its npm job, so
+  # PyPI is checked even when npm failed), the one asked for, or the latest on PyPI (the weekly run). Inputs reach
+  # the scripts through the environment and are checked to be a version number, never pasted into the shell.
+  version:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+    steps:
+      - id: pick
+        env:
+          ASKED: ${{ inputs.version }}
+          TAG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          if [ -n "$ASKED" ]; then version="$ASKED"
+          elif [ -n "$TAG" ]; then version="${TAG#v}"
+          else version=$(curl -sf https://pypi.org/pypi/palette-thief/json | python3 -c "import json,sys; print(json.load(sys.stdin)['info']['version'])")
+          fi
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([a-z0-9.+-]*)?$'; then
+            echo "::error::not a version number: $version"; exit 1
+          fi
+          echo "checking palette-thief $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   pypi:
     name: PyPI (${{ matrix.os }}, Python ${{ matrix.python }})
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    needs: version
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -36,11 +62,11 @@ jobs:
       - name: Install from PyPI into a clean environment (retrying while a new release reaches the index)
         shell: bash
         run: |
-          spec="palette-thief${{ inputs.version && format('=={0}', inputs.version) || '' }}"
+          spec="palette-thief==$VERSION"
           python -m venv venv
           py=$( [ -x venv/bin/python ] && echo venv/bin/python || echo venv/Scripts/python )
           for i in 1 2 3 4 5 6; do $py -m pip install --no-cache-dir "$spec" pytest hypothesis && break; sleep 60; done
-          $py -c "import palette_thief; print('installed', palette_thief.__version__, 'from', palette_thief.__file__)"
+          $py -c "import palette_thief, sys; v = palette_thief.__version__; print('installed', v, 'from', palette_thief.__file__); sys.exit(v != '$VERSION')"
           echo "PY=$py" >> "$GITHUB_ENV"
       - name: The command works
         shell: bash
@@ -62,15 +88,14 @@ jobs:
 
   provenance:
     name: PyPI files match their signed build provenance
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    needs: version
     runs-on: ubuntu-latest
     steps:
       - name: Download the release's files from PyPI and verify each against GitHub's attestation
         env:
           GH_TOKEN: ${{ github.token }}
+          version: ${{ needs.version.outputs.version }}
         run: |
-          version="${{ inputs.version }}"
-          [ -n "$version" ] || version=$(curl -s https://pypi.org/pypi/palette-thief/json | python3 -c "import json,sys; print(json.load(sys.stdin)['info']['version'])")
           if [ "$version" = "0.1.0" ]; then echo "0.1.0 was released before build attestations; nothing to verify"; exit 0; fi
           pip download --no-deps "palette-thief==$version" -d files
           pip download --no-deps --no-binary :all: "palette-thief==$version" -d files
@@ -78,8 +103,12 @@ jobs:
 
   npm:
     name: npm (Node ${{ matrix.node }}, ${{ matrix.os }})
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    needs: version
     runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      # The Release workflow publishes to npm only with this secret; without it the package is not expected there.
+      NPM_EXPECTED: ${{ secrets.NPM_TOKEN != '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -92,8 +121,12 @@ jobs:
       - name: Install from npm into a clean folder and use it
         shell: bash
         run: |
-          spec="palette-thief${{ inputs.version && format('@{0}', inputs.version) || '' }}"
-          if ! npm view "$spec" version >/dev/null 2>&1; then echo "$spec is not on npm yet; nothing to check"; exit 0; fi
+          spec="palette-thief@$VERSION"
+          for i in 1 2 3 4 5 6; do npm view "$spec" version >/dev/null 2>&1 && break; [ "$NPM_EXPECTED" = true ] || break; sleep 60; done
+          if ! npm view "$spec" version >/dev/null 2>&1; then
+            if [ "$NPM_EXPECTED" = true ]; then echo "::error::$spec is not on npm, though the release publishes there"; exit 1; fi
+            echo "::notice::$spec is not on npm, and npm publishing is not set up (no NPM_TOKEN secret)"; exit 0
+          fi
           mkdir use && cd use && npm init -y >/dev/null
           for i in 1 2 3 4 5 6; do npm install --no-audit "$spec" && break; sleep 60; done
           npm audit signatures
