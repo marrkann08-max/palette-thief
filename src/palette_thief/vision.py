@@ -38,6 +38,7 @@ from typing import NamedTuple
 import numpy as np
 
 from .core import _as_image, _check_colours, _with_alpha, ciede2000, rgb_to_lab
+from .errors import InvalidOptionError
 from .wide import _RANGE, WideImage, decode_srgb, encode_srgb
 
 __all__ = ["CVD_TYPES", "CvdPair", "cvd_matrix", "simulate_cvd", "cvd_confusions"]
@@ -95,13 +96,13 @@ def _kind(kind: str) -> str:
     for name in CVD_TYPES:
         if k.startswith(name[:4]):
             return name
-    raise ValueError(f"unknown colour-vision deficiency {kind!r}: choose from {', '.join(CVD_TYPES)}")
+    raise InvalidOptionError(f"unknown colour-vision deficiency {kind!r}: choose from {', '.join(CVD_TYPES)}")
 
 
 def _severity(severity: float) -> float:
     s = float(severity)
     if not 0 <= s <= 1:
-        raise ValueError("severity must be between 0 (normal vision) and 1 (dichromacy)")
+        raise InvalidOptionError("severity must be between 0 (normal vision) and 1 (dichromacy)")
     return s
 
 
@@ -165,7 +166,7 @@ def cvd_confusions(colours, kinds=CVD_TYPES, severity: float = 1.0, threshold: f
     if isinstance(kinds, str):
         kinds = (kinds,)
     if threshold <= 0:
-        raise ValueError("threshold must be positive")
+        raise InvalidOptionError("threshold must be positive")
     i, j = np.triu_indices(len(colours), 1)
     lab = rgb_to_lab(colours)
     normal = ciede2000(lab[i], lab[j])
