@@ -385,16 +385,32 @@ def _format_for(suffix: str) -> str:
     return fmt
 
 
+def _naming(e: OSError, path: Path) -> OSError:
+    """``e`` (same type and errno) naming the output ``path`` rather than the temporary file it was written as."""
+    if e.errno is None:
+        return OSError(f"could not write {path}: {e}")
+    try:
+        return type(e)(e.errno, e.strerror, str(path))
+    except TypeError:   # an OSError subclass that takes other arguments
+        return OSError(e.errno, e.strerror, str(path))
+
+
 @contextmanager
 def _atomic(path: str | Path):
     """Write to a temporary file beside ``path`` and move it into place only when writing finished, so a crash or
     an error never leaves a half-written file (or a damaged old one) behind."""
     path = Path(path)
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".part", dir=path.parent if str(path.parent) else ".")
+    try:
+        fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".part", dir=path.parent if str(path.parent) else ".")
+    except OSError as e:
+        raise _naming(e, path) from e
     os.close(fd)
     try:
         yield tmp
-        os.replace(tmp, path)
+        try:
+            os.replace(tmp, path)
+        except OSError as e:
+            raise _naming(e, path) from e
     except BaseException:
         with suppress(OSError):
             os.unlink(tmp)

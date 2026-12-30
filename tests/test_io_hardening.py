@@ -135,3 +135,26 @@ def test_a_tone_curve_without_a_positive_gamma_makes_the_profile_unusable(tmp_pa
         assert np.isfinite(load_image(path, wide=True)).all()
     with pytest.raises(StrictModeError):
         load_image(path, strict=True)
+
+
+@pytest.mark.parametrize("save", ["image", "frames"])
+def test_writing_into_a_missing_folder_names_the_output_not_its_temporary_file(tmp_path, save):
+    from palette_thief.imageio import save_frames, save_image
+
+    out = tmp_path / "missing" / "out.png"
+    picture = np.zeros((4, 4, 3))
+    with pytest.raises(FileNotFoundError) as info:
+        save_image(picture, out) if save == "image" else save_frames([picture, picture], out)
+    assert info.value.filename == str(out)
+    assert ".part" not in str(info.value)
+
+
+def test_writing_over_a_folder_names_the_output(tmp_path):
+    from palette_thief.imageio import save_image
+
+    out = tmp_path / "folder.png"
+    out.mkdir()
+    with pytest.raises(OSError) as info:
+        save_image(np.zeros((4, 4, 3)), out)
+    assert info.value.filename == str(out)
+    assert list(tmp_path.iterdir()) == [out] and not list(out.iterdir())   # no temporary file left behind
