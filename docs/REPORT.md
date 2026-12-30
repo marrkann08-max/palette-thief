@@ -4,7 +4,7 @@ This report describes the algorithms in Palette Thief, their cost, how they are 
 they work. Every number in it is produced by a script in this repository, named next to the number,
 so anyone can run the experiment again. The library version this describes is 0.2.0 (unreleased).
 
-Contents: 1 Problem · 2 Colour spaces · 3 Palettes · 4 Matching · 5 Repainting · 6 Animation ·
+Contents: 1 Problem · 2 Colour spaces · 3 Palettes · 4 Matching · 5 Repainting · 6 Animation and video ·
 7 Wide gamut and high precision · 8 Complexity · 9 Verification · 10 Experiments · 11 Limitations.
 
 ## 1. Problem
@@ -103,6 +103,52 @@ the mean cost down to the target, coarse tolerance until the last stage), and th
 the exact marginals (Altschuler, Weed & Rigollet 2017). The plan is dense: each target colour takes a
 blend of nearby palette colours, which is softer than the exact plan.
 
+**Unbalanced OT** (`match="unbalanced"`; Chizat, Peyré, Schmitzer & Vialard 2018). Balanced transport
+makes T's colour proportions follow the palette's exactly. When the two pictures differ in composition
+that is a poor goal: a picture that is mostly blue is forced to become mostly orange. Unbalanced
+transport replaces the marginal constraints with penalties,
+
+  min_{P ≥ 0} ⟨C, P⟩ + ε KL(P | a bᵀ) + ρ KL(P1 | a) + ρ KL(Pᵀ1 | b),
+
+with KL(x | y) = Σ x log(x/y) − x + y, ε = 0.05 · mean(C) and ρ = `strictness` · mean(C) (default 1).
+Missing or extra mass costs ρ per unit of KL divergence, so a colour that is expensive to reach is left
+out rather than forced. The optimum has the form Pᵢⱼ = aᵢ bⱼ exp((fᵢ + gⱼ − Cᵢⱼ)/ε), and the scaling
+algorithm alternates the damped Sinkhorn updates
+
+  fᵢ ← −(ρ/(ρ+ε)) · ε log Σⱼ bⱼ exp((gⱼ − Cᵢⱼ)/ε),  gⱼ ← −(ρ/(ρ+ε)) · ε log Σᵢ aᵢ exp((fᵢ − Cᵢⱼ)/ε).
+
+ρ → ∞ gives balanced Sinkhorn. The damping factor ρ/(ρ+ε) is also the algorithm's weakness: as ρ grows,
+convergence slows along the direction (f + λ, g − λ), to which the entropic term is blind. After each
+sweep the potentials are therefore moved along that direction to its exact optimum,
+
+  λ = (ρ/2) · log(⟨a, e^(−f/ρ)⟩ / ⟨b, e^(−g/ρ)⟩),  f ← f + λ,  g ← g − λ
+
+(the translation-invariant Sinkhorn of Séjourné, Vialard & Peyré 2022). The dual is concave, so this is
+one more block of coordinate ascent and keeps convergence. As with Sinkhorn, everything is in log-sum-exp
+form, ε is halved from the mean cost down to its target with warm starts, and iteration stops once no
+potential moves by more than 10⁻⁹ ε. A cluster moves to the mean of what it receives, Σⱼ Pᵢⱼ cⱼ / Σⱼ Pᵢⱼ,
+so a row that receives little mass still moves to a sensible colour. Low `strictness` lets each cluster
+go to the palette colours nearest it whatever their shares (each row approaches a softmin over the
+columns, weighted by b); high values approach `match="sinkhorn"`.
+
+**Partial OT** (`match="partial"`; Caffarelli & McCann 2010, Figalli 2010). Only a fraction m of the
+mass moves, the cheapest part:
+
+  min_{P ≥ 0} ⟨C, P⟩  subject to  P1 ≤ a,  Pᵀ1 ≤ b,  1ᵀP1 = m.
+
+It is solved exactly by reduction to a balanced problem (Chapel, Alaya & Gasso 2020, Prop. 1): add a
+dummy target of mass |a| − m, which takes for free the source mass that stays behind, and a dummy source
+of mass |b| − m, which fills for free the room that stays empty. Moving dummy to dummy costs
+A = max|C| + 1, so any plan that uses that edge is beaten by one that moves more real mass instead, and
+exactly m moves between real points. The (n+1) × (m+1) problem goes to the same successive-shortest-path
+solver, and its real block is the optimal partial plan. In `transfer`, `fraction` (default 0.8) is m, and
+cluster i moves by
+
+  Δᵢ = (Σⱼ Pᵢⱼ cⱼ − (Σⱼ Pᵢⱼ) tᵢ) / aᵢ,
+
+so the share of the cluster that stays behind keeps its colour: a colour far from every palette colour is
+left nearly as it is.
+
 **Rank matching** (`match="rank"`, as in 0.1): darkest with darkest.
 
 ## 5. Repainting
@@ -129,13 +175,83 @@ becoming a patchwork. Pixels then blend the regions nearest them in (L*, a*, b*,
 place measured with the longest side spanning 0–100.
 
 **Masks** limit where the offset is applied (offset × mask), for repainting one part of a picture.
+Pixels where the mask is 0 are copied from the input unchanged, bit for bit, rather than going through a
+CIELAB round trip. By default the plan is still made from the whole picture; with `plan_on="mask"` (or
+`plan_transfer(mask=...)`) only pixels where the mask is at least 0.5 are sampled, so repainting just the
+sky matches the sky's colours with the whole palette.
 
-## 6. Animation
+**Posterising and dithering.** `posterise` sends each pixel to its nearest palette colour in CIELAB. A
+smooth area between two palette colours then becomes a flat band and loses its average colour.
+`dither=` spreads the quantisation error instead, measured and spread in CIELAB, so the error spread is
+the error a person sees.
+
+- *Floyd-Steinberg* (1976): the error e = (x + carried) − q of each pixel goes to its unvisited
+  neighbours with weights 7/16 (right), 3/16 (below left), 5/16 (below) and 1/16 (below right). Error
+  diffusion is sequential, but pixel (y, x) needs nothing from pixels with x + 2y at least its own, so
+  every pixel on a line x + 2y = t is done at once: w + 2(h − 1) vectorised steps instead of w·h scalar
+  ones (a wavefront). Rows run left to right (serpentine order would make each row wait for the whole
+  row above). The carried value is clipped to the palette's range in each Lab channel, so a colour the
+  palette can't reach doesn't pile up error. About 1 s per megapixel (commit fa42814).
+- *Ordered: Bayer and blue noise*, using pattern dithering for arbitrary palettes (Knoll's algorithm,
+  as described by Yliluoma 2011). For each pixel, N = 32 candidates are chosen greedily,
+  cᵢ = nearest(x + Σ_{j<i} (x − cⱼ)), so their mean approximates x; they are sorted by lightness, and
+  the threshold map's value t ∈ [0, 1) at that pixel picks candidate ⌊tN⌋. Over any tile of the map
+  each candidate is picked about equally often, so the tile's mean is the candidates' mean. The Bayer
+  map is the classic recursive 8 × 8 matrix, M₂ₙ = [[4Mₙ, 4Mₙ + 2], [4Mₙ + 3, 4Mₙ + 1]]. The blue-noise
+  map is 64 × 64, made by Ulichney's void-and-cluster method (1993; Gaussian σ = 1.5 px, wrapped so the
+  map tiles, fixed seed): its pattern has little low-frequency energy, so it reads as fine grain rather
+  than a cross-hatch. It is made once, on first use, in about 0.2 s.
+
+Every method returns only palette colours and the same result on every run; `dither=None` (the default)
+is plain nearest-colour posterising.
+
+## 6. Animation and video
 
 A whole clip uses one plan, made from pixels pooled equally from every frame, so a colour is repainted
 the same way in every frame and nothing flickers. `transfer_animation` streams: one pass over the
-frames to sample, a second to repaint and write, so memory is about one frame whatever the length
-(40 frames at 320×240: 161 MiB in memory, 25 MiB streamed; `tests/test_streaming.py`).
+frames to sample, a second to repaint and write, so memory is about one frame whatever the length.
+`tests/test_streaming.py` checks this on 60 frames of 240 × 180: the streamed peak (tracemalloc) must be
+under a quarter of the in-memory path's and under 25 frames' worth, and the result equal to the
+in-memory one.
+
+**Scene cuts** (`scene_cuts`). One plan for a video that cuts from a beach to a forest is a compromise
+between the two. Each frame is shrunk to at most 64 px a side and described by a soft CIELAB histogram
+h: 8 × 8 × 8 bins over L* ∈ [0, 100] and a*, b* ∈ [−80, 80], each pixel's weight shared between the 8
+bins around it by trilinear interpolation, so a colour drifting across a bin edge changes h smoothly.
+Consecutive frames are compared with the chi-square distance
+
+  d(h, h′) = ½ Σᵢ (hᵢ − h′ᵢ)² / (hᵢ + h′ᵢ) ∈ [0, 1].
+
+Within a shot d stays near 0; at a cut it jumps towards 1. The threshold adapts to the clip: frame t
+starts a new scene when
+
+  dₜ > 0.3  and  dₜ > 3 · median(the last 10 distances in the current scene).
+
+A fade or a slow camera move gives a run of similar, moderate distances, so it raises its own bar and
+is not cut into pieces, while a hard cut in a calm scene stands out. (Histogram differences for shot
+boundaries go back to Zhang, Kankanhalli & Smoliar 1993; the adaptive rule follows common practice in
+content-aware detectors such as PySceneDetect.) `min_length` ignores a cut that comes too soon after the
+last one, so a flash doesn't make a one-frame scene, and a fixed `threshold` can be given instead.
+
+**One plan per scene** (`plan_scenes`, `transfer_frames(scenes=True)`, `video --scenes`). The frames are
+read once: cuts are detected as frames arrive, a pixel sample of the current scene only is kept (each
+frame counting equally; when the sample passes twice the 6,000-pixel target, every frame's part is cut
+to its share, which stays a random sample because a prefix of a random sample is one), and the scene's
+plan is made as soon as the next cut shows the scene has ended. Memory is bounded by one scene's sample
+(about 18,000 pixels), not the video's length. Applying the plans is a second pass.
+
+**Flicker** (`temporal_flicker`). Flicker is a colour that changes in the output where nothing changed
+in the input. For consecutive input frames xₜ, xₜ₊₁ and outputs yₜ, yₜ₊₁, compared on thumbnails of at
+most 64 px a side, the still pixels are those whose input colour moved by less than s (`still`, default
+1 ΔE*ab):
+
+  flicker = meanₜ mean_{p : ‖xₜ₊₁(p) − xₜ(p)‖ < s} ‖yₜ₊₁(p) − yₜ(p)‖,
+
+over consecutive pairs that have still pixels, leaving out pairs across a cut. A repaint that applies
+one fixed, smooth mapping moves still pixels about as little as they moved; one that repaints each frame
+afresh scores higher. It stands in, without motion estimation, for the flow-warped error used to measure
+video temporal consistency (Lai et al. 2018). It is not the measure used in `benchmarks/video.py`
+(section 10), which compares the same scene point in synthetic pans where the motion is known.
 
 ## 7. Wide gamut and high precision
 
@@ -164,6 +280,12 @@ With N pixels, n ≤ 6,000 samples, k colours, I ≤ 30 Lloyd iterations and R �
 | k-means | O(R · I · n · k) | O(n · k) |
 | Exact OT (successive shortest paths) | O(k² · k log k) for k × k | O(k²) |
 | Sinkhorn, ε-scaling with s stages | O(s · iterations · k²) | O(k²) |
+| Unbalanced OT, ε-scaling with s stages | O(s · iterations · n · m) | O(n · m) |
+| Partial OT (SSP on (n+1) × (m+1)) | as exact OT, with n + 1 and m + 1 | O(n · m) |
+| Floyd-Steinberg dithering | O(N · k) work in w + 2h steps | O(N) |
+| Ordered dithering, 32 candidates | O(32 · N · k) | O(32 · band) |
+| Scene cuts, F frames | O(F · (N + 64² · 8 + 8³)) | O(8³) |
+| Per-scene plans, F frames | as sampling, plus k-means per scene | O(one scene's sample) |
 | Spatial regions | O(G² · α(G²)) on a G = 64 grid, plus OT on ≤ 48 regions | O(G²) |
 | Guided filter on the 512-px copy | O(512²) (box sums by summed-area tables) | O(512²) |
 | Applying offsets | O(N · k) | O(band) (bands of 2¹⁸ pixels) |
@@ -184,10 +306,24 @@ with no skips allowed):
 | OKLab | colour-science | 2e-4 |
 | Exact OT | POT `ot.emd`, SciPy HiGHS linear program | same optimal cost |
 | Sinkhorn | POT `ot.sinkhorn` (log) | 1e-6 |
+| Unbalanced OT | POT 0.9.7 `ot.unbalanced.sinkhorn_unbalanced` (KL, same ε and ρ) | largest entry difference 1.4e-10 over 60 problem and parameter pairs (test tolerance 1e-9) |
+| Partial OT | POT 0.9.7 `ot.partial.partial_wasserstein` | same optimal cost (relative difference ≤ 1e-14 over 90 problem and mass pairs); moved mass exact to 1e-12 |
 | k-means | scikit-learn, best of 10 | median gap < 0.5 % |
 | Box filter | SciPy `uniform_filter` | 1e-12 |
 | Display P3 | CSS Color 4 matrices; colour-science | 1e-6; 2e-4 |
 | ICC float path | LittleCMS (Pillow) | < 1 / 255 |
+
+The new methods also have direct tests of their defining properties (`tests/test_transport_variants.py`,
+`tests/test_dither.py`, `tests/test_temporal.py`): the unbalanced plan is a stationary point of its
+objective (random small changes never lower it), approaches the balanced Sinkhorn plan monotonically as
+ρ grows, drops mass that is expensive to move and is symmetric; partial plans move exactly m within the
+marginals, take the cheapest pairs first and reach the exact plan's cost at m = 1. Floyd-Steinberg equals
+the textbook pixel-by-pixel loop; every dither returns only palette colours, keeps alpha and is
+deterministic; a flat area keeps its average colour; the Bayer map is the classic one and the blue-noise
+map is a permutation with little low-frequency energy. Scene detection finds the cuts between synthetic
+shots and none within them, does not cut a 10-frame fade into pieces (a fixed threshold of 0.1 does),
+honours `min_length`, and gives the same plans streamed as in memory; `temporal_flicker` is low for a
+fixed mapping and high for one that jumps.
 
 Beyond that: Python and JavaScript compute the same 184 cases from one fixture file
 (`tests/fixtures/parity.json`); property-based and fuzz tests (Hypothesis) check contracts on random
@@ -198,9 +334,150 @@ the tests it prompted).
 ## 10. Experiments
 
 <!-- report:results:start -->
-The full results on the 1,000-photo benchmark are being produced by `benchmarks/photos.py` and will be
-filled in here, with the held-out test split as the headline, paired statistical tests, effect sizes
-and the cases where other methods do better.
+All numbers here are copied from [BENCHMARKS.md](../BENCHMARKS.md), which `benchmarks/photos.py` writes;
+the per-pair scores are in `docs/results.json`.
+
+### 10.1 Setup
+
+1,000 photos from Wikimedia Commons' Quality images, all public domain or CC0, at most three per
+photographer, frozen in `benchmarks/photo_set.json` with each file's SHA-256 and split. The first 100 are
+the **development split**: every default was tuned while looking at them. The other 900 are the **test
+split**, added later and never used to tune anything; every headline number is from it. Photos are scored
+at most 512 px across. Recolouring uses 900 test pairs: each photo is repainted once, in the colours of
+the next photo in a seeded shuffle.
+
+The run used Python 3.14.5, NumPy 2.5.5, SciPy 1.18.1, Pillow 13.0.0 and scikit-learn 1.10.0, at commit
+25ead2d, on an AMD Ryzen 7 5825U under Windows 11; it took 83 minutes.
+
+**Statistics.** Every comparison with the default is paired (same photos or pairs): a two-sided Wilcoxon
+signed-rank test; the matched-pairs rank-biserial correlation r (−1 to 1) and Cohen's d_z as effect
+sizes; a bootstrap 95 % interval of the median difference; and win / tie / loss counts. Differences are
+oriented so that r > 0 favours Palette Thief. p-values are Holm-corrected over every comparison reported
+for a split (about a hundred). ± values are half-widths of 95 % bootstrap intervals of the mean.
+
+### 10.2 Palettes
+
+Each palette redraws the photo (every pixel takes its nearest palette colour); the score is the mean
+CIEDE2000 left over (lower is better). Test split, 900 photos:
+
+| Method | 6 colours | 10 colours | Against Palette Thief, 6 colours |
+| --- | --- | --- | --- |
+| **Palette Thief (k-means++ in Lab)** | **5.75 ± 0.11** | **4.53 ± 0.09** | |
+| scikit-learn KMeans in Lab | 5.78 ± 0.11 | 4.56 ± 0.09 | r = +0.18, 175–97, p 2e-5 |
+| Pillow fast octree | 6.46 ± 0.13 | 5.22 ± 0.10 | r = +0.98, 848–23, p 5e-141 |
+| Pillow median cut | 6.92 ± 0.13 | 5.50 ± 0.11 | r = +1.00, 872–11, p 1e-145 |
+| colorthief (modified median cut) | 7.83 ± 0.13 | 6.11 ± 0.10 | r = +1.00, 900–0, p 7e-147 |
+| Pillow maximum coverage | 12.87 ± 0.21 | 10.32 ± 0.18 | r = +1.00, 900–0, p 7e-147 |
+
+Against scikit-learn's k-means in Lab the difference is statistically clear but small (both run k-means
+in Lab). Against the rest the effects are large: 11 % less error than Pillow's octree, 17 % less than
+median cut, 27 % less than colorthief. Scored on each photo's most colourful 2 % of pixels, `vivid=1`
+cuts the error from 7.89 to 5.57 (29 %), better than the default on almost every photo (r = −1.00 in the
+default's disfavour), for 16 % more error overall (6.66 at 6 colours).
+
+### 10.3 Recolouring
+
+Two scores pull against each other: colour distance to the source (sliced Wasserstein distance in Lab,
+lower is better) and structure kept (SSIM on lightness). Edges kept is the correlation of edge maps;
+grain is fine detail in lightness as a multiple of the original's. Every method can be dialled back
+(Palette Thief with `strength` or `lightness`, the others by mixing with the original), so "at 50 %"
+rows are given too. Test split, 900 pairs; r is the paired effect against Palette Thief's default
+(r > 0 favours Palette Thief; "n.s." where the Holm-corrected p ≥ 0.05):
+
+| Method | Colour distance ↓ | SSIM ↑ | Edges ↑ | Grain | r, colour | r, SSIM |
+| --- | --- | --- | --- | --- | --- | --- |
+| (photo left as it is) | 14.0 ± 0.4 | 1.000 | 1.000 | 1.00× | | |
+| **Palette Thief (exact OT)** | **6.0 ± 0.2** | **0.936 ± 0.006** | 0.989 ± 0.001 | 0.95× | | |
+| Palette Thief, Sinkhorn | 6.1 ± 0.2 | 0.937 ± 0.006 | 0.990 ± 0.001 | 0.95× | +0.65 | −0.45 |
+| Palette Thief, spatial 1 | 5.9 ± 0.2 | 0.938 ± 0.006 | 0.988 ± 0.001 | 1.01× | −0.18 | −0.07 (n.s.) |
+| Reinhard | 5.1 ± 0.1 | 0.842 ± 0.010 | 0.976 ± 0.003 | 1.00× | −0.42 | +0.99 |
+| Reinhard at 50 % | 8.6 ± 0.2 | 0.941 ± 0.006 | 0.993 ± 0.001 | 0.99× | +0.99 | −0.43 |
+| Lab histogram matching | 3.1 ± 0.1 | 0.739 ± 0.012 | 0.806 ± 0.011 | 1.21× | −0.91 | +1.00 |
+| Lab histogram matching at 50 % | 7.8 ± 0.2 | 0.901 ± 0.007 | 0.942 ± 0.004 | 1.06× | +0.82 | +0.97 |
+| Monge-Kantorovich linear (Pitié 2007) | 4.3 ± 0.1 | 0.828 ± 0.010 | 0.962 ± 0.003 | 1.06× | −0.84 | +0.99 |
+| Monge-Kantorovich linear at 50 % | 8.2 ± 0.2 | 0.936 ± 0.006 | 0.989 ± 0.001 | 1.02× | +0.97 | −0.02 (n.s.) |
+| Iterative distribution transfer (Pitié 2005) | 0.8 ± 0.1 | 0.631 ± 0.013 | 0.699 ± 0.013 | 1.45× | −0.97 | +1.00 |
+| Iterative distribution transfer at 50 % | 7.2 ± 0.2 | 0.841 ± 0.008 | 0.893 ± 0.006 | 1.14× | +0.56 | +1.00 |
+| Palette-based recolouring (Chang 2015) | 8.4 ± 0.3 | 0.882 ± 0.006 | 0.924 ± 0.004 | 1.06× | +0.86 | +0.80 |
+| Chang 2015 at 50 % | 10.4 ± 0.3 | 0.959 ± 0.003 | 0.979 ± 0.001 | 1.01× | +1.00 | −0.46 |
+
+At about the same structure as Reinhard or Monge-Kantorovich at 50 % (SSIM 0.936 against 0.941 and
+0.936), the default is 27–30 % closer to the source (6.0 against 8.6 and 8.2; r = +0.99 and +0.97,
+p < 1e-100). That is a trade, not a clean sweep: Reinhard at 50 % keeps significantly, if slightly, more
+structure and edges (median −0.003 SSIM; r = −0.43 and −0.60). Against Chang et al.'s method at full
+strength the default is better on both colour distance and structure. Histogram matching and iterative
+distribution transfer get closest to the source's colours but lose the most structure and add 21–45 %
+more grain. **No published method was significantly better than the default on colour distance and
+structure at once**, overall or in any subgroup.
+
+**Ablation** (same 900 pairs; change from the default with its 95 % interval):
+
+| Change from the default | Colour distance ↓ | SSIM ↑ | Edges ↑ | Grain |
+| --- | --- | --- | --- | --- |
+| optimal transport → pairing by lightness rank | +2.51 ± 0.15 | +0.030 ± 0.003 | +0.006 ± 0.001 | +0.05× ± 0.01 |
+| exact transport → Sinkhorn | +0.10 ± 0.01 | +0.001 ± 0.000 | +0.001 ± 0.000 | −0.00× ± 0.00 |
+| global → spatially aware (spatial=1) | −0.11 ± 0.07 | +0.002 ± 0.001 | −0.002 ± 0.000 | +0.05× ± 0.00 |
+| guided-filter smoothing → none | −0.21 ± 0.02 | −0.018 ± 0.001 | −0.025 ± 0.001 | +0.03× ± 0.00 |
+| gamut mapping → clipping | −0.02 ± 0.02 (n.s.) | −0.000 ± 0.000 (n.s.) | −0.000 ± 0.000 | −0.00× ± 0.00 |
+| lightness 0.5 → 1 | −2.40 ± 0.14 | −0.108 ± 0.006 | −0.043 ± 0.003 | −0.05× ± 0.01 |
+| lightness 0.5 → 0 | +3.49 ± 0.18 | +0.063 ± 0.006 | +0.011 ± 0.001 | +0.05× ± 0.01 |
+
+Optimal transport is the largest single gain. Sinkhorn is slightly softer than exact transport, a
+difference that is statistically clear on 900 pairs and too small to see. `spatial=1` is slightly closer
+to the source and keeps grain at the original level, at a small cost in edges and about three times the
+memory (203 MiB against 68 MiB per photo). The lightness setting is the main dial between closeness and
+structure.
+
+### 10.4 Where other methods win
+
+Subgroups are thirds of measured image statistics (colourfulness, mean lightness, contrast, distinct
+hues, colour distance between the pair), Holm-corrected over 1,224 subgroup comparisons. The one
+condition that recurs is **high-contrast targets** (SD of L* ≥ 24.3): there Reinhard at full strength
+keeps edges slightly better (r = −0.25), Monge-Kantorovich at 50 % keeps structure slightly better
+(r = −0.41), and the 50 % blends of iterative distribution transfer, histogram matching and
+Monge-Kantorovich change grain less (r = −0.35, −0.34, −0.27), all by small amounts (≤ 0.007 SSIM,
+≤ 0.025 in grain). The likely cause is the guided-filter smoothing, which softens some fine texture in
+high-contrast photos; `spatial=1` keeps grain at 1.0× and does better there on structure. These are
+formula scores, and the 50 % blends are a simple way of dialling the others down, not their authors'
+recommendation.
+
+### 10.5 Measurements on the development split
+
+These scripts have not been rerun on the test split; their numbers come from the 100 development photos
+or synthetic data, so they are less trustworthy than the above.
+
+- **Gamut mapping** (`benchmarks/gamut.py`, 100 repaints): 3–5 % of a repaint's pixels fall outside sRGB.
+  On those, CSS Color 4 mapping roughly halves the hue shift (ΔH* 2.27 → 1.27 at lightness 0.5) and the
+  lightness shift (ΔL* 0.40 → 0.19), better on more than 9 in 10 pairs; CIEDE2000, which penalises the
+  lost chroma, is lower with clipping on most pairs (3.16 against 3.80).
+- **Choosing k** (`benchmarks/auto_k.py`, 108 synthetic pictures with 2–10 known colours at two noise
+  levels): `choose_k` is exactly right on 95 % and within one on 100 % (mean error 0.05 colours), against
+  35 % exact for the knee of the error curve (Kneedle) and 45 % for an elbow by gain.
+- **Video flicker** (`benchmarks/video.py`, 20 synthetic pans of 16 frames over the photos, comparing the
+  same scene point in neighbouring frames): input 3.24 ± 0.06 ΔE, `transfer` per frame 4.42 ± 0.39, one
+  plan for the clip 3.22 ± 0.07, lower than per-frame repainting on every clip. Scene detection and
+  per-scene plans have no benchmark on real video yet.
+
+### 10.6 Speed and memory
+
+One call at a time on the same laptop, which was not otherwise idle, so these are an upper end; memory
+is the peak above the input image, including the result:
+
+| Image | `palette` | `posterise` | `transfer` |
+| --- | --- | --- | --- |
+| 600 × 400 (0.25 MP) | 0.09 s, 2 MiB | 0.06 s, 17 MiB | 0.38 s, 36 MiB |
+| 1200 × 800 (1 MP) | 0.10 s, 2 MiB | 0.23 s, 29 MiB | 0.84 s, 69 MiB |
+| 2400 × 1600 (4 MP) | 0.09 s, 2 MiB | 0.83 s, 117 MiB | 2.28 s, 158 MiB |
+| 4200 × 2800 (12 MP) | 0.12 s, 2 MiB | 2.53 s, 359 MiB | 5.97 s, 376 MiB |
+
+`palette` samples 6,000 pixels, so its cost does not grow with the picture; `posterise` and `transfer`
+are linear in the number of pixels and work in chunks.
+
+### 10.7 People's judgements
+
+The blind preference study (`docs/study/`, protocol in `docs/study/PROTOCOL.md`, sample size of 120
+participants from `benchmarks/study_power.py`) has had **no participants yet**. There are no results, and
+no claim in this report rests on human judgement.
 <!-- report:results:end -->
 
 ## 11. Limitations
@@ -208,7 +485,20 @@ and the cases where other methods do better.
 - The palette is a sample statistic: on a picture with many small, equally important colours, a fixed k
   must leave some out; `choose_k` and `vivid` help but don't remove the trade-off.
 - Balanced optimal transport makes the target's colour proportions follow the palette's. When the two
-  pictures differ in composition, that can be a poor goal; unbalanced and partial transport relax it.
+  pictures differ in composition, that can be a poor goal; unbalanced and partial transport relax it, but
+  they have not been scored on the photo benchmark, and their parameters (`strictness`, `fraction`) are
+  set by hand, not tuned.
+- Unbalanced plans are entropic, so they are dense and blur the matching slightly, and their marginals
+  are only approximately the palette's. Partial plans are exact but not unique when costs tie, and
+  `fraction` is a hard cut-off: a colour just past it keeps its colour while its neighbour moves.
+- Ordered dithering finds 32 candidates per pixel, so it costs about 32 nearest-colour searches per
+  pixel. Floyd-Steinberg scans every row left to right: serpentine order, often used to reduce directional
+  artefacts, does not fit the wavefront.
+- Scene detection uses only colour histograms: a cut between two shots with similar colours is missed,
+  and a sudden lighting change within a shot can be cut. It has been tested on synthetic shots, not on
+  real video with labelled cuts. `temporal_flicker` has no motion compensation, so it only sees flicker
+  in parts of a video that stand still.
+- Radiance HDR pictures are read and tone-mapped to display range; results are not written as HDR.
 - Offsets are global per cluster (or per region): the method does not understand objects, so a face
   and a wall of the same colour are repainted alike unless a mask or `spatial` separates them.
 - Repainting changes colour, not texture or lighting; it cannot make a noon photo look like dusk.
@@ -219,7 +509,17 @@ and the cases where other methods do better.
 
 Altschuler, Weed & Rigollet (2017), Near-linear time approximation algorithms for optimal transport via
 Sinkhorn iteration. · Arthur & Vassilvitskii (2007), k-means++. · CIE 15:2004, Colorimetry. ·
-Cuturi (2013), Sinkhorn distances. · He, Sun & Tang (2013), Guided image filtering. · ICC.1:2022.
+Bayer (1973), An optimum method for two-level rendition of continuous-tone pictures. · Caffarelli & McCann
+(2010), Free boundaries in optimal transport and Monge-Ampère obstacle problems. · Chang, Fried, Liu,
+DiVerdi & Finkelstein (2015), Palette-based photo recoloring. · Chapel, Alaya & Gasso (2020), Partial
+optimal transport with applications on positive-unlabeled learning. · Chizat, Peyré, Schmitzer & Vialard
+(2018), Scaling algorithms for unbalanced optimal transport problems. · Cuturi (2013), Sinkhorn distances.
+· Figalli (2010), The optimal partial transport problem. · Floyd & Steinberg (1976), An adaptive algorithm
+for spatial greyscale. · Lai et al. (2018), Learning blind video temporal consistency. · Séjourné,
+Vialard & Peyré (2022), Faster unbalanced optimal transport: translation invariant Sinkhorn and 1-D
+Frank-Wolfe. · Ulichney (1993), The void-and-cluster method for dither array generation. · Yliluoma
+(2011), Arbitrary-palette positional dithering algorithm. · Zhang, Kankanhalli & Smoliar (1993),
+Automatic partitioning of full-motion video. · He, Sun & Tang (2013), Guided image filtering. · ICC.1:2022.
 · Ottosson (2020), A perceptual color space for image processing. · Reinhard, Stark, Shirley &
 Ferwerda (2002), Photographic tone reproduction for digital images. · Sharma, Wu & Dalal (2005), The
 CIEDE2000 color-difference formula. · W3C (2024), CSS Color Module Level 4.
