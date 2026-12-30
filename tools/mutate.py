@@ -230,8 +230,8 @@ def run_one(m: Mutant, timeout: float) -> tuple[Mutant, str, float]:
 
 def check_copy_is_used() -> None:
     """The tests must import the mutated copy, not the installed package; a deliberately broken copy proves it."""
-    init = "core/__init__.py"
-    m = Mutant(init, "-", 0, "sanity", (PKG / init).read_text(encoding="utf-8") + "\nraise RuntimeError('mutated copy')\n")
+    first = "core/colourspace.py"   # importing palette_thief at all imports it
+    m = Mutant(first, "-", 0, "sanity", (PKG / first).read_text(encoding="utf-8") + "\nraise RuntimeError('mutated copy')\n")
     _, status, _ = run_one(m, 120)
     if status == "survived":
         raise SystemExit("the tests did not import the mutated copy (is palette_thief installed non-editable?)")
