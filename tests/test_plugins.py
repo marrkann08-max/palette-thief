@@ -7,7 +7,6 @@ import numpy as np
 import pytest
 
 from palette_thief import InvalidOptionError, Palette, PluginError, palette
-from palette_thief.api import _palette_with
 from palette_thief.plugins import Registry, check_matching_result, clustering, matching
 from palette_thief.scenes import SCENES
 
@@ -36,15 +35,30 @@ def test_builtins_are_registered():
 @pytest.mark.parametrize("options", [{"k": 5}, {"k": "auto"}, {"k": 4, "vivid": 0.8, "seed": 2}, {"k": 6, "space": "oklab"},
                                      {"k": 3, "space": "rgb", "gamut": "p3"}])
 def test_registry_path_gives_exactly_palette(options):
-    """Palette.from_image(method=...) runs a copy of palette's steps; with the built-in k-means it must give
-    palette's answer exactly, so the copy can't drift from the original."""
+    """palette(method=...) takes its clustering from the registry; the built-in k-means, also under another name
+    (so nothing can short-cut it), gives exactly the k-means answer, and Palette.from_image gives palette's."""
+    from palette_thief.core import kmeans
+
     img = SCENES["sunset"]()
     k = options.pop("k")
     want = palette(img, k, **options)
-    got = _palette_with(img, k, options.get("space", "lab"), options.get("seed", 0), 6000, options.get("vivid", 0.0),
-                        options.get("gamut", "srgb"), "kmeans")
+    clustering.register("kmeans-copy", lambda x, k, seed: kmeans(x, k, seed=seed, restarts="auto")[:2])
+    try:
+        got = palette(img, k, method="kmeans-copy", **options)
+    finally:
+        clustering.unregister("kmeans-copy")
     assert np.array_equal(np.asarray(got[0]), np.asarray(want[0])) and np.array_equal(got[1], want[1])
     assert type(got[0]) is type(want[0])
+    p = Palette.from_image(img, colours=k, **options)
+    assert np.array_equal(np.asarray(p.colours), np.asarray(want[0])) and np.array_equal(p.shares, want[1])
+
+
+def test_palette_with_a_toy_method(toy):
+    img = SCENES["sunset"]()
+    colours, shares = palette(img, 4, method=toy)
+    assert np.array_equal(colours, Palette.from_image(img, colours=4, method=toy).colours)
+    with pytest.raises(InvalidOptionError, match="unknown clustering method"):
+        palette(img, 4, method="no-such-method")
 
 
 def test_a_toy_clustering_plugin(toy):

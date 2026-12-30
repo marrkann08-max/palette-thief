@@ -167,10 +167,7 @@ class Palette:
             raise InvalidOptionError(f"unknown clustering method {method!r}; choose from {', '.join(clustering.names())}")
         images, described = _read_pictures(source, wide=wide, max_side=max_side)
         with _as(InvalidOptionError):
-            if method == "kmeans" and clustering.get("kmeans") is clustering._builtins["kmeans"]:
-                found, shares = palette(images, colours, space=space, seed=seed, sample=sample, vivid=vivid, gamut=gamut)
-            else:
-                found, shares = _palette_with(images, colours, space, seed, sample, vivid, gamut, method)
+            found, shares = palette(images, colours, space=space, seed=seed, sample=sample, vivid=vivid, gamut=gamut, method=method)
         prov = Provenance(source=described, k=colours if colours == "auto" else int(colours), seed=int(seed), method=method,
                           vivid=float(vivid), library_version=library_version())
         return cls(found, shares, name=name, space=space, gamut=gamut, provenance=prov)
@@ -431,43 +428,6 @@ def _read_pictures(source, wide: bool, max_side: int | None) -> tuple[Any, str]:
             return one(np.asarray(source))
     loaded = [one(s) for s in source]
     return [p for p, _ in loaded], f"{len(loaded)} pictures: " + ", ".join(d for _, d in loaded)
-
-
-def _palette_with(img, k, space: str, seed: int, sample: int, vivid: float, gamut: str, method: str):
-    """``core.palette`` with the clustering step taken from the plugin registry. With the built-in k-means
-    this gives exactly ``palette``'s answer (tests/test_plugins.py checks it), so the two stay in step."""
-    from .core import _SPACES, _VIVID_CHROMA, _VIVID_POWER, _distinct, _pooled_sample, _sq_dists, _wide_colours, choose_k, rgb_to_lab
-    from .plugins import check_clustering_result, clustering
-
-    cluster = clustering.get(method)
-    if k == "auto":
-        k = choose_k(img, seed=seed, sample=sample)
-    px = _pooled_sample(img, sample if vivid == 0 else 10 * sample, seed)
-    means, counts = _distinct(px)
-    if len(counts) <= k:
-        colours, share = means, counts / counts.sum()
-    else:
-        forward, back = _SPACES[space]
-        x = forward(px)
-        if vivid == 0:
-            centres, labels = check_clustering_result(method, cluster(x, k, seed), len(x), k)
-        else:
-            lab = x if space == "lab" else rgb_to_lab(px)
-            w = (1 + np.hypot(lab[:, 1], lab[:, 2]) / _VIVID_CHROMA) ** (_VIVID_POWER * vivid)
-            rng = np.random.default_rng(seed + 1)
-            pick = rng.choice(len(x), min(sample, len(x)), replace=False, p=w / w.sum())
-            centres, _ = check_clustering_result(method, cluster(x[pick], k, seed), len(pick), k)
-            labels = _sq_dists(x, centres).argmin(1)
-        share = np.bincount(labels, minlength=len(centres)) / len(labels)
-        colours = back(centres) if gamut == "srgb" and px.min() >= 0 and px.max() <= 1 else _wide_colours(centres, space, gamut)
-    if len(counts) <= k and (gamut == "p3" or means.min() < 0 or means.max() > 1):
-        colours = _wide_colours(means, "rgb", gamut)
-    order = np.argsort(-share, kind="stable")
-    if gamut == "p3":
-        from .wide import WideImage
-
-        return WideImage(colours[order]), share[order]
-    return colours[order], share[order]
 
 
 # --- reading palette files ----------------------------------------------------------------------------------

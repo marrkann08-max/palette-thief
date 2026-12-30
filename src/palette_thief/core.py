@@ -443,7 +443,7 @@ def _wide_colours(centres: np.ndarray, space: str, gamut: str) -> np.ndarray:
 
 
 def palette(img, k: int | str = 6, space: str = "lab", seed: int = 0, sample: int = 6000, vivid: float = 0.0,
-            gamut: str = "srgb"):
+            gamut: str = "srgb", method: str = "kmeans"):
     """Dominant colours of an image.
 
     Returns ``(colours, shares)``: ``colours`` is (k, 3) RGB in [0, 1] and ``shares``
@@ -478,7 +478,12 @@ def palette(img, k: int | str = 6, space: str = "lab", seed: int = 0, sample: in
     ``transfer`` and the exports accept). Exports write them as CSS
     ``color(display-p3 ...)`` with a hex fallback. Colours beyond the gamut are
     brought into it keeping their lightness and hue (CSS Color 4's mapping).
+
+    ``method`` names the clustering method in ``palette_thief.plugins.clustering``: ``"kmeans"`` (k-means++ with
+    automatic restarts, the default) or a registered plugin's name.
     """
+    from .plugins import check_clustering_result, clustering
+
     if space not in _SPACES:
         raise InvalidOptionError(f"space must be one of {', '.join(_SPACES)}")
     if gamut not in ("srgb", "p3"):
@@ -491,6 +496,7 @@ def palette(img, k: int | str = 6, space: str = "lab", seed: int = 0, sample: in
         raise InvalidOptionError("k must be at least 1")
     if not 0 <= vivid <= 1:
         raise InvalidOptionError("vivid must be between 0 (colours by area) and 1 (favour colourful pixels)")
+    cluster = clustering.get(method)
     px = _pooled_sample(img, sample if vivid == 0 else 10 * sample, seed)
     means, counts = _distinct(px)
     if len(counts) <= k:
@@ -499,15 +505,15 @@ def palette(img, k: int | str = 6, space: str = "lab", seed: int = 0, sample: in
         forward, back = _SPACES[space]
         x = forward(px)
         if vivid == 0:
-            centres, labels, _ = kmeans(x, k, seed=seed, restarts="auto")
+            centres, labels = check_clustering_result(method, cluster(x, k, seed), len(x), k)
         else:
             lab = x if space == "lab" else rgb_to_lab(px)
             w = (1 + np.hypot(lab[:, 1], lab[:, 2]) / _VIVID_CHROMA) ** (_VIVID_POWER * vivid)
             rng = np.random.default_rng(seed + 1)
             pick = rng.choice(len(x), min(sample, len(x)), replace=False, p=w / w.sum())
-            centres, _, _ = kmeans(x[pick], k, seed=seed, restarts="auto")
+            centres, _ = check_clustering_result(method, cluster(x[pick], k, seed), len(pick), k)
             labels = _sq_dists(x, centres).argmin(1)
-        share = np.bincount(labels, minlength=k) / len(labels)
+        share = np.bincount(labels, minlength=len(centres)) / len(labels)
         colours = back(centres) if gamut == "srgb" and px.min() >= 0 and px.max() <= 1 else _wide_colours(centres, space, gamut)
     if len(counts) <= k and (gamut == "p3" or means.min() < 0 or means.max() > 1):
         colours = _wide_colours(means, "rgb", gamut)
