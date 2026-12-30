@@ -310,6 +310,10 @@ Turn a brand image into design tokens in any workflow:
 
 The [technical report](https://github.com/marrkann08-max/palette-thief/blob/main/docs/REPORT.md) has the equations, complexity, verification and limitations of every step; [ARCHITECTURE.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/ARCHITECTURE.md) maps the modules and how the Python and JavaScript ports are kept in step.
 
+- [COMPATIBILITY.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/COMPATIBILITY.md): every Python and JavaScript function side by side, and where their answers differ.
+- [GUARANTEES.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/GUARANTEES.md): what the library promises, the test behind each promise, its tolerances and known limits.
+- [RELEASING.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/RELEASING.md): how releases are built, signed, published, verified and rolled back.
+
 ## Results
 
 The short version. [BENCHMARKS.md](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md) has every table, method and confidence interval, and the
@@ -388,7 +392,7 @@ How the code is kept honest:
 - **API snapshot.** The public Python API, command-line options and JavaScript exports are recorded in `tests/api/snapshot.json`; CI fails on a breaking change against it and against the latest release on PyPI.
 - **Performance gate.** Fixed time and memory limits at 1 megapixel (`pytest -m perf`), and every push timed against its base commit on the same machine (`benchmarks/perf_compare.py`).
 
-CI also runs the tests on Linux and Windows for Python 3.10 to 3.14 (macOS weekly), type-checks with Pyright, requires 90% coverage, audits dependencies, drives the browser app with Playwright in Chromium, Firefox and WebKit, installs the built wheel and sdist into clean environments and runs the tests against them, and checks that builds are reproducible. Hostile files (decompression bombs, lying headers, broken colour profiles) are tested in `tests/test_security.py`, and the nightly fuzz job mutates them. See [CONTRIBUTING.md](https://github.com/marrkann08-max/palette-thief/blob/main/CONTRIBUTING.md) to help and [SECURITY.md](https://github.com/marrkann08-max/palette-thief/blob/main/SECURITY.md) to report a vulnerability. [CHANGELOG.md](https://github.com/marrkann08-max/palette-thief/blob/main/CHANGELOG.md) lists each release's changes.
+CI also runs the tests on Linux and Windows for Python 3.10 to 3.14 (macOS weekly), type-checks with Pyright, requires 91.5% coverage with branches and 90% on changed lines, audits dependencies, drives the browser app with Playwright in Chromium, Firefox and WebKit, installs the built wheel and sdist into clean environments and runs the tests against them, and checks that builds are reproducible. Hostile files (decompression bombs, lying headers, broken colour profiles) are tested in `tests/test_security.py`, and the nightly fuzz job mutates them. See [CONTRIBUTING.md](https://github.com/marrkann08-max/palette-thief/blob/main/CONTRIBUTING.md) to help and [SECURITY.md](https://github.com/marrkann08-max/palette-thief/blob/main/SECURITY.md) to report a vulnerability. [CHANGELOG.md](https://github.com/marrkann08-max/palette-thief/blob/main/CHANGELOG.md) lists each release's changes.
 
 Palette Thief began as Day 020 of my [30 Days, 30 Projects](https://github.com/marrkann08-max/100-days-ai-ml) series.
 

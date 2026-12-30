@@ -68,9 +68,9 @@ changes only that package's copy of the name.
 
 | File | What it holds |
 | --- | --- |
-| `docs/palette.js` | The JavaScript port of the algorithms. The browser app and the npm package run this same file. |
-| `docs/palette-wasm.js`, `docs/palette.wasm` | WebAssembly SIMD kernels, built from `js/wasm/kernels.ts` (AssemblyScript) by `js/build-wasm.mjs`; the `.js` file embeds the bytes so they compile synchronously. |
-| `docs/palette-async.js`, `docs/palette-worker-api.js` | `palette-thief/async`: the functions as promises, run in a Web Worker or a Node `worker_threads` worker, with cancellation and superseding by key. |
+| `js/src/palette.js`, `js/src/lib/*.js` | The JavaScript port of the algorithms: `palette.js` is the public entry and re-exports the topic modules in `lib/` (colour, k-means, palettes, transport, transfer, design, export, WebAssembly loader, constants). The npm package ships them; the website runs generated copies in `docs/` (`npm run build:docs` writes them, `npm test` checks they match). |
+| `js/src/palette-wasm.js`, `js/src/palette.wasm` | WebAssembly SIMD kernels, built from `js/wasm/kernels.ts` (AssemblyScript) by `js/build-wasm.mjs`; the `.js` file embeds the bytes so they compile synchronously. |
+| `js/src/palette-async.js`, `js/src/palette-worker-api.js` | `palette-thief/async`: the functions as promises, run in a Web Worker or a Node `worker_threads` worker, with cancellation and superseding by key. |
 | `docs/app.js` | The browser app's page logic. |
 | `docs/worker.js` | The app's worker: decodes pictures, finds palettes, repaints. |
 | `docs/pool.js` | A pool of workers in lanes (source, preview, downloads), with superseding, crash recovery and the `Latest` generation counter. |
@@ -139,7 +139,7 @@ at a time.
 
 ## Python and JavaScript
 
-The browser app and the npm package run `docs/palette.js`, a port of the same steps. The names correspond:
+The browser app and the npm package run `js/src/palette.js` (the app through its generated copy in `docs/`), a port of the same steps. The names correspond:
 
 | Python (`palette_thief`) | JavaScript (`palette-thief`) |
 | --- | --- |
@@ -172,7 +172,7 @@ everything that does not depend on random sampling is expected to match exactly.
   JavaScript against the same file, once with the WebAssembly kernels and once with `--js` on the plain
   JavaScript path. With WebAssembly it also compares the two paths on larger pictures: k-means labels, centres
   and inertia must be identical. A deliberate change means regenerating the file, which shows up in review.
-- **Live cross-checks.** `tests/test_web.py` runs `docs/palette.js` under Node (through `tests/web/run.mjs`)
+- **Live cross-checks.** `tests/test_web.py` runs `js/src/palette.js` under Node (through `tests/web/run.mjs`)
   on inputs the Python test builds, and compares the answers with the Python package's directly.
 - **Reference implementations.** `tests/test_reference.py` checks each algorithm against an established library
   (colour-science, scikit-image, POT, SciPy, scikit-learn). CI runs it in its own job with those installed, where
@@ -195,7 +195,7 @@ everything that does not depend on random sampling is expected to match exactly.
   test is missing. A nightly CI job runs a sample of mutants and fails if fewer than 72% are caught (the full run: 76.6% of 1,970, see MUTATION.md); the same job
   runs the Hypothesis fuzz tests with thousands of cases each.
 - **Generated files are checked.** CI rebuilds the WebAssembly kernels and fails if the committed
-  `docs/palette.wasm` or `docs/palette-wasm.js` differ; `npm test` checks that the service worker's cache
+  `js/src/palette.wasm` or `js/src/palette-wasm.js` differ; `npm test` checks that the service worker's cache
   version matches the files it caches; the benchmark tables in BENCHMARKS.md and README.md are written only by
   `benchmarks/photos.py`, between `<!-- photos:... -->` markers.
 - **Guarantees and hostile input.** `tests/test_guarantees.py` states the documented guarantees as Hypothesis

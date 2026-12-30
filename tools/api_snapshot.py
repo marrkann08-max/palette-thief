@@ -7,7 +7,8 @@
 
 Three surfaces are recorded: the Python package (every name in ``__all__``, with each function's parameters,
 their kinds and defaults, and each class's public methods), the command line (every subcommand and its options)
-and the JavaScript module (every export, with its parameters, read from docs/palette.js).
+and the JavaScript module (every export of js/src/palette.js, with its parameters, read from the lib/ modules it
+re-exports them from).
 
 A change is breaking when code that worked before stops working: a name, subcommand or option removed, a
 parameter removed or renamed, a parameter that could be passed by name no longer can, a new parameter without
@@ -24,6 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SNAPSHOT = ROOT / "tests" / "api" / "snapshot.json"
+JS_ENTRY = ROOT / "js" / "src" / "palette.js"
 
 
 def _default(p: inspect.Parameter):
@@ -72,11 +74,35 @@ def cli_api() -> dict:
     return out
 
 
+def js_source(entry: Path = JS_ENTRY) -> str:
+    """The JavaScript module's public definitions as one text, as if it were a single file.
+
+    palette.js re-exports its public names (``export { a, b } from "./lib/x.js";``) from modules that also export
+    internal helpers to each other. This joins those modules with ``export`` kept only on the definitions of the
+    re-exported names, so ``^export function`` / ``^export const`` find exactly the public API, with its parameters.
+    """
+    code = entry.read_text(encoding="utf-8")
+    modules: dict[Path, set[str]] = {}
+    for names, rel in re.findall(r'^export \{([^}]*)\} from "(\./[^"]+)";', code, re.M):
+        listed = {n.strip() for n in names.split(",") if n.strip()}
+        if any(" " in n for n in listed):
+            raise ValueError(f"{entry.name}: renamed re-exports ('as') are not supported: {names}")
+        modules.setdefault((entry.parent / rel).resolve(), set()).update(listed)
+    parts = [re.sub(r'^export \{[^}]*\} from "[^"]+";\n?', "", code, flags=re.M)]
+    definition = re.compile(r"^export ((?:async )?(?:function|const|let) (\w+))", re.M)
+    for path, public in modules.items():
+        text = path.read_text(encoding="utf-8")
+        missing = public - {m.group(2) for m in definition.finditer(text)}
+        if missing:
+            raise ValueError(f"{entry.name} re-exports {sorted(missing)} from {path.name}, which does not define them")
+        parts.append(definition.sub(lambda m, public=public: m.group(0) if m.group(2) in public else m.group(1), text))
+    return "\n".join(parts)
+
+
 def js_api() -> dict:
-    path = ROOT / "docs" / "palette.js"
-    if not path.exists():
+    if not JS_ENTRY.exists():
         return {}
-    code = path.read_text(encoding="utf-8")
+    code = js_source()
     out = {}
     for m in re.finditer(r"^export (?:async )?function (\w+)\(([^)]*)\)", code, re.M):
         params = []
