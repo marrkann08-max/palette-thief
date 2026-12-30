@@ -400,6 +400,18 @@ def cmd_app(args) -> int:
     return app_main()
 
 
+def _max_pixels(text: str) -> int | str:
+    if text.lower() == "none":
+        return "none"
+    try:
+        n = int(text)
+    except ValueError:
+        n = 0
+    if n < 1:
+        raise argparse.ArgumentTypeError(f"expected a whole number of pixels of at least 1, or 'none', got {text!r}")
+    return n
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="palette-thief",
@@ -407,6 +419,9 @@ def build_parser() -> argparse.ArgumentParser:
         epilog="Any IMAGE can also be a built-in demo scene: " + ", ".join(f"scene:{n}" for n in SCENES),
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    p.add_argument("--max-pixels", type=_max_pixels, default=None, metavar="N",
+                   help="refuse pictures (and animation frames) of more than N pixels; 'none' for no limit "
+                        "(default: twice Pillow's MAX_IMAGE_PIXELS, 178956970)")
     sub = p.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     def common(sp):
@@ -552,8 +567,12 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    from . import limits
+
     try:
-        return args.func(args)
+        chosen = {} if args.max_pixels is None else {"max_pixels": None if args.max_pixels == "none" else args.max_pixels}
+        with limits.using(**chosen):
+            return args.func(args)
     except (OSError, ValueError) as e:
         parser.exit(1, f"palette-thief: error: {e}\n")
 

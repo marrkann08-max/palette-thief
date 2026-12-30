@@ -21,22 +21,23 @@ import zlib
 import numpy as np
 
 from .errors import InvalidOptionError
+from .limits import Limits, resolve
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
-def _check_size(w: int, h: int) -> None:
-    """Refuse pictures larger than Pillow would open (twice ``Image.MAX_IMAGE_PIXELS``) before allocating them."""
+def _check_size(w: int, h: int, limits: Limits | None = None) -> None:
+    """Refuse pictures with more pixels than ``limits.max_pixels`` allows (by default as many as Pillow would open,
+    twice ``Image.MAX_IMAGE_PIXELS``) before allocating them."""
     from PIL import Image
 
-    limit = Image.MAX_IMAGE_PIXELS
+    limit = resolve(limits).pixels
     if w < 1 or h < 1:
         raise ValueError("the picture has no pixels")
-    if limit and w * h > 2 * limit:
-        raise Image.DecompressionBombError(f"{w} x {h} pixels is more than the {2 * limit} allowed")
+    if limit is not None and w * h > limit:
+        raise Image.DecompressionBombError(f"{w} x {h} pixels is more than the {limit} allowed")
 
 
-_MAX_PROFILE = 1 << 20   # the most an iCCP chunk may inflate to, as Pillow's PngImagePlugin.MAX_TEXT_CHUNK
 _PNG_CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}   # colour type -> samples per pixel (grey, RGB, grey+alpha, RGBA)
 
 
@@ -95,10 +96,15 @@ def _unfilter(rows: np.ndarray, kinds: np.ndarray, h: int, w: int, bpp: int) -> 
     return out[1:, 1:].astype(np.uint8)
 
 
-def read_png(data: bytes) -> tuple[np.ndarray, bytes | None]:
+def read_png(data: bytes, *, limits: Limits | None = None) -> tuple[np.ndarray, bytes | None]:
     """A non-interlaced 8- or 16-bit grey, grey+alpha, RGB or RGBA PNG -> (floats in [0, 1] of shape
     (h, w, channels), the embedded ICC profile or ``None``). A grey or RGB picture with a ``tRNS``
-    transparent colour gets an alpha channel (0 for that colour, 1 elsewhere)."""
+    transparent colour gets an alpha channel (0 for that colour, 1 elsewhere).
+
+    ``limits`` (``palette_thief.limits``; those in force by default) bounds the pixels, raising
+    ``PIL.Image.DecompressionBombError``, and the inflated colour profile, raising ``ValueError``."""
+    lim = resolve(limits)
+    max_profile = lim.max_profile_bytes
     info, idat, icc, trns = None, [], None, None
     for kind, body in _chunks(data):
         if kind == b"IHDR":
@@ -107,9 +113,12 @@ def read_png(data: bytes) -> tuple[np.ndarray, bytes | None]:
             idat.append(body)
         elif kind == b"iCCP":
             name_end = body.index(b"\0")
-            icc = _inflate(body[name_end + 2:], _MAX_PROFILE + 1)
-            if len(icc) > _MAX_PROFILE:
-                raise ValueError(f"the PNG colour profile is larger than {_MAX_PROFILE >> 20} MB")
+            if max_profile is None:
+                icc = zlib.decompress(body[name_end + 2:])
+            else:
+                icc = _inflate(body[name_end + 2:], max_profile + 1)
+                if len(icc) > max_profile:
+                    raise ValueError(f"its colour profile is more than the {max_profile} bytes allowed")
         elif kind == b"tRNS":
             trns = body
     if info is None or not idat:
@@ -117,7 +126,7 @@ def read_png(data: bytes) -> tuple[np.ndarray, bytes | None]:
     if info["interlaced"] or info["depth"] not in (8, 16) or info["colour_type"] not in _PNG_CHANNELS:
         raise ValueError("only non-interlaced 8- and 16-bit grey or RGB(A) PNGs are read here")
     w, h, ch = info["width"], info["height"], _PNG_CHANNELS[info["colour_type"]]
-    _check_size(w, h)
+    _check_size(w, h, lim)
     size = info["depth"] // 8
     bpp, stride = ch * size, w * ch * size
     raw = _inflate(b"".join(idat), h * (stride + 1))   # never more than the header says the picture holds
@@ -174,8 +183,9 @@ def is_hdr(data: bytes) -> bool:
     return data.startswith(b"#?RADIANCE") or data.startswith(b"#?RGBE")
 
 
-def read_hdr(data: bytes) -> np.ndarray:
-    """A Radiance RGBE (.hdr) file -> linear-light floats (h, w, 3), unbounded (scene light)."""
+def read_hdr(data: bytes, *, limits: Limits | None = None) -> np.ndarray:
+    """A Radiance RGBE (.hdr) file -> linear-light floats (h, w, 3), unbounded (scene light). ``limits``
+    (``palette_thief.limits``; those in force by default) bounds the pixels, raising ``PIL.Image.DecompressionBombError``."""
     if not is_hdr(data):
         raise ValueError("not a Radiance HDR file")
     end = data.find(b"\n\n")
@@ -199,7 +209,7 @@ def read_hdr(data: bytes) -> np.ndarray:
     if len(size) != 4 or size[0] != "-Y" or size[2] != "+X":
         raise ValueError("only top-to-bottom, left-to-right HDR files are read")
     h, w = int(size[1]), int(size[3])
-    _check_size(w, h)
+    _check_size(w, h, limits)
     # The fewest bytes a scanline can take (flat, or run-length coded in runs of at most 127): checked before
     # allocating, so a header claiming a huge picture in a tiny file is refused at once.
     if len(data) - line_end - 1 < h * min(4 * w, 4 + 8 * -(-w // 127)):
