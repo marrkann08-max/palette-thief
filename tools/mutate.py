@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import argparse
 import ast
-import copy
 import json
 import os
 import random
@@ -141,37 +140,53 @@ def _apply(node, kind):
         node.value = _nudge(node.value)
 
 
-class _Unwrap(ast.NodeTransformer):
-    """Replace one node (found by identity in the copied tree) for the unary 'drop' mutations."""
+def _parents(tree):
+    """Where each node sits: node -> (parent, field name, index in that field's list or None)."""
+    out = {}
+    for parent in ast.walk(tree):
+        for field, value in ast.iter_fields(parent):
+            if isinstance(value, list):
+                for i, child in enumerate(value):
+                    if isinstance(child, ast.AST):
+                        out[child] = (parent, field, i)
+            elif isinstance(value, ast.AST):
+                out[value] = (parent, field, None)
+    return out
 
-    def __init__(self, target):
-        self.target = target
 
-    def visit_UnaryOp(self, node):
-        self.generic_visit(node)
-        return node.operand if node is self.target else node
+def _put(parent, field, index, node):
+    if index is None:
+        setattr(parent, field, node)
+    else:
+        getattr(parent, field)[index] = node
 
 
 def mutants(module: str, functions: list[str]) -> list[Mutant]:
+    """One mutant per spot. Each change is made in the one parsed tree, unparsed, and undone again, which is
+    much faster than copying the tree for every mutant (core.py has over a thousand spots)."""
     text = (PKG / module).read_text(encoding="utf-8")
     tree = ast.parse(text)
     finder = _Finder(functions)
     finder.visit(tree)
+    parents = _parents(tree)
     out = []
-    for index in range(len(finder.spots)):
-        tree2 = copy.deepcopy(tree)
-        f2 = _Finder(functions)
-        f2.visit(tree2)
-        node, fn, what, kind = f2.spots[index]
+    for node, fn, what, kind in finder.spots:
         if kind in ("neg", "not"):
-            tree2 = _Unwrap(node).visit(tree2)
+            parent, field, index = parents[node]
+            _put(parent, field, index, node.operand)
+            undo = lambda parent=parent, field=field, index=index, node=node: _put(parent, field, index, node)
         else:
+            saved = {k: getattr(node, k) for k in ("op", "ops", "attr", "id", "value") if hasattr(node, k)}
             _apply(node, kind)
+            undo = lambda node=node, saved=saved: [setattr(node, k, v) for k, v in saved.items()]
         try:
-            source = ast.unparse(ast.fix_missing_locations(tree2))
+            source = ast.unparse(ast.fix_missing_locations(tree))
         except Exception:   # an operator swap that makes no sense to unparse: skip it
-            continue
-        out.append(Mutant(module, fn, node.lineno, what, source))
+            source = None
+        finally:
+            undo()
+        if source is not None:
+            out.append(Mutant(module, fn, node.lineno, what, source))
     return out
 
 
