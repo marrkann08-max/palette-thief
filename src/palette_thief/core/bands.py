@@ -44,11 +44,21 @@ def _index_type(n: int) -> type:
     return np.uint8 if n <= 256 else np.int16 if n <= 1 << 15 else np.intp
 
 
-def _check_threads(threads) -> int:
+# "auto" uses threads only from this many pixels. Below it a picture takes well under a second on one thread, and
+# each extra thread's band of work would double the peak memory; at 12 megapixels threads make transfer 2.4 times
+# and posterise 4 times faster for a quarter more memory (16 CPUs).
+_AUTO_THREADS_PIXELS = 4_000_000
+
+
+def _check_threads(threads, pixels: int) -> int:
+    """How many threads to repaint ``pixels`` pixels on: a whole number, None (one per CPU, up to 8) or "auto"."""
+    if isinstance(threads, str) and threads == "auto":
+        threads = 1 if pixels < _AUTO_THREADS_PIXELS else None
     if threads is None:
         return min(_THREADS_MAX, os.cpu_count() or 1)
     if isinstance(threads, bool) or not isinstance(threads, (int, np.integer)) or threads < 1:
-        raise InvalidOptionError("threads must be a whole number of at least 1, or None for one per CPU (up to 8)")
+        raise InvalidOptionError("threads must be a whole number of at least 1, None for one per CPU (up to 8), "
+                                 "or 'auto' (the default: threads only from 4 megapixels)")
     return int(threads)
 
 

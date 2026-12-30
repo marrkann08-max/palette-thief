@@ -55,7 +55,7 @@ def colours():
 def test_transfer_at_4k_peaks_at_a_small_multiple_of_the_picture(colours):
     img = scene("sunset", 2160, 3840)
     c, sh = colours
-    peak = traced_peak(lambda: transfer(img, c, source_shares=sh))
+    peak = traced_peak(lambda: transfer(img, c, source_shares=sh, threads=1))   # one band at a time; threads: below
     ratio = peak / img.nbytes
     print(f"transfer at 4K: {peak / 2**20:.0f} MiB traced, {ratio:.2f}x the picture")
     assert ratio < TRANSFER_4K_RATIO, f"transfer at 4K peaked at {ratio:.2f}x the picture (limit {TRANSFER_4K_RATIO}x)"
@@ -66,11 +66,25 @@ def test_transfer_with_alpha_at_4k_writes_one_result(colours):
     img = np.concatenate([rgb, np.where(np.arange(3840) < 960, 0.0, 1.0)[None, :, None].repeat(2160, 0)], -1)
     del rgb
     c, sh = colours
-    peak = traced_peak(lambda: transfer(img, c, source_shares=sh))
+    peak = traced_peak(lambda: transfer(img, c, source_shares=sh, threads=1))   # one band at a time; threads: below
     ratio = peak / img.nbytes
     print(f"transfer RGBA at 4K: {peak / 2**20:.0f} MiB traced, {ratio:.2f}x the picture")
     assert ratio < TRANSFER_RGBA_4K_RATIO, f"transfer RGBA at 4K peaked at {ratio:.2f}x the picture (limit {TRANSFER_RGBA_4K_RATIO}x)"
 
+
+
+# Each thread holds one band of work (about 16 MB) beyond what one thread needs; "auto" uses threads from 4 megapixels.
+THREAD_BAND_MIB = 24
+
+
+def test_each_thread_adds_one_band_of_memory_at_4k(colours):
+    img = scene("sunset", 2160, 3840)
+    c, sh = colours
+    one = traced_peak(lambda: transfer(img, c, source_shares=sh, threads=1))
+    four = traced_peak(lambda: transfer(img, c, source_shares=sh, threads=4))
+    extra = (four - one) / 2**20
+    print(f"transfer at 4K: 4 threads take {extra:.0f} MiB more than one")
+    assert extra < 3 * THREAD_BAND_MIB, f"3 more threads took {extra:.0f} MiB more (limit {3 * THREAD_BAND_MIB} MiB)"
 
 def test_posterise_at_4k_keeps_no_full_size_index(colours):
     img = scene("sunset", 2160, 3840)

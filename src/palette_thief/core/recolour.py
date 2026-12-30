@@ -30,7 +30,7 @@ _GUIDE_EPS = 3e-3
 _GUIDE_SIDE = 512
 
 
-def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None, threads: int | None = 1) -> np.ndarray:
+def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None, threads: int | str | None = "auto") -> np.ndarray:
     """Repaint every pixel with its nearest palette colour (measured in Lab). Alpha, if any, is kept.
 
     ``dither`` mixes the palette colours in a fine pattern so each area keeps its average colour, instead of
@@ -39,12 +39,13 @@ def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None, t
     CIELAB, so it is spread as it is seen; see ``palette_thief.dither`` for the methods. The result uses only
     the palette's colours and is the same on every run. ``None`` (the default) does not dither.
 
-    ``threads`` works through the picture in bands on that many threads (``None``: one per CPU, up to 8), with
-    the same result, bit for bit, as on one; Floyd-Steinberg dithering always runs on one.
+    ``threads`` works through the picture in bands on that many threads (``None``: one per CPU, up to 8;
+    ``"auto"``, the default: one below 4 megapixels, one per CPU from there), with the same result, bit for bit, as
+    on one; Floyd-Steinberg dithering always runs on one.
     """
     rgb, alpha = _as_image(img)
     colours = _check_colours(colours)
-    threads = _check_threads(threads)
+    threads = _check_threads(threads, rgb.shape[0] * rgb.shape[1])
     if dither is not None:
         from .. import dither as _dither
 
@@ -185,13 +186,13 @@ class TransferPlan:
         return _blended_shift(lab, self.centres, self.shifts)
 
     def apply(self, img: np.ndarray, smooth: bool = True, gamut: str = "map", mask: np.ndarray | None = None,
-              threads: int | None = 1) -> np.ndarray:
+              threads: int | str | None = "auto") -> np.ndarray:
         """Repaint ``img`` with this plan; see ``transfer`` for ``smooth``, ``gamut``, ``mask`` and ``threads``."""
         if gamut not in _TRANSFER_GAMUTS:
             raise InvalidOptionError("gamut must be 'map', 'clip' or 'p3'")
-        threads = _check_threads(threads)
         target, alpha = _as_image(img)
         h, w = target.shape[:2]
+        threads = _check_threads(threads, h * w)
         m = None if mask is None else _check_mask(mask, h, w)
         if not np.any(self.shifts) and _fits(target, gamut):
             # Nothing moves (strength 0): the picture as it is, not through a Lab round trip.
@@ -354,7 +355,7 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
              smooth: bool = True, strength: float = 1.0, source_shares: np.ndarray | None = None,
              match: str = "transport", lightness: float = 0.5, gamut: str = "map",
              mask: np.ndarray | None = None, spatial: float = 0.0, plan_on: str = "picture",
-             strictness: float = 1.0, fraction: float = 0.8, threads: int | None = 1) -> np.ndarray:
+             strictness: float = 1.0, fraction: float = 0.8, threads: int | str | None = "auto") -> np.ndarray:
     """Repaint ``target`` with another picture's palette, keeping its shading.
 
     Cluster the target into the same number of colours, decide which palette
@@ -445,8 +446,9 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     with a Display P3 profile.
 
     ``threads`` repaints the full-size picture in bands on that many threads
-    (``None``: one per CPU, up to 8). The result is the same, bit for bit, as
-    on one thread. Each extra thread holds one more band of work in memory:
+    (``None``: one per CPU, up to 8; ``"auto"``, the default: one below 4
+    megapixels, where threads save little, and one per CPU from there). The
+    result is the same, bit for bit, as on one thread. Each extra thread holds one more band of work in memory:
     about 16 MB, or about 4 MB per cluster with ``smooth=False`` (190 MB more
     a thread at ``k=48``).
     """

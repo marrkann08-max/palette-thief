@@ -150,7 +150,8 @@ does this for you). A picture with *k* or fewer distinct colours, such as pixel 
 colours back. Bad input (NaN, values outside `[0, 1]`, an empty array) raises an error that says what is wrong. The
 public API is the names in `palette_thief.__all__`.
 
-`transfer` and `posterise` take `threads=` (a number, or `None` for one per CPU up to 8) and give the same bytes
+`transfer` and `posterise` take `threads=` (a number, `None` for one per CPU up to 8, or `"auto"`, the default: one
+thread below 4 megapixels, where threads save little and double the memory, and one per CPU from there) and give the same bytes
 whatever it is.
 
 ### Palette objects and saved plans

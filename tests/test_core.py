@@ -141,3 +141,25 @@ def test_threads_must_be_a_positive_whole_number(threads):
         transfer(img, colours, threads=threads)
     with pytest.raises(core.InvalidOptionError):
         posterise(img, colours, threads=threads)
+
+
+def test_auto_threads_only_for_large_pictures(monkeypatch):
+    from palette_thief.core import bands
+
+    monkeypatch.setattr(bands.os, "cpu_count", lambda: 16)
+    assert bands._check_threads("auto", 3_999_999) == 1
+    assert bands._check_threads("auto", 4_000_000) == 8   # one per CPU, up to 8
+    assert bands._check_threads(None, 10) == 8 and bands._check_threads(3, 10) == 3
+    with pytest.raises(core.InvalidOptionError):
+        bands._check_threads("many", 10)
+
+
+def test_auto_threads_give_the_one_thread_answer(monkeypatch):
+    from palette_thief.core import bands
+
+    monkeypatch.setattr(bands, "_AUTO_THREADS_PIXELS", 1)        # so a small picture takes the threaded path
+    monkeypatch.setattr(core.recolour, "_CHUNK", 4999)           # in many bands
+    tgt = SCENES["neon"]()
+    colours, shares = palette(SCENES["sunset"](), 6)
+    np.testing.assert_array_equal(transfer(tgt, colours, source_shares=shares), transfer(tgt, colours, source_shares=shares, threads=1))
+    np.testing.assert_array_equal(posterise(tgt, colours), posterise(tgt, colours, threads=1))
