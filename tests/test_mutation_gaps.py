@@ -79,3 +79,15 @@ def test_partial_transport_moves_exactly_the_mass_asked_for_when_costs_are_small
         plan = transport_plan(a, b, cost, method="partial", mass=mass)
         assert plan.sum() == pytest.approx(mass, abs=1e-9)
         assert (plan.sum(1) <= a + 1e-12).all() and (plan.sum(0) <= b + 1e-12).all()
+
+
+def test_css_for_a_wide_palette_names_the_p3_overrides_like_the_hex_fallbacks():
+    from palette_thief.export import export
+    from palette_thief.wide import WideImage, from_display_p3
+
+    colours = WideImage(from_display_p3(np.array([[1.0, 0.1, 0.1], [0.2, 0.4, 0.6]])))   # P3 red is beyond sRGB
+    css = export(colours, fmt="css", name="pal")
+    plain, wide = css.split("@media (color-gamut: p3)")
+    assert "--pal-1: #" in plain and "--pal-2: #" in plain
+    assert "--pal-1: color(display-p3 " in wide and "--pal-2: color(display-p3 " in wide
+    assert "--pal-3" not in css
