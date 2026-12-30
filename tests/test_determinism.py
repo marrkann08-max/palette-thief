@@ -6,6 +6,8 @@ last-bit differences between maths libraries but not a different result:
 
 - float64 paths (conversions, transport plans, unsmoothed transfers, palette colours): 1e-9 absolute (values are
   stored to 12 significant digits, within 1e-10 of the float64 answers, which are all below 1000);
+- CIEDE2000: 1e-7, because its hue and chroma terms (atan2, square roots of chroma near zero) magnify the maths
+  libraries' last-bit differences about a millionfold near neutral colours (8.9e-9 seen between Windows and Linux);
 - the smoothed transfer, which works in float32: 1e-5;
 - discrete answers (palette sizes, which palette colour each posterised pixel took): exactly.
 
@@ -35,7 +37,7 @@ from palette_thief import (
 
 COMPAT = Path(__file__).resolve().parent / "fixtures" / "compat"
 FILE = COMPAT / "determinism.json"
-TOL = {"float64": 1e-9, "float32": 1e-5, "exact": 0.0}
+TOL = {"float64": 1e-9, "metric": 1e-7, "float32": 1e-5, "exact": 0.0}
 
 
 def _inputs():
@@ -63,7 +65,7 @@ def outputs() -> dict:
         "lab_to_rgb_map": ("float64", lab_to_rgb(wild, gamut="map")),
         "rgb_to_oklab": ("float64", rgb_to_oklab(grid)),
         "oklab_to_rgb": ("float64", oklab_to_rgb(ok)),
-        "ciede2000": ("float64", ciede2000(rgb_to_lab(grid[:-1]), rgb_to_lab(grid[1:]))),
+        "ciede2000": ("metric", ciede2000(rgb_to_lab(grid[:-1]), rgb_to_lab(grid[1:]))),
         "plan_exact": ("float64", transport_plan(a, b, cost)),
         "plan_sinkhorn": ("float64", transport_plan(a, b, cost, method="sinkhorn", reg=0.05)),
         "plan_unbalanced": ("float64", transport_plan(a, b, cost, method="unbalanced", reg=0.05, reg_m=0.5)),
