@@ -24,6 +24,10 @@ Perceptual palettes, optimal-transport colour transfer, contrast checking and de
 
 <sub>Photos: coffee by Rachel Michetti (CC0); Eileen Collins, NASA (public domain); Chelsea the cat by Stefan van der Walt (CC0); Hubble eXtreme Deep Field, NASA (public domain); DSCOVR launch, SpaceX (public domain). All via scikit-image.</sub>
 
+On 900 held-out photo pairs, its repaints are **27–30% closer to the source's colours** than Reinhard's or Monge-Kantorovich's at 50% strength, which keep about the same structure, and no method tested beats it on colour and structure at once ([benchmarks](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#headline); [where others win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win)). These are measurements, not yet people's preferences: the [blind study](https://marrkann08-max.github.io/palette-thief/study/) is open.
+
+![Colour distance against structure kept: the Palette Thief line lies above and to the left of the lines for Reinhard, histogram matching, Monge-Kantorovich, iterative distribution transfer and Chang et al. (2015) at every setting.](https://raw.githubusercontent.com/marrkann08-max/palette-thief/main/assets/tradeoff.svg)
+
 ## Quick start
 
 ```sh
@@ -42,23 +46,14 @@ save_image(transfer(forest, colours, source_shares=shares), "forest-at-dusk.png"
 
 Or on the command line: `palette-thief transfer sunset.jpg forest.jpg -o forest-at-dusk.png`. No photo to hand? Every image argument also accepts a built-in scene: `scene:sunset`, `scene:forest` or `scene:neon`.
 
-## Highlights
-
-- **Recolouring by exact optimal transport.** The target's colours are paired with the palette's by solving a transport problem, weighted by how much of each picture every colour covers, so a sky that fills half the picture can't all become a colour that covers 5% of the source. Exact, entropic (Sinkhorn), unbalanced and partial transport are all built in and checked against [POT](https://pythonot.github.io/).
-- **Tested on 900 held-out photo pairs.** On a 1,000-photo benchmark, with 900 photos never used for tuning, Palette Thief's default is 27–30% closer to the source's colours than Reinhard or Monge-Kantorovich at 50% strength, which keep about the same structure (6.0 against 8.6 and 8.2; Wilcoxon p < 1e-100, rank-biserial r ≥ +0.97). No published method was significantly better on colour distance and structure at once. Where other methods do win, that is [listed too](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win).
-- **Wide gamut and high precision.** Display P3 palettes and repaints, ICC matrix profiles read in floating point, 16-bit PNG in and out, Radiance HDR in, and CSS `color(display-p3 ...)` exports.
-- **Video.** One plan for a whole clip, so colours don't flicker; scene-cut detection with one plan per scene; long animations streamed one frame at a time.
-- **In the browser too.** An [installable offline app](https://marrkann08-max.github.io/palette-thief/) runs a JavaScript port of the same algorithms, with WebAssembly SIMD kernels and a worker pool, that gives the Python package's answers. Your pictures never leave the page.
-- **Checked, not just tested.** More than 1,100 tests, including property tests of the documented guarantees, a corpus of hostile files and fuzzing of every file reader; every algorithm compared with an established implementation; Python and JavaScript compared on random cases; nightly mutation testing; a recorded public API that CI keeps from breaking; and a performance gate that times every push against its base commit.
-
 ## What it does
 
-- **Palettes that look right.** k-means++ in CIELAB, where equal distances look equally different. `k="auto"` picks as many colours as a person would tell apart; `vivid` lets a small red flower in a green field win a slot; one palette can come from a whole set of pictures.
-- **Recolouring that keeps the picture.** Optimal-transport matching; shifts smoothed by an edge-aware guided filter so grain isn't amplified; colours a screen can't show **gamut-mapped** (CSS Color 4) instead of clipped. Optional spatially aware matching, masks, and repainting just one picked colour.
-- **Posterise with dithering** in CIELAB: Floyd-Steinberg, Bayer or blue noise.
-- **Design tools.** A WCAG 2.2 contrast grid with the nearest readable colour for each failing pair, colour harmonies in OKLCh, and exports for **CSS, Tailwind, SCSS, W3C design tokens, Adobe ASE, GIMP and SVG**.
-- **Colour science.** Colour-managed reading (ICC profiles, HDR), colour-blindness simulation and palette confusion checks, CIE94, CMC, CIEDE2000 and CAM16-UCS differences, and palettes drawn in the CIE 1931 diagram or on an OKLCh wheel.
-- **Everywhere you work.** A Python library, a command line, a drag-and-drop window, the browser app, a **JavaScript package** and a **GitHub Action**.
+- **Palettes that look right.** k-means++ in CIELAB, where equal distances look equally different. `k="auto"` picks as many colours as a person would tell apart; `vivid` lets a small red flower in a green field win a slot.
+- **Recolouring by optimal transport.** Colours are paired by how much of each picture they cover, so a sky that fills half the picture can't all become a colour that covers 5% of the source. Shifts are smoothed along edges so grain isn't amplified, and colours a screen can't show are gamut-mapped (CSS Color 4), not clipped. Masks, one picked colour, or each area on its own.
+- **Video, wide gamut, high precision.** One plan per clip or per scene, so colours don't flicker; Display P3, ICC profiles, 16-bit PNG and HDR.
+- **Design tools.** A WCAG 2.2 contrast grid that suggests the nearest readable colour, OKLCh harmonies, colour-blindness checks, posterising with dithering, and exports for **CSS, Tailwind, SCSS, W3C design tokens, Adobe ASE, GIMP and SVG**.
+- **Everywhere you work.** A Python library, a command line, a drag-and-drop window, a private [offline browser app](https://marrkann08-max.github.io/palette-thief/), a **JavaScript package** (WebAssembly SIMD) that gives the Python package's answers, and a **GitHub Action**.
+- **Checked, not just tested.** More than 1,100 tests, including fuzzing of every file reader and property tests of every documented guarantee; each algorithm compared with an established implementation; nightly mutation testing; and CI gates on the public API, speed and memory.
 
 ## Command line
 
@@ -140,13 +135,11 @@ In depth:
 
 On 1,000 public-domain and CC0 photos, reported on the 900 never used for tuning. [BENCHMARKS.md](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#headline) has every table, method and confidence interval, and the [interactive benchmarks page](https://marrkann08-max.github.io/palette-thief/benchmarks.html) has the per-pair scores.
 
-![Colour distance against structure kept: the Palette Thief line lies above and to the left of the lines for Reinhard, histogram matching, Monge-Kantorovich, iterative distribution transfer and Chang et al. (2015) at every setting.](https://raw.githubusercontent.com/marrkann08-max/palette-thief/main/assets/tradeoff.svg)
-
 - **Recolouring**: against Reinhard, histogram matching, Monge-Kantorovich, iterative distribution transfer and Chang et al.'s palette-based recolouring, no method is significantly better on colour distance and structure at once; at the same structure kept, colours are 27–30% closer to the source's. Others win mostly on high-contrast photos ([where others win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win)).
 - **Palettes**: slightly ahead of scikit-learn's k-means in Lab (small but significant), and 11–27% less error than Pillow's octree and median cut and colorthief.
 - **How many colours**: `k="auto"` finds the right number on 95% of test pictures, against 35% for the elbow method.
 - **Video**: one plan per clip removes the flicker that repainting each frame adds (4.42 → 3.22; the input itself is 3.24).
-- **Speed**: a palette takes about 0.1 s; a 12-megapixel transfer 3.5–6 s on a laptop CPU ([scaling](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#scaling-to-4k-8k-and-long-animations)).
+- **Speed**: a palette takes about 0.1 s; a 12-megapixel transfer about 2 s on an 8-core laptop, 4.7 s on one core ([scaling](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#scaling-to-4k-8k-and-long-animations)).
 
 ## Limitations
 
@@ -155,7 +148,7 @@ On 1,000 public-domain and CC0 photos, reported on the 900 never used for tuning
 - The method does not know what things are: a colour is matched the same way everywhere unless `spatial`, a mask or `--only` separates it. Sky-to-sky, skin-to-skin transfer would need a segmentation model, which this project leaves out to stay small and dependency-free.
 - On high-contrast photos the guided-filter smoothing softens a little fine texture; there some other methods' 50% blends keep slightly more (see [where others win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win)).
 - Smoothing follows edges in lightness, so two neighbouring areas of equal lightness but different colour can blend slightly at their border. Transfer averages the colours a cluster receives, so a palette with many similar colours can come out a little flatter than the source.
-- Everything is NumPy, with no compiled code or GPU. A 12-megapixel transfer takes about 3.5–6 seconds on a mid-range laptop CPU, and an 8K one about 13 seconds and 855 MiB beyond the input. The browser app previews at up to 1,600 pixels across; full-size downloads are limited by the browser's memory.
+- Everything is NumPy, with no compiled code or GPU. A 12-megapixel transfer takes about 2 seconds on an 8-core laptop (pictures from 4 megapixels are repainted on all cores; 4.7 seconds on one), and an 8K one about 13 seconds on one core and 855 MiB beyond the input. The browser app previews at up to 1,600 pixels across; full-size downloads are limited by the browser's memory.
 - `transfer_animation` streams one frame at a time: writing a folder of frames, 1,000 frames at 720p peaked at 123 MiB, about the same as 100 (119 MiB). With a GIF in and out, peak memory still grew with length (52 MiB for 100 frames of 320 × 180, 108 MiB for 1,000), and an animated PNG output gathers its 8-bit frames before writing.
 - The JavaScript port does not have spatial matching, unbalanced or partial transport, dithering, wide gamut or scene detection; those are Python only.
 - HDR pictures are read and tone-mapped to a normal display range; results are written as ordinary (8- or 16-bit) pictures, not HDR.
