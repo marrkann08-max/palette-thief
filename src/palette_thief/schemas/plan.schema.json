@@ -29,9 +29,11 @@
         "k": { "type": ["integer", "null"], "minimum": 1 },
         "seed": { "type": "integer" },
         "strength": { "type": "number", "minimum": 0, "maximum": 1 },
-        "match": { "type": "string", "description": "transport, sinkhorn, rank, or a matching plugin's name." },
+        "match": { "type": "string", "description": "transport, sinkhorn, rank, unbalanced, partial, or a matching plugin's name." },
         "lightness": { "type": "number", "minimum": 0, "maximum": 1 },
         "spatial": { "type": "number", "minimum": 0, "maximum": 2 },
+        "strictness": { "type": "number", "exclusiveMinimum": 0, "description": "With match unbalanced: how closely the palette's shares are followed." },
+        "fraction": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "With match partial: the share of the picture that moves." },
         "count": { "type": ["integer", "null"], "minimum": 1 }
       }
     },
