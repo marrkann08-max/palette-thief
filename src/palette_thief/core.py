@@ -701,7 +701,12 @@ def _sinkhorn(a: np.ndarray, b: np.ndarray, cost: np.ndarray, reg: float, tol: f
     Working with log potentials (not the kernel exp(-C / eps)) keeps small eps from underflowing; starting with a
     large eps and halving it towards the target, warm-starting each stage, converges in far fewer iterations.
     Iterations stop once the row sums are within ``tol``; the final rounding then makes both sums exact.
+    Negative costs are first shifted by their minimum (a constant shift changes no plan's ranking), so eps, and
+    the mean cost it is measured in, are never negative: a negative eps would maximise the cost instead.
     """
+    low = float(cost.min(initial=0.0))
+    if low < 0:
+        cost = cost - low
     scale = float(cost.mean()) or 1.0
     eps_final = max(reg * scale, 1e-9 * scale)
     with np.errstate(divide="ignore"):

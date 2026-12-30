@@ -263,8 +263,6 @@ def test_exact_plans_cost_no_more_than_any_feasible_plan(a, b, data):
         assert best <= _cost(other, cost) + 1e-9 * (1 + np.abs(cost).max())
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: transport_plan(method='sinkhorn') maximises the cost when the costs' mean "
-                                       "is negative (eps takes the sign of the mean cost)")
 def test_sinkhorn_with_negative_costs_finds_the_cheap_plan():
     """Adding a constant to every cost changes no plan's ranking; the exact solver allows negative costs."""
     cost = np.array([[0.0, 1.0], [1.0, 0.0]])
