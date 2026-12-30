@@ -24,7 +24,9 @@ Perceptual palettes, optimal-transport colour transfer, contrast checking and de
 
 <sub>Photos: coffee by Rachel Michetti (CC0); Eileen Collins, NASA (public domain); Chelsea the cat by Stefan van der Walt (CC0); Hubble eXtreme Deep Field, NASA (public domain); DSCOVR launch, SpaceX (public domain). All via scikit-image.</sub>
 
-On 900 held-out photo pairs, its repaints are **27–30% closer to the source's colours** than Reinhard's or Monge-Kantorovich's at 50% strength, which keep about the same structure, and no method tested beats it on colour and structure at once ([benchmarks](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#headline); [where others win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win)). These are measurements, not yet people's preferences: the [blind study](https://marrkann08-max.github.io/palette-thief/study/) is open.
+On 900 held-out photo pairs, its repaints are **27–30% closer to the source's colours** than Reinhard's or Monge-Kantorovich's at 50% strength, which keep about the same structure, and no method tested beats it on colour and structure at once ([benchmarks](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#headline); [where others win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win)). These are measurements by formula, not people's ratings.
+
+Early users mostly use it to put the colours of their Pinterest boards into their own photos.
 
 ![Colour distance against structure kept: the Palette Thief line lies above and to the left of the lines for Reinhard, histogram matching, Monge-Kantorovich, iterative distribution transfer and Chang et al. (2015) at every setting.](https://raw.githubusercontent.com/marrkann08-max/palette-thief/main/assets/tradeoff.svg)
 
@@ -143,7 +145,7 @@ On 1,000 public-domain and CC0 photos, reported on the 900 never used for tuning
 
 ## Limitations
 
-- **No human judgements yet.** The photo benchmark's scores are formulas (CIEDE2000, sliced Wasserstein distance, SSIM, edge correlation), and its photos are Commons "Quality images", which are sharper and better exposed than typical snapshots. The [blind preference study](https://marrkann08-max.github.io/palette-thief/study/) is ready, but **nobody has taken part yet, so there are no results**. Its [protocol](docs/study/PROTOCOL.md) fixes the hypotheses, exclusions, sample size (120 participants, from a power simulation) and analysis in advance; results will be added here once that many people have taken it (`python benchmarks/study.py answers/*.json`).
+- **No measured human ratings.** The photo benchmark's scores are formulas (CIEDE2000, sliced Wasserstein distance, SSIM, edge correlation), and its photos are Commons "Quality images", which are sharper and better exposed than typical snapshots. Early users have said they like it, but that is informal feedback, not a controlled comparison.
 - Transport counts lightness three times as heavily as hue and colourfulness, so shading order survives but a hue can still land somewhere unexpected when the palette's colour of matching brightness has a different hue.
 - The method does not know what things are: a colour is matched the same way everywhere unless `spatial`, a mask or `--only` separates it. Sky-to-sky, skin-to-skin transfer would need a segmentation model, which this project leaves out to stay small and dependency-free.
 - On high-contrast photos the guided-filter smoothing softens a little fine texture; there some other methods' 50% blends keep slightly more (see [where others win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win)).
