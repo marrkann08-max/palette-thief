@@ -14,6 +14,7 @@ the seed, the clustering method, the library version), checks them once, and can
 from __future__ import annotations
 
 import json
+import math
 import re
 import struct
 from collections.abc import Iterator, Mapping, Sequence
@@ -221,6 +222,8 @@ class Palette:
         shares = d.get("shares")
         if shares is not None and (not isinstance(shares, list) or not all(_is_number(s) for s in shares)):
             raise InvalidPaletteError("\"shares\" must be a list of numbers")
+        if len({len(c) for c in colours}) > 1:
+            raise InvalidPaletteError("\"colours\" must be a list of [r, g, b] numbers, all the same length")
         return cls(np.array(colours, dtype=float), None if shares is None else np.array(shares, dtype=float),
                    name=d.get("name", "palette"), space=d.get("space", "lab"), gamut=d.get("gamut", "srgb"),
                    provenance=Provenance.from_dict(d.get("provenance")))
@@ -380,7 +383,13 @@ def _oklab(c: np.ndarray) -> np.ndarray:
 
 
 def _is_number(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and bool(np.isfinite(v))
+    """A finite JSON number that fits a float (a huge integer such as 10**400 does not)."""
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return False
+    try:
+        return math.isfinite(float(v))
+    except OverflowError:
+        return False
 
 
 def _parse_hex(code) -> list[float]:
@@ -432,10 +441,24 @@ def _read_pictures(source, wide: bool, max_side: int | None) -> tuple[Any, str]:
 
 # --- reading palette files ----------------------------------------------------------------------------------
 
-_SHARE_TEXT = re.compile(r"([0-9.]+)% of the picture")
+_SHARE_TEXT = re.compile(r"([0-9]+(?:\.[0-9]+)?)% of the picture")
+
+
+# Damaged or hostile text can make a parser trip over something before it is checked; whatever it is, the file is
+# not a usable palette. (Each case found by tests/test_deserialiser_fuzz.py is also handled where it happens.)
+_PARSE_ERRORS = (ValueError, TypeError, KeyError, IndexError, OverflowError, RecursionError, struct.error)
 
 
 def _parse_palette(data: bytes) -> Palette:
+    try:
+        return _parse_palette_unchecked(data)
+    except PaletteThiefError:
+        raise
+    except _PARSE_ERRORS as e:
+        raise InvalidPaletteError(f"not a valid palette file ({type(e).__name__}: {e})") from e
+
+
+def _parse_palette_unchecked(data: bytes) -> Palette:
     if data[:4] == b"ASEF":
         return _parse_ase(data)
     try:
@@ -455,9 +478,10 @@ def _parse_palette(data: bytes) -> Palette:
         return _parse_gpl(s)
     if s.startswith("<svg") or s.startswith("<?xml"):
         return _parse_svg(s)
-    if re.search(r"^\s*--[\w-]+\s*:", s, re.M):
+    # [ \t]* rather than \s*, which crosses lines: on many blank lines that is quadratic time
+    if re.search(r"^[ \t]*--[\w-]+[ \t]*:", s, re.M):
         return _parse_custom_properties(s, "--")
-    if re.search(r"^\s*\$[\w-]+\s*:", s, re.M):
+    if re.search(r"^[ \t]*\$[\w-]+[ \t]*:", s, re.M):
         return _parse_custom_properties(s, "$")
     lines = [ln.strip() for ln in s.splitlines() if ln.strip() and not ln.strip().startswith("//")]
     if all(re.fullmatch(r"#?([0-9a-fA-F]{6}|[0-9a-fA-F]{3})", ln) for ln in lines):
@@ -473,6 +497,8 @@ def _no_constant(name):
 def _wide_from_p3(rows) -> np.ndarray:
     from .wide import WideImage, from_display_p3
 
+    if not all(isinstance(r, list) and len(r) == 3 and all(_is_number(v) for v in r) for r in rows):
+        raise InvalidPaletteError("Display P3 colours must be lists of three numbers")
     return WideImage(np.clip(from_display_p3(np.array(rows, dtype=float)), -1, 2))
 
 
@@ -502,7 +528,8 @@ def _parse_json(doc) -> Palette:
 
 def _ordered(group: Mapping) -> list[str]:
     keys = [key for key in group if not key.startswith("$")]
-    return sorted(keys, key=lambda s: (0, int(s), "") if s.isdigit() else (1, 0, s))
+    # numbered keys by number; only plain ASCII digits (str.isdigit is also true for "²", which int() refuses)
+    return sorted(keys, key=lambda s: (0, int(s), "") if re.fullmatch(r"[0-9]{1,18}", s) else (1, 0, s))
 
 
 def _parse_tokens(name: str, group: Mapping) -> Palette:
@@ -568,7 +595,7 @@ def _parse_svg(s: str) -> Palette:
     rows, widths = [], []
     for r in rects:
         fill = re.search(r'fill="([^"]+)"', r)
-        width = re.search(r'width="([0-9.]+)"', r)
+        width = re.search(r'width="([0-9]+(?:\.[0-9]*)?|\.[0-9]+)"', r)
         if fill:
             rows.append(_parse_hex(fill.group(1)))
             widths.append(float(width.group(1)) if width else 0.0)
@@ -581,7 +608,8 @@ def _parse_svg(s: str) -> Palette:
 
 
 def _parse_custom_properties(s: str, sigil: str) -> Palette:
-    pat = re.compile(r"^\s*" + re.escape(sigil) + r"([\w-]+?)-(\d+)\s*:\s*([^;]+);", re.M)
+    # One property per line, as export writes them; nothing here crosses a line, so hostile text is linear time.
+    pat = re.compile(r"^[ \t]*" + re.escape(sigil) + r"([\w-]+?)-([0-9]{1,9})[ \t]*:[ \t]*([^;\n]+);", re.M)
     media = s.find("@media")
     plain = s if media < 0 else s[:media]
     found: dict[int, list[float]] = {}
@@ -595,7 +623,8 @@ def _parse_custom_properties(s: str, sigil: str) -> Palette:
     name = names.pop() if len(names) == 1 else "palette"
     if media >= 0:   # a wide palette: the Display P3 values in the @media (color-gamut: p3) block
         p3 = {int(m.group(2)): m.group(3) for m in pat.finditer(s[media:])}
-        nums = {i: re.fullmatch(r"color\(display-p3\s+([-0-9.e]+)\s+([-0-9.e]+)\s+([-0-9.e]+)\)", v.strip()) for i, v in p3.items()}
+        num = r"([-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?)"
+        nums = {i: re.fullmatch(rf"color\(display-p3\s+{num}\s+{num}\s+{num}\)", v.strip()) for i, v in p3.items()}
         if keys and all(nums.get(i) for i in keys):
             return Palette(_wide_from_p3([[float(x) for x in nums[i].groups()] for i in keys]), name=name)   # type: ignore[union-attr]
     return Palette(np.array([found[i] for i in keys]), name=name)

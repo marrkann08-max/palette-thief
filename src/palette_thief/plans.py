@@ -155,7 +155,10 @@ def _matrix(d: Mapping, key: str, widths: tuple[int, ...]) -> np.ndarray:
         isinstance(r, list) and len(r) in widths and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in r) for r in rows)
     if not ok:
         raise PlanFormatError(f"\"{key}\" must be a non-empty list of rows of {' or '.join(map(str, widths))} numbers")
-    a = np.array(rows, dtype=np.float64)
+    try:
+        a = np.array(rows, dtype=np.float64)
+    except (OverflowError, ValueError) as e:   # an integer too large for a float, such as 10**400
+        raise PlanFormatError(f"\"{key}\" holds a number too large to read ({e})") from e
     if a.ndim != 2 or not np.isfinite(a).all():
         raise PlanFormatError(f"\"{key}\" must be rows of equal length holding finite numbers")
     return a
@@ -192,7 +195,7 @@ def plan_from_dict(d: Mapping) -> PlanFile:
             from .export import _check
 
             _check(np.array(palette["colours"], dtype=float), palette.get("shares"))
-        except (ValueError, TypeError) as e:
+        except (ValueError, TypeError, OverflowError) as e:
             raise PlanFormatError(f"the plan's palette is not valid: {e}") from e
     version = d.get("library_version")
     return PlanFile(TransferPlan(centres, shifts, float(spatial)), None if options is None else dict(options),
@@ -228,8 +231,8 @@ def load_plan(path: str | Path) -> PlanFile:
         raise UnreadableFileError(f"could not read the transfer plan {path}: {e.strerror or e}") from e
     try:
         d = json.loads(text, parse_constant=_no_constant)
-    except ValueError as e:
-        raise PlanFormatError(f"{path} is not a transfer plan (not valid JSON: {e})") from e
+    except (ValueError, RecursionError) as e:   # RecursionError: arrays nested thousands deep
+        raise PlanFormatError(f"{path} is not a transfer plan (not valid JSON: {type(e).__name__}: {e})") from e
     try:
         return plan_from_dict(d)
     except PlanFormatError as e:
