@@ -60,9 +60,6 @@ const picture = (img) => {
   return { rgb: Float64Array.from(px.flatMap((p) => p.slice(0, 3))), alpha: rgba ? Float64Array.from(px.map((p) => p[3])) : null,
     h: img.length, w: img[0].length };
 };
-const step8 = 1 / 255 + 1e-12;
-const near8 = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= step8);
-const nearWhite = (c) => P.rgbToLab(Float64Array.from(c))[0] > 95;
 
 // What one case gives on the current path.
 function compute(c) {
@@ -93,24 +90,13 @@ function compare(c, got, path) {
       break;
     case "contrast": {
       check(c, path, "contrastRatio", Math.abs(got.ratio - py.ratio), TOL.exact);
-      // readable: both answers must pass on the 8-bit colour; near white the OKLCh search is ill-conditioned (known).
-      const passes = (x) => P.contrastRatio(P.round8(x), c.b) >= c.ratio;
-      // At OKLCh L=1 the JavaScript maps every chroma to white, the Python to a tinted near-white, so one side can
-      // find a lighter answer the other cannot: known if both answers pass and one is near white.
-      check(c, path, "readable", worstDiff(got.readable, py.readable), TOL.exact, () => {
-        if (passes(got.readable) !== passes(py.readable)) return null;
-        if (nearWhite(py.readable) || nearWhite(got.readable)) return "oklch-white";
-        return near8(got.readable, py.readable) ? "round-half" : null;
-      });
+      check(c, path, "readable", worstDiff(got.readable, py.readable), TOL.exact);
       break;
     }
     case "harmonies":
       check(c, path, "names", JSON.stringify(Object.keys(got).sort()) === JSON.stringify(Object.keys(py).sort()) ? 0 : Infinity, 0);
       for (const k of Object.keys(py)) {
-        // Known: a partner that differs is near white and within one 8-bit step.
-        const off = (x, i) => worstDiff(x, py[k][i]) > TOL.exact;
-        check(c, path, `harmonies ${k}`, worstDiff(got[k] ? got[k].flat() : [], py[k]), TOL.exact, () =>
-          got[k] && got[k].every((x, i) => !off(x, i) || (near8(x, py[k][i]) && (nearWhite(x) || nearWhite(py[k][i])))) ? "oklch-white" : null);
+        check(c, path, `harmonies ${k}`, worstDiff(got[k] ? got[k].flat() : [], py[k]), TOL.exact);
       }
       break;
     case "transport":
@@ -119,12 +105,12 @@ function compare(c, got, path) {
       break;
     case "export":
       for (const f of Object.keys(py)) {
-        // The JSON formats must mean the same; their text differs for non-ASCII names, which Python writes as \u
-        // escapes and JavaScript as they are (class "json-escaping", recorded as a bug in tests/test_differential.py).
-        const json = ["json", "tailwind", "tokens"].includes(f);
-        const sameMeaning = json && JSON.stringify(JSON.parse(got[f])) === JSON.stringify(JSON.parse(py[f]));
-        const same = f === "tokens" ? sameMeaning : got[f] === py[f];
-        check(c, path, `export ${f}`, same ? 0 : Infinity, 0, () => (sameMeaning ? "json-escaping" : null));
+        // Every format is the same text (non-ASCII names included: both write \u escapes), except tokens, whose
+        // JSON must mean the same.
+        const same = f === "tokens"
+          ? JSON.stringify(JSON.parse(got[f])) === JSON.stringify(JSON.parse(py[f]))
+          : got[f] === py[f];
+        check(c, path, `export ${f}`, same ? 0 : Infinity, 0);
       }
       break;
     case "posterise":
@@ -147,13 +133,12 @@ function compare(c, got, path) {
       }
       break;
     case "transfer": {
-      const classify = () => (c.known.includes("round-half") ? "round-half" : null);
       if (c.mode === "few") {
-        check(c, path, `transfer ${c.options.smooth ? "smooth" : "sharp"}`, worstDiff(got.out, py.out), c.options.smooth ? TOL.smooth : TOL.sharp, classify);
+        check(c, path, `transfer ${c.options.smooth ? "smooth" : "sharp"}`, worstDiff(got.out, py.out), c.options.smooth ? TOL.smooth : TOL.sharp);
       } else {
         const g = labs(got.out), w = labs(py.out.flat(1));
         const mean = g.reduce((s, x, i) => s + ciede2000(x, w[i]), 0) / g.length;
-        check(c, path, "transfer (mean CIEDE2000)", mean, TOL.deltaE, classify);
+        check(c, path, "transfer (mean CIEDE2000)", mean, TOL.deltaE);
       }
       break;
     }

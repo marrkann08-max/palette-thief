@@ -24,19 +24,12 @@ Tolerances (as js/parity.mjs uses them):
   CIEDE2000 of 1.0 per pixel.
 - The JavaScript's two paths must agree to 1e-9 everywhere (the same algorithm, other arithmetic order).
 
-Known, documented differences, which are not counted as failures (each mismatch is still reported by class):
-
-- "round-half": NumPy rounds halves to even, JavaScript's Math.round rounds them up. Where an exact half is met
-  (match="rank" with fewer target clusters than palette colours, picking palette colour n*(k-1)/(kt-1); a colour
-  channel at exactly x.5/255 when readable() rounds to 8 bits) the sides may pick neighbours.
-- "json-escaping": the json and tailwind exports of a palette with a non-ASCII name: Python's json.dumps writes the
-  name's non-ASCII characters as backslash-u escapes, JavaScript's JSON.stringify writes them as they are. The same
-  JSON, but not the same text (a bug, recorded in tests/test_differential.py); the parsed documents must be equal.
-- "oklch-white": OKLCh lightness 1 with chroma is far outside sRGB, and the ports gamut-map it differently (the
-  JavaScript gives white, the Python a tinted near-white such as #f3fffe). So readable()'s lighter search can
-  succeed on one side only, and the sides return different colours (one of them near white). Allowed when both
-  answers pass on both sides' 8-bit check and one is near white (CIELAB L > 95); harmonies near white may
-  differ by up to one 8-bit step.
+There are no known differences: every mismatch beyond the tolerances above is a failure. (The report keeps a "known"
+list for a difference that is understood but not yet fixed.) Two this harness found are fixed: rounding halves
+(NumPy and Python round them to even, JavaScript's Math.round up, so 0.3 was #4c in Python and #4d in JavaScript;
+the JavaScript now uses roundEven), and OKLCh lightness 1 (the round trip to linear RGB and back landed a few ulps
+below 1 in Python, which gave a tinted near-white where the JavaScript gave white; both now treat L within 1e-12 of 1
+as white).
 """
 from __future__ import annotations
 
@@ -174,13 +167,8 @@ def case(rng, kind: str, i: int) -> dict:
         shares = rng.random(k) + 0.05 if rng.random() < 0.7 else None
         mask = rng.random(img.shape[:2]) if rng.random() < 0.25 else None
         out = transfer(img, cols, source_shares=shares, mask=mask, **options)
-        kt = len({tuple(p) for p in np.round(img.reshape(-1, img.shape[-1])[:, :3] * 255).astype(int)[
-            img.reshape(-1, img.shape[-1])[:, 3] >= 0.5 if img.shape[-1] == 4 else slice(None)]})
-        kt = min(k, kt)
-        steps = [n * (k - 1) / (kt - 1) for n in range(kt)] if kt > 1 else []
-        known = ["round-half"] if options["match"] == "rank" and any(s % 1 == 0.5 for s in steps) else []
         c.update(mode=mode, image=_l(img), colours=_l(cols), shares=None if shares is None else _l(shares),
-                 mask=None if mask is None else _l(mask), options=options, known=known, py={"out": _l(out[..., :3])})
+                 mask=None if mask is None else _l(mask), options=options, py={"out": _l(out[..., :3])})
     elif kind == "export":
         from palette_thief import FORMATS, export, to_ase
 
