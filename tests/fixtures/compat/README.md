@@ -3,7 +3,11 @@
 Files as released versions of Palette Thief saved them, with the answers they must keep giving. They stand for the
 palettes, transfer plans and app settings users have on disk. `tests/test_compat.py` (Python) and
 `js/test/compat.mjs` (the browser app's import, `docs/settings.js`) check that the current code still reads every one
-of them and gets the recorded result. `determinism.json` is separate: see `tests/test_determinism.py`.
+of them and gets the recorded result.
+
+`determinism.json` is different: it holds answers to fixed inputs computed on one machine, which CI on other
+systems compares with its own (`tests/test_determinism.py`). It is not a saved file, and it is rewritten with
+`tools/make_determinism.py` after an intended change in results.
 
 **Never regenerate or edit these files.** If a test here fails, the change broke files that already exist. Fix the
 code, or, if a format really has to change, give the format a new version, keep reading the old one, and add a
