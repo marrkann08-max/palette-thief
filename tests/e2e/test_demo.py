@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import SCENE, known_difference, ready, swatch_hexes
+from conftest import SCENE, known_difference, open_page, ready, swatch_hexes
 
 pytestmark = pytest.mark.e2e
 
@@ -114,6 +114,36 @@ def test_upload_and_download_at_preview_and_original_size(page):
     assert dl.value.suggested_filename == "repainted-480x320.png"
     assert Path(dl.value.path()).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     page.wait_for_function("document.querySelector('#status').textContent.startsWith('Saved 480')")
+    # The picture stays on offer as a link to tap, in case the browser refused the automatic download.
+    assert page.is_visible("#save-link")
+    assert page.get_attribute("#save-link", "download") == "repainted-480x320.png"
+    with page.expect_download() as dl:
+        page.click("#save-link")
+    assert Path(dl.value.path()).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+@pytest.mark.parametrize("size", ["preview", "original"])
+def test_a_phone_can_save_the_picture(browser, site, size):
+    """On a phone the automatic download can be refused (it comes seconds after the tap, once the repaint is done),
+    so the saved picture is also a link to tap; the file must outlive Safari's "download?" question too."""
+    errors = []
+    context, pg = open_page(browser, site, errors, viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    pg.goto(site)
+    ready(pg)
+    pg.select_option("#out-size", size)
+    with pg.expect_download():
+        pg.tap("#download-image")
+    pg.wait_for_selector("#save-link:not([hidden])")
+    pg.wait_for_timeout(1500)   # longer than the old 1 s before the file was thrown away
+    with pg.expect_download() as dl:
+        pg.tap("#save-link")
+    assert dl.value.suggested_filename.startswith("repainted-") and dl.value.suggested_filename.endswith(".png")
+    assert Path(dl.value.path()).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    target = pg.evaluate("[...document.querySelectorAll('#save-link, #download-image')].map(e => e.getBoundingClientRect())"
+                         ".every(r => r.width >= 24 && r.height >= 24)")
+    assert target, "the save link must be a big enough touch target"
+    context.close()
+    assert not errors, errors
 
 
 def test_posterise_mode(page):

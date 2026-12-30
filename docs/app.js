@@ -363,7 +363,7 @@ async function downloadImage() {
   const side = exportSide();
   if (!side) {
     const c = $("after");
-    c.toBlob((b) => download(b, name(c.width, c.height)), "image/png");
+    c.toBlob((b) => (b ? saveImage(b, name(c.width, c.height)) : report(new Error("The browser couldn't save the picture."))), "image/png");
     return;
   }
   const t0 = performance.now(), fresh = latest.claim("export");
@@ -387,7 +387,7 @@ async function downloadImage() {
     draw(c, new Uint8ClampedArray(out.rgba), out.w, out.h);
     const blob = await new Promise((resolve) => c.toBlob(resolve, "image/png"));
     if (!blob) throw new Error("The browser couldn't save a picture this large. Choose a smaller size.");
-    download(blob, name(out.w, out.h));
+    saveImage(blob, name(out.w, out.h));
     $("status").textContent = `Saved ${out.w} × ${out.h} px in ${((performance.now() - t0) / 1000).toFixed(1)} s`;
   } finally {
     if (fresh()) endJob("export");
@@ -566,12 +566,47 @@ async function copy(text, what) {
   try { await navigator.clipboard.writeText(text); toast(`Copied ${what}`); } catch { toast("Copy failed: select the text instead"); }
 }
 
+// The link is put in the page before it is clicked (Firefox for Android ignores a detached one), and its file is kept
+// for a minute: Safari on iPhone first asks whether to download, and a file gone by the time the person answers saves
+// nothing.
 function download(blob, name) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = name;
+  a.hidden = true;
+  document.body.append(a);
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+}
+
+// A repainted picture also stays on offer as a link to tap, and as Share where the browser can share files (on a
+// phone, the way to Photos). A phone browser lets a page start a download only just after a tap, and a download that
+// waits seconds for its repaint can be refused without a word; tapping the link is a fresh tap.
+let offered = null;
+function offer(blob, name) {
+  if (offered) URL.revokeObjectURL(offered.url);
+  offered = { url: URL.createObjectURL(blob), file: new File([blob], name, { type: blob.type }) };
+  const link = $("save-link");
+  link.href = offered.url;
+  link.download = name;
+  link.textContent = `Save ${name}`;
+  link.hidden = false;
+  $("share-image").hidden = !navigator.canShare?.({ files: [offered.file] });
+}
+
+async function share() {
+  if (!offered) return;
+  try {
+    await navigator.share({ files: [offered.file], title: offered.file.name });
+  } catch (err) {
+    if (err?.name !== "AbortError") toast("Sharing failed: use Save instead");   // AbortError: the person closed the sheet
+  }
+}
+
+function saveImage(blob, name) {
+  offer(blob, name);
+  download(blob, name);
 }
 
 function report(err) {
@@ -713,6 +748,7 @@ $("download-code").addEventListener("click", () => {
   download(blob, `${state.sourceName}.${EXT[state.fmt]}`);
 });
 $("download-image").addEventListener("click", () => downloadImage().catch(report));
+$("share-image").addEventListener("click", () => share());
 $("out-size").addEventListener("change", renderSize);
 $("out-side").addEventListener("input", renderSize);
 $("cancel").addEventListener("click", cancel);

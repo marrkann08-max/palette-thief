@@ -60,6 +60,7 @@
   button, .chip { font: inherit; font-size: 13px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
                   border-radius: 999px; padding: 5px 12px; cursor: pointer; }
   button:hover { border-color: var(--muted); }
+  a.chip { text-decoration: none; }
   button:focus-visible, input:focus-visible, select:focus-visible, pre:focus-visible, .chip:focus-visible, a:focus-visible,
   video:focus-visible, summary:focus-visible, .contrast:focus-visible {
     outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -275,6 +276,8 @@
         <div class="status" id="size-note"></div>
       </div>
       <div class="row"><button class="primary" id="download-image" disabled>Download PNG</button>
+        <a class="chip" id="save-link" hidden>Save PNG</a>
+        <button id="share-image" hidden>Share</button>
         <button id="retry" hidden>Repaint again</button>
         <span class="status" id="status" role="status"></span></div>
     </section>
