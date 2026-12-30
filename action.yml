@@ -7,7 +7,7 @@ branding:
 
 inputs:
   image:
-    description: "Path to the picture (or several, separated by spaces, with together: true for one palette)."
+    description: "Path to the picture, or several (with together: true for one palette): separated by spaces, or one per line for paths that contain spaces. A single path that exists is taken whole."
     required: true
   colours:
     description: "Number of colours, or 'auto' for as many as a person would tell apart."
@@ -60,12 +60,35 @@ runs:
         TOGETHER: ${{ inputs.together }}
       run: |
         set -euo pipefail
-        read -r -a images <<< "$IMAGES"
-        args=(extract "${images[@]}" -k "$COLOURS" --vivid "$VIVID" --name "$NAME" -o "$OUTPUT" --force)
+        # Every input arrives as an environment variable and is only ever expanded inside double quotes, so a path
+        # with spaces (or quotes, $, ;) is one argument and never shell code.
+        images=()
+        if [[ "$IMAGES" == *$'\n'* ]]; then
+          # One path per line: paths may contain spaces. Blank lines and space around each path are ignored.
+          while IFS= read -r line; do
+            line="${line#"${line%%[![:space:]]*}"}"
+            line="${line%"${line##*[![:space:]]}"}"
+            if [ -n "$line" ]; then images+=("$line"); fi
+          done <<< "$IMAGES"
+        elif [ -e "$IMAGES" ]; then
+          images=("$IMAGES")                # one line naming a file that exists: that one path, spaces and all
+        else
+          read -r -a images <<< "$IMAGES"   # one line: paths separated by spaces
+        fi
+        if [ "${#images[@]}" -eq 0 ]; then
+          echo "::error::the image input is empty"
+          exit 1
+        fi
+        case "$OUTPUT" in
+          *$'\n'*|*$'\r'*) echo "::error::the output input must be one line"; exit 1 ;;
+        esac
+        common=(-k "$COLOURS" --vivid "$VIVID")
+        if [ "$TOGETHER" = "true" ]; then common+=(--together); fi
+        args=(extract "${common[@]}" --name "$NAME" -o "$OUTPUT" --force)
         if [ -n "$FORMAT" ]; then args+=(-f "$FORMAT"); fi
-        if [ "$TOGETHER" = "true" ]; then args+=(--together); fi
-        palette-thief "${args[@]}"
-        hexes=$(palette-thief extract "${images[@]}" -k "$COLOURS" --vivid "$VIVID" -f hex $([ "$TOGETHER" = "true" ] && echo --together) | tr '\n' ' ')
+        # "--" ends the options, so a picture whose name starts with "-" is still read as a picture.
+        palette-thief "${args[@]}" -- "${images[@]}"
+        hexes=$(palette-thief extract "${common[@]}" -f hex -- "${images[@]}" | tr '\n' ' ')
         echo "file=$OUTPUT" >> "$GITHUB_OUTPUT"
         echo "colours=${hexes% }" >> "$GITHUB_OUTPUT"
         echo "### Palette" >> "$GITHUB_STEP_SUMMARY"
