@@ -11,7 +11,18 @@ are kept in step. For the algorithms themselves (equations, complexity, verifica
 | Module | What it holds |
 | --- | --- |
 | `__init__.py` | The public API: exactly the names in `__all__`, re-exported from the modules below, and the stability policy. |
-| `core.py` | The algorithms: sRGB/CIELAB/OKLab conversions, CSS Color 4 gamut mapping, k-means++ and `choose_k`, `palette`, `posterise`, the guided filter, `transport_plan` (exact, Sinkhorn, unbalanced, partial), `plan_transfer`, `TransferPlan`, `transfer`, `transfer_frames`, `colour_mask`, CIEDE2000. |
+| `core/` | The algorithms, one concern per module. `core/__init__.py` gathers their names, so `from palette_thief.core import X` works for everything the single `core.py` used to hold. |
+| `core/colourspace.py` | sRGB, CIELAB and OKLab conversions, and CSS Color 4 gamut mapping into sRGB (`lab_to_rgb(..., gamut="map")`). |
+| `core/difference.py` | CIEDE2000 and `delta_e` (the mean difference between two pictures). |
+| `core/validation.py` | Checking inputs: `_as_image` (any picture to float RGB and alpha), palette colours and masks. |
+| `core/bands.py` | Working through big pictures in bands: result buffers, pixel ranges, and the thread pool behind `threads=`. |
+| `core/filtering.py` | The box and guided filters, and shrinking and stretching pictures for the fast guided filter. |
+| `core/sampling.py` | `sample_pixels`, pooled samples from sets of pictures, distinct colours, pixel positions and thumbnails. |
+| `core/clustering.py` | k-means (greedy k-means++, restarts), `choose_k` and `palette`. |
+| `core/transport.py` | `transport_plan`: exact (successive shortest paths), Sinkhorn, unbalanced and partial optimal transport. |
+| `core/regions.py` | Connected regions of each colour, for spatial transfer. |
+| `core/matching.py` | Pairing a target's clusters with a palette (`match=`): how far each cluster moves. |
+| `core/recolour.py` | Repainting: `posterise`, `TransferPlan`, `plan_transfer`, `transfer`, `transfer_frames` and `colour_mask`. |
 | `dither.py` | Dithering for `posterise`: Floyd-Steinberg as a wavefront, and ordered pattern dithering with a Bayer or blue-noise map. |
 | `temporal.py` | Video over time: `scene_cuts`, `plan_scenes` (one plan per scene, in one pass) and `temporal_flicker`. |
 | `wide.py` | Wide gamut: `WideImage` (extended sRGB), Display P3 conversions and gamut mapping into P3. |
@@ -32,6 +43,26 @@ are kept in step. For the algorithms themselves (equations, complexity, verifica
 | `scenes.py` | The demo pictures drawn in code (`scene:sunset`, `scene:forest`, `scene:neon`). |
 | `cli.py` | The `palette-thief` command: `extract`, `transfer`, `posterise`, `contrast`, `video`, `cvd`, `gamut`, `app`. |
 | `app.py` | The optional drag-and-drop window (`palette-thief app`). |
+
+#### Dependency rules
+
+`tests/test_architecture.py` reads every import with `ast` and enforces these:
+
+- Inside `core/`, each module imports only the modules below it: `colourspace`, `filtering`, `transport`, `validation`
+  and `bands` import nothing from core; `difference` uses `colourspace`; `sampling` uses `colourspace`, `filtering`
+  and `validation`; `clustering` uses `colourspace` and `sampling`; `regions` uses `clustering` and `sampling`;
+  `matching` uses `transport`; `recolour` sits on top.
+- `core/` needs only NumPy and the standard library. Outside core it imports `errors` at the top of a file and,
+  only inside the functions that need them, `wide`, `plugins`, `plans`, `api`, `metrics`, `temporal` and `dither`
+  (they import core themselves, so a top-level import would be a cycle). It never imports file input/output
+  (`imageio`, `rawio`, `icc`), the command line or the app.
+- No module imports `cli` (only `__main__.py` does).
+- The imports made when modules load form no cycle.
+- No module is longer than 800 lines.
+
+A test or benchmark that swaps a function or constant for its own must swap it in the module that uses it
+(`palette_thief.core.recolour._CHUNK`, `palette_thief.core.clustering._lloyd`); swapping it in `palette_thief.core`
+changes only that package's copy of the name.
 
 ### JavaScript (`docs/`, packaged from `js/`)
 
