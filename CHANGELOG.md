@@ -4,7 +4,9 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
-Everything since 0.1.0. It will be released as 0.2.0. Breaking changes are listed under *Changed*, each with the way to get 0.1's behaviour back.
+## [0.2.0] - 2026-12-30
+
+Everything since 0.1.0. Breaking changes are listed under *Changed*, each with the way to get 0.1's behaviour back.
 
 ### Added
 
@@ -187,5 +189,6 @@ First release as a package. It was previously Day 020 of the [30 Days, 30 Projec
 - Images are rotated according to their EXIF orientation when loaded.
 - The drag-and-drop window is now an optional extra: `pip install "palette-thief[app]"`.
 
-[Unreleased]: https://github.com/marrkann08-max/palette-thief/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/marrkann08-max/palette-thief/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/marrkann08-max/palette-thief/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/marrkann08-max/palette-thief/releases/tag/v0.1.0
