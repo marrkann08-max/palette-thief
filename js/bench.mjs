@@ -1,6 +1,6 @@
 // Times palette() and transfer() on a synthetic picture with the WebAssembly kernels and with plain JavaScript, and
 // checks the two give the same answers. Run from a source checkout: node js/bench.mjs [megapixels (1.5)] [runs (7)]
-import * as P from "../docs/palette.js";
+import * as P from "./src/palette.js";
 
 const mp = Number(process.argv[2]) || 1.5, RUNS = Number(process.argv[3]) || 7;
 const w = Math.round(Math.sqrt(mp * 1e6 * 4 / 3)), h = Math.round(w * 3 / 4);

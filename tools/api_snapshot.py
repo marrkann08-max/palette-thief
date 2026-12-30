@@ -7,7 +7,7 @@
 
 Three surfaces are recorded: the Python package (every name in ``__all__``, with each function's parameters,
 their kinds and defaults, and each class's public methods), the command line (every subcommand and its options)
-and the JavaScript module (every export, with its parameters, read from docs/palette.js).
+and the JavaScript module (every export, with its parameters, read from js/src/palette.js).
 
 A change is breaking when code that worked before stops working: a name, subcommand or option removed, a
 parameter removed or renamed, a parameter that could be passed by name no longer can, a new parameter without
@@ -73,7 +73,7 @@ def cli_api() -> dict:
 
 
 def js_api() -> dict:
-    path = ROOT / "docs" / "palette.js"
+    path = ROOT / "js" / "src" / "palette.js"
     if not path.exists():
         return {}
     code = path.read_text(encoding="utf-8")

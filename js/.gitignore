@@ -1,8 +1,9 @@
-palette.js
-LICENSE
+# Copied from src/ (and ../LICENSE) by copy.mjs for the package; src/ is the source.
+/palette.js
+/palette-wasm.js
+/palette.wasm
+/palette-async.js
+/palette-worker-api.js
+/LICENSE
 node_modules/
 *.tgz
-palette-wasm.js
-palette.wasm
-palette-async.js
-palette-worker-api.js

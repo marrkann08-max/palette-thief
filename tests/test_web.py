@@ -1,4 +1,4 @@
-"""The browser demo (docs/palette.js) must compute what the Python package computes."""
+"""The JavaScript library (js/src/palette.js, which the browser demo runs) must compute what the Python package computes."""
 import json
 import shutil
 import subprocess
@@ -14,8 +14,8 @@ from palette_thief.export import to_ase, to_hex
 from palette_thief.scenes import SCENES
 
 ROOT = Path(__file__).resolve().parent.parent
-pytestmark = pytest.mark.skipif(shutil.which("node") is None or not (ROOT / "docs" / "palette.js").exists(),
-                                reason="needs Node.js and the docs/ folder of a source checkout")
+pytestmark = pytest.mark.skipif(shutil.which("node") is None or not (ROOT / "js" / "src" / "palette.js").exists(),
+                                reason="needs Node.js and the js/ folder of a source checkout")
 
 
 # A 12 x 12 picture with three opaque colours and a transparent corner hiding a fourth.
