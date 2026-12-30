@@ -306,7 +306,7 @@ def test_whole_analysis_runs_and_reports(tmp_path):
 
 
 def test_page_export_and_stimuli_match_the_analysis():
-    page = (ROOT / "docs" / "study" / "index.html").read_text(encoding="utf-8")
+    page = (ROOT / "docs" / "study" / "study.js").read_text(encoding="utf-8")   # the page's script
     for key in ("participant", "page_version", "study_version", "n_trials", "rt_ms", "trial_id", "inverted", '"attention"'):
         assert key in page, key
     study = json.loads((ROOT / "docs" / "study" / "study.json").read_text(encoding="utf-8"))

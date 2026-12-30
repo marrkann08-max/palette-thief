@@ -61,7 +61,7 @@
                   border-radius: 999px; padding: 5px 12px; cursor: pointer; }
   button:hover { border-color: var(--muted); }
   button:focus-visible, input:focus-visible, select:focus-visible, pre:focus-visible, .chip:focus-visible, a:focus-visible,
-  video:focus-visible, summary:focus-visible {
+  video:focus-visible, summary:focus-visible, .contrast:focus-visible {
     outline: 2px solid var(--focus); outline-offset: 2px; }
   button[aria-pressed=true], button[aria-selected=true] { background: var(--text); color: var(--bg); border-color: var(--text); }
   button.primary { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
@@ -284,7 +284,7 @@
     <section class="panel" aria-labelledby="h-contrast">
       <h2 id="h-contrast"><span class="step">3</span>Check contrast (WCAG 2.2)</h2>
       <p class="status">Text in each row's colour on each column's background. Choose a cell to get the nearest colour that is readable there.</p>
-      <div class="contrast" id="contrast"></div>
+      <div class="contrast" id="contrast" tabindex="0" role="region" aria-label="Contrast of each colour on the others (scrolls)"></div>
       <div class="legend"><span><b>AAA</b> 7:1, any text</span><span><b>AA</b> 4.5:1, body text</span><span><b>AA large</b> 3:1, large text and icons</span></div>
       <div class="fix" id="fix" role="status"></div>
     </section>
