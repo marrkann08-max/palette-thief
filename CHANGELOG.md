@@ -8,8 +8,19 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 - The blind preference study is gone (its page, protocol, analysis and tests). The README and the report describe the user study instead: around 30 people tried it and said they liked it, most of them to put the colours of their Pinterest boards into their own photos.
 
+### Added
+
+- `Limits.max_data_file_bytes` (16 MiB by default): the largest palette or transfer-plan file read, checked before reading it.
+
 ### Fixed
 
+- `palette-thief video` could write a repainted frame over one of its own input pictures (for example the palette's source, when it sat in the output folder with a frame's name), even past the input check, with `--force`. Every file it will write is now checked against every input before anything is written.
+- A transfer plan with huge but finite values (such as a shift of 1e200) loaded, then repainted every pixel as NaN. Plan files must now hold CIELAB values within ±1,000 and at most 4,096 clusters.
+- Writing an animation as a folder of frames no longer leaves the folder half-replaced when it fails part-way: the frames are written to a hidden folder first and moved in once all are done.
+- JavaScript: pictures with NaN, infinite or out-of-range values, a size that doesn't match the height and width given, NaN colours, all-zero shares or masses, and unknown export formats (including names like `toString`) are refused with a clear message, as in Python, instead of giving NaN colours, `#NaNff00`, `[object Object]` or an error from inside the transport solver.
+- JavaScript: ASE palette names with characters outside the Basic Multilingual Plane, such as emoji, were written with half of each character missing; they are now written as UTF-16, as in Python.
+- Browser app: an "Original size" download was not held to the size cap a custom size has. Both are now limited to 16,384 pixels across and 50 megapixels, and the note under the size says when a download is shrunk.
+- The published-package check now checks the version a release made (not whichever is latest), checks PyPI even when the release's npm step failed, and fails when a version expected on npm is missing. Workflow inputs reach scripts through the environment, checked, instead of being pasted into them.
 - Security: a PNG of a few hundred bytes whose data chunk claims a huge length no longer makes reading it allocate that much memory (about 1.4 GB in the test; Pillow skips the rest of the chunk with one read of the claimed length). Files are now opened through a reader that never reads past their end. Found by the mutated-corpus fuzz test; 0.1.0 and 0.2.0 are affected.
 - The release workflow's npm step is skipped when no `NPM_TOKEN` secret is set, as intended (setup-node fills the token with a placeholder, so the old check always passed).
 - The published-package check runs each command only on versions that have it, so checking 0.1.0 no longer fails on `contrast`.
