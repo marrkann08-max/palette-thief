@@ -38,7 +38,7 @@ def _components(labels: np.ndarray, valid: np.ndarray) -> np.ndarray:
     return out.reshape(h, w)
 
 
-def _regions(thumbs: list, colours: np.ndarray, spatial: float) -> tuple[np.ndarray, np.ndarray]:
+def _regions(thumbs, colours: np.ndarray, spatial: float) -> tuple[np.ndarray, np.ndarray]:
     """The connected areas of each colour in the pictures, as (Lab, place * spatial) features and shares.
 
     Each pixel of each thumbnail takes its nearest colour of ``colours`` (colours within ``_REGION_SAME`` of

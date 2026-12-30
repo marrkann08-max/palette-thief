@@ -36,7 +36,7 @@ from collections.abc import Callable, Iterable
 
 import numpy as np
 
-from .core import TransferPlan, _check_plan_options, _plan_from_sample, _thumbnail, plan_transfer, sample_pixels
+from .core import TransferPlan, _check_plan_options, _plan_from_sample, _thumbnail, _Thumbnails, plan_transfer, sample_pixels
 from .errors import InvalidImageError, InvalidOptionError
 
 _BINS = 8
@@ -128,12 +128,12 @@ class _SceneSample:
     def __init__(self, start: int, seed: int, spatial: bool):
         self.start, self.seed = start, seed
         self.parts: list[np.ndarray] = []
-        self.thumbs: list | None = [] if spatial else None
+        self.thumbs: _Thumbnails | None = _Thumbnails() if spatial else None
 
     def add(self, index: int, frame) -> None:
         self.parts.append(sample_pixels(frame, _SAMPLE, self.seed + index))
         if self.thumbs is not None:
-            self.thumbs.append(_thumbnail(frame))
+            self.thumbs.add(frame)
         if sum(len(p) for p in self.parts) > 2 * _SAMPLE:
             each = -(-_SAMPLE // len(self.parts))
             self.parts = [p[:each] for p in self.parts]

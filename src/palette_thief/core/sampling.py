@@ -9,6 +9,33 @@ from .filtering import _shrink
 from .validation import _as_image
 
 _REGION_SIDE = 64          # spatial transfer finds regions in a copy of each picture this many pixels a side
+_THUMBS_KEPT = 64          # and keeps from 64 to 128 such copies of a long sequence's pictures, evenly spread
+
+
+class _Thumbnails:
+    """Small copies (``_thumbnail``) of a sequence's pictures, in bounded memory however long it is.
+
+    Every picture is kept while there are at most ``2 * _THUMBS_KEPT``; past that every other one is dropped and
+    from then on only every other picture is taken, and so on, so what is kept is always every ``stride``-th
+    picture from the first: evenly spread through the sequence, and the same from a list or a one-pass iterator.
+    """
+
+    def __init__(self):
+        self.items: list = []
+        self.stride, self.seen = 1, 0
+
+    def add(self, img) -> None:
+        if self.seen % self.stride == 0:
+            self.items.append(_thumbnail(img))
+            if len(self.items) > 2 * _THUMBS_KEPT:
+                self.items, self.stride = self.items[::2], self.stride * 2
+        self.seen += 1
+
+    def __iter__(self):
+        return iter(self.items)
+
+    def __len__(self) -> int:
+        return len(self.items)
 
 
 def _positions(idx: np.ndarray, h: int, w: int) -> np.ndarray:
@@ -57,7 +84,7 @@ def _distinct(px: np.ndarray):
     return means / counts[:, None], counts
 
 
-def _pooled_sample(images, n: int, seed: int, count: int | None = None, thumbs: list | None = None) -> np.ndarray:
+def _pooled_sample(images, n: int, seed: int, count: int | None = None, thumbs: _Thumbnails | None = None) -> np.ndarray:
     """Up to ``n`` pixels drawn equally from each picture of a sequence (or from one picture).
 
     The ``n`` are shared out evenly, ``n // count`` or one more to each picture (the extra ones spread through
@@ -65,14 +92,17 @@ def _pooled_sample(images, n: int, seed: int, count: int | None = None, thumbs: 
     in a sequence adds nothing; only a sequence with no opaque pixel anywhere is an error.
 
     A sequence can be a one-pass iterator (frames read one at a time) if ``count`` says how many pictures it
-    holds; only each picture's sample is kept, so memory doesn't grow with the length of a video. A list
-    passed as ``thumbs`` also collects a small copy of each picture (see ``_thumbnail``).
+    holds (it must be right: a sequence with more or fewer pictures is an error); only each picture's sample is
+    kept, so memory doesn't grow with the length of a video. ``thumbs`` also collects small copies of the
+    pictures (see ``_Thumbnails``).
     """
     if isinstance(images, np.ndarray) and images.ndim in (2, 3):
         images, count = [images], 1
     if count is None:
         images = list(images)
         count = len(images)
+    if not isinstance(count, (int, np.integer)) or isinstance(count, bool) or count < 0:
+        raise InvalidOptionError("count must be a whole number: how many pictures the sequence holds")
     if not isinstance(n, (int, np.integer)) or isinstance(n, bool) or n < 1:
         raise InvalidOptionError("sample must be a whole number of pixels, at least 1")
     if count < 1:
@@ -81,6 +111,8 @@ def _pooled_sample(images, n: int, seed: int, count: int | None = None, thumbs: 
     parts, seen = [], 0
     for i, img in enumerate(images):
         seen += 1
+        if seen > count:
+            raise InvalidOptionError(f"count says the sequence holds {count} pictures, but it holds more")
         if count == 1:
             px = sample_pixels(img, n, seed)
         else:
@@ -90,9 +122,9 @@ def _pooled_sample(images, n: int, seed: int, count: int | None = None, thumbs: 
                 px = px[rng.integers(0, len(px), each)]
         parts.append(px)
         if thumbs is not None:
-            thumbs.append(_thumbnail(img))
-    if not seen:
-        raise InvalidImageError("expected at least one picture")
+            thumbs.add(img)
+    if seen < count:
+        raise InvalidOptionError(f"count says the sequence holds {count} pictures, but it held {seen}")
     px = np.concatenate(parts)
     if not len(px):
         raise InvalidImageError("the pictures have no opaque pixels to take colours from")

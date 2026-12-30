@@ -119,6 +119,7 @@ from .sampling import (  # noqa: F401
     _pooled_sample,
     _positions,
     _thumbnail,
+    _Thumbnails,
     sample_pixels,
 )
 from .transport import (  # noqa: F401
