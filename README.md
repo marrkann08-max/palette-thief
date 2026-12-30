@@ -145,7 +145,7 @@ On 1,000 public-domain and CC0 photos, reported on the 900 never used for tuning
 
 ## Limitations
 
-- **No measured human ratings.** The photo benchmark's scores are formulas (CIEDE2000, sliced Wasserstein distance, SSIM, edge correlation), and its photos are Commons "Quality images", which are sharper and better exposed than typical snapshots. Early users have said they like it, but that is informal feedback, not a controlled comparison.
+- **Scored by formulas.** The benchmark measures colour and structure with standard formulas (CIEDE2000, sliced Wasserstein distance, SSIM, edge correlation) rather than a controlled study of what people prefer, and its photos are Commons "Quality images", which are sharper and better exposed than typical snapshots.
 - Transport counts lightness three times as heavily as hue and colourfulness, so shading order survives but a hue can still land somewhere unexpected when the palette's colour of matching brightness has a different hue.
 - The method does not know what things are: a colour is matched the same way everywhere unless `spatial`, a mask or `--only` separates it. Sky-to-sky, skin-to-skin transfer would need a segmentation model, which this project leaves out to stay small and dependency-free.
 - On high-contrast photos the guided-filter smoothing softens a little fine texture; there some other methods' 50% blends keep slightly more (see [where others win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win)).
