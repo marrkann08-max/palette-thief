@@ -1068,6 +1068,9 @@ class TransferPlan:
         target, alpha = _as_image(img)
         h, w = target.shape[:2]
         m = None if mask is None else _check_mask(mask, h, w)
+        if not np.any(self.shifts) and _fits(target, gamut):
+            # Nothing moves (strength 0): the picture as it is, not through a Lab round trip.
+            return _result(target.copy(), alpha, gamut)
         out = np.empty_like(target)
 
         if not smooth or min(h, w) < 8:
@@ -1106,6 +1109,15 @@ class TransferPlan:
             lab += off
             out[y:y1] = _from_lab(lab, gamut)
         return _result(_keep_unmasked(out, target, m), alpha, gamut)
+
+
+def _fits(rgb: np.ndarray, gamut: str) -> bool:
+    """Whether every colour is already inside ``gamut``, so a zero shift leaves it exactly as it is."""
+    if gamut == "p3":
+        from .wide import in_display_p3
+
+        return bool(in_display_p3(rgb, tol=1e-7).all())
+    return bool(rgb.min() >= 0 and rgb.max() <= 1)
 
 
 def _keep_unmasked(out: np.ndarray, target: np.ndarray, m: np.ndarray | None) -> np.ndarray:

@@ -140,8 +140,6 @@ def test_pixels_outside_the_mask_are_left_alone(img, cols, match, smooth, gamut,
     np.testing.assert_allclose(out[..., :3][mask == 0], rgb[mask == 0], atol=EIGHT_BIT)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: strength=0 and mask=0 round-trip pixels through float32 Lab instead of "
-                                       "returning them untouched (off by up to ~1e-5, a 16-bit code value)")
 def test_untouched_pixels_are_returned_exactly():
     """The docs say "leaves the picture/pixel as it is"; 16-bit output (``save_image(..., depth=16)``) shows the difference."""
     img = np.random.default_rng(1).random((32, 32, 3))
