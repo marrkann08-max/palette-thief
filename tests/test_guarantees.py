@@ -413,8 +413,6 @@ def test_json_tokens_and_ase_keep_any_name_and_every_hex(cols, name):
         assert max(abs(x - int(h[i:i + 2], 16)) for x, i in zip(back, (1, 3, 5))) <= 1
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: export() writes the palette name into CSS, SCSS and GPL unescaped, "
-                                       "so a name with a space, ';' or a newline gives a broken file")
 @pytest.mark.parametrize("fmt", ["css", "scss", "gpl"])
 def test_names_cannot_break_the_text_formats(fmt):
     cols = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])

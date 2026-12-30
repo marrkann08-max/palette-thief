@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import struct
 from collections.abc import Callable, Sequence
 from html import escape
@@ -54,6 +55,24 @@ def _rgb255(colour: Sequence[float] | np.ndarray) -> list[int]:
     return [int(round(float(np.clip(v, 0, 1)) * 255)) for v in _fit_srgb(colour)]
 
 
+def _slug(name: str) -> str:
+    """The palette name as a CSS custom-property / SCSS variable name: ASCII letters, digits, '_' and '-' are
+    kept and any other run of characters becomes one '-'; "palette" if no letter, digit or '_' is left. A name
+    that is already such an identifier is kept as it is."""
+    slug = re.sub(r"[^A-Za-z0-9_-]+", "-", str(name))
+    return slug if re.search(r"[A-Za-z0-9_]", slug) else "palette"
+
+
+def _one_line(name: str) -> str:
+    """The name with line breaks and other control characters made spaces, for one-line headers (GPL's Name:)."""
+    return re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+", " ", str(name)).strip()
+
+
+def _xml_text(name: str) -> str:
+    """The name escaped for XML text, without the control characters XML 1.0 does not allow."""
+    return escape(re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(name)))
+
+
 def _hex(colours, shares, name):
     return "\n".join(to_hex(c) for c in colours) + "\n"
 
@@ -70,6 +89,7 @@ def _json(colours, shares, name):
 
 
 def _css(colours, shares, name):
+    name = _slug(name)
     lines = [f"  --{name}-{i}: {to_hex(c)};" for i, c in enumerate(colours, 1)]
     css = ":root {\n" + "\n".join(lines) + "\n}\n"
     if _beyond_srgb(colours):   # wide-gamut screens get the real colours; others keep the hex fallback
@@ -79,6 +99,9 @@ def _css(colours, shares, name):
 
 
 def _scss(colours, shares, name):
+    name = _slug(name)
+    if name[0].isdigit():   # a Sass variable name cannot start with a digit
+        name = "palette-" + name
     return "".join(f"${name}-{i}: {to_hex(c)};\n" for i, c in enumerate(colours, 1))
 
 
@@ -88,7 +111,7 @@ def _tailwind(colours, shares, name):
 
 
 def _gpl(colours, shares, name):
-    lines = ["GIMP Palette", f"Name: {name}", "Columns: 0", "#"]
+    lines = ["GIMP Palette", f"Name: {_one_line(name)}", "Columns: 0", "#"]
     lines += ["{:3d} {:3d} {:3d}\t{}".format(*_rgb255(c), to_hex(c)) for c in colours]
     return "\n".join(lines) + "\n"
 
@@ -100,7 +123,7 @@ def _svg(colours, shares, name, width=600, height=120):
         rects.append(f'  <rect x="{x:.2f}" y="0" width="{w:.2f}" height="{height}" fill="{to_hex(c)}"/>')
         x += w
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
-            f'viewBox="0 0 {width} {height}">\n  <title>{escape(name)}</title>\n' + "\n".join(rects) + "\n</svg>\n")
+            f'viewBox="0 0 {width} {height}">\n  <title>{_xml_text(name)}</title>\n' + "\n".join(rects) + "\n</svg>\n")
 
 
 def _tokens(colours, shares, name):
