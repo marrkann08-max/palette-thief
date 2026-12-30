@@ -381,11 +381,24 @@ def sample_pixels(img: np.ndarray, n: int = 6000, seed: int = 0) -> np.ndarray:
     rng = np.random.default_rng(seed)
     if alpha is None:
         return px[rng.choice(len(px), min(n, len(px)), replace=False)]
-    # The opaque pixels' positions, not a copy of their colours: the same draws pick the same pixels.
-    opaque = np.flatnonzero(alpha.reshape(-1) >= 0.5)
-    if len(opaque) == 0:
+    # The i-th opaque pixel is found from per-row counts rather than an index of every opaque pixel (or a copy of
+    # their colours): the same draws pick the same pixels, and only the rows drawn from are searched.
+    opaque = alpha >= 0.5
+    per_row = opaque.sum(1)
+    ends = np.cumsum(per_row)
+    total = int(ends[-1])
+    if total == 0:
         raise InvalidImageError("the image has no opaque pixels to take colours from")
-    return px[opaque[rng.choice(len(opaque), min(n, len(opaque)), replace=False)]]
+    pick = rng.choice(total, min(n, total), replace=False)
+    rows = np.searchsorted(ends, pick, side="right")
+    within = pick - (ends[rows] - per_row[rows])
+    cols = np.empty_like(pick)
+    order = np.argsort(rows, kind="stable")
+    found, first = np.unique(rows[order], return_index=True)
+    for r, lo, hi in zip(found, first, np.append(first[1:], len(order))):
+        sel = order[lo:hi]
+        cols[sel] = np.flatnonzero(opaque[r])[within[sel]]
+    return rgb[rows, cols]
 
 
 def _distinct(px: np.ndarray):
