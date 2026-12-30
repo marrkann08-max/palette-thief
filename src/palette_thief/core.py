@@ -561,7 +561,7 @@ def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None) -
         if dither == "floyd-steinberg":
             idx = _dither.floyd_steinberg(rgb_to_lab(rgb), pal)
         else:
-            idx = np.empty((h, w), dtype=np.intp)
+            idx = np.empty((h, w), dtype=_index_type(len(colours)))
             band = max(1, _CHUNK // (4 * w))
             for y in range(0, h, band):
                 idx[y:y + band] = _dither.ordered(rgb_to_lab(rgb[y:y + band]), pal, dither, slice(y, min(h, y + band)))
@@ -580,6 +580,11 @@ def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None) -
     for i in range(0, len(flat), _CHUNK):   # each chunk's colours go straight into the result: no full-size index
         res[i:i + _CHUNK] = colours[(rgb_to_lab(flat[i:i + _CHUNK].astype(np.float32)) @ weights + bias).argmin(1)]
     return full
+
+
+def _index_type(n: int) -> type:
+    """The smallest integer type that holds indices into ``n`` colours."""
+    return np.uint8 if n <= 256 else np.int16 if n <= 1 << 15 else np.intp
 
 
 def _check_colours(colours) -> np.ndarray:
