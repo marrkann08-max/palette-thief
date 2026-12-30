@@ -63,9 +63,13 @@ markers = [
 
 [tool.coverage.run]
 source = ["palette_thief"]
+# Branches as well as lines: an `if` whose other side never runs counts as untested.
+branch = true
 
 [tool.coverage.report]
-fail_under = 90
+# A floor under the total, a little below what the tests reach (93.7% of lines and branches, December 2026),
+# so it catches a real drop but not noise. Changed lines must reach 90% on their own (diff-cover in CI).
+fail_under = 91.5
 show_missing = true
 exclude_also = ["if TYPE_CHECKING:", "if __name__ == .__main__.:"]
 
