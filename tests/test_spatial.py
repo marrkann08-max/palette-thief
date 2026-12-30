@@ -117,3 +117,15 @@ def test_cli_spatial_option(tmp_path):
     assert out.exists()
     with pytest.raises(SystemExit):
         main(["transfer", str(src), str(tgt), "-o", str(out), "--spatial", "3"])
+
+
+def test_spatial_plan_on_scattered_semi_transparent_pixels():
+    # Faint everywhere with scattered opaque pixels: every shrunk pixel's averaged alpha is below 0.5, yet the
+    # opaque pixels are sampled. The plan used to fail with a bare "need at least one array to concatenate".
+    rng = np.random.default_rng(0)
+    a = np.full((512, 512), 0.3)
+    a[rng.random((512, 512)) < 0.1] = 1.0
+    rgba = np.dstack([rng.random((512, 512, 3)), a])
+    out = transfer(rgba, np.array([[1.0, 0, 0], [0, 0, 1.0]]), spatial=1.0)
+    assert out.shape == rgba.shape and np.isfinite(out).all()
+    np.testing.assert_array_equal(out[..., 3], rgba[..., 3])

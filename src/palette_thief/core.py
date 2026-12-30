@@ -1267,7 +1267,14 @@ def _thumbnail(img) -> tuple[np.ndarray, np.ndarray]:
     rgb, alpha = _as_image(img)
     s = max(1, -(-max(rgb.shape[:2]) // _REGION_SIDE))
     lab = rgb_to_lab(_shrink(rgb, s)).astype(np.float32)
-    opaque = np.ones(lab.shape[:2], bool) if alpha is None else _shrink(alpha, s) >= 0.5
+    if alpha is None:
+        return lab, np.ones(lab.shape[:2], bool)
+    a = _shrink(alpha, s)
+    opaque = a >= 0.5
+    if not opaque.any():
+        # Averaging scattered opaque pixels with transparent ones can leave every shrunk pixel below half: count
+        # the shrunk pixels that hold any visible colour instead, so regions still cover what was sampled.
+        opaque = a > 0
     return lab, opaque
 
 
