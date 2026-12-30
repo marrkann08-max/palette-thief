@@ -20,7 +20,7 @@ _spec.loader.exec_module(diff_test)
 
 N = int(os.environ.get("PALETTE_THIEF_DIFF_N", "50"))
 SEED = int(os.environ.get("PALETTE_THIEF_DIFF_SEED", "20261229"))
-KNOWN = {"round-half", "oklch-white"}
+KNOWN = {"round-half", "oklch-white", "json-escaping"}
 
 
 def test_python_and_javascript_agree_on_random_cases():
@@ -42,6 +42,8 @@ def test_every_kind_is_covered():
 def _nudge(x, by):
     if isinstance(x, list):
         return [_nudge(v, by) for v in x]
+    if isinstance(x, str):
+        return x + " "
     return x + by if isinstance(x, float) else x
 
 
@@ -56,3 +58,16 @@ def test_the_harness_catches_a_wrong_answer():
         broken.append(c)
     report = diff_test.check_in_node(broken)
     assert {f["id"] for f in report["failures"]} == {c["id"] for c in broken}
+
+
+@pytest.mark.xfail(strict=True, reason="BUG: export(..., 'json'/'tailwind') text differs between the ports for a non-ASCII "
+                                       "palette name: Python escapes it (json.dumps ensure_ascii), JavaScript does not; "
+                                       "palette.js promises the same text as export.py")
+@pytest.mark.parametrize("fmt", ["json", "tailwind"])
+def test_json_exports_of_non_ascii_names_are_the_same_text(fmt):
+    from palette_thief import export
+
+    case = {"id": 0, "kind": "export", "colours": [[0.5, 0.2, 0.1]], "shares": [1.0], "name": "caf\u00e9",
+            "py": {fmt: export([[0.5, 0.2, 0.1]], [1.0], fmt, name="caf\u00e9")}}
+    report = diff_test.check_in_node([case])
+    assert not report["failures"] and not report["known"], report

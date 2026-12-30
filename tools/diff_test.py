@@ -14,10 +14,11 @@ PALETTE_THIEF_DIFF_N=1000 for more).
 Tolerances (as js/parity.mjs uses them):
 
 - "exact" kinds must agree to rounding: rgb->lab and lab->rgb (clip and map), contrast ratios, readable, harmonies,
-  posterise, exact transport plans (1e-9; 1e-10 relative to the cost for plans), Sinkhorn plans (1e-6, the
-  iteration's own tolerance), palettes of pictures with at most k distinct 8-bit colours (no clustering choice
-  left: colours 1e-9, shares 1e-12), and transfers of such pictures (1e-6 unsmoothed; smoothed 1e-4, since the
-  Python smoothing works in float32 and the WebAssembly kernels in their own order).
+  posterise and exact transport plans (1e-9, some with negative costs), every export format's text and the ASE
+  bytes (exactly, for random names), Sinkhorn plans (1e-6, the iteration's own tolerance),
+  palettes of pictures with at most k distinct 8-bit colours (no clustering choice left: colours 1e-9, shares
+  1e-12), and transfers of such pictures (1e-6 unsmoothed; smoothed 1e-4, since the Python smoothing works in
+  float32 and the WebAssembly kernels in their own order).
 - "perceptual" kinds: pictures of well-separated noisy clusters, where the two sides draw different random numbers
   for k-means: every palette colour within CIEDE2000 1.0 of the other side's nearest, and transfers within a mean
   CIEDE2000 of 1.0 per pixel.
@@ -28,6 +29,9 @@ Known, documented differences, which are not counted as failures (each mismatch 
 - "round-half": NumPy rounds halves to even, JavaScript's Math.round rounds them up. Where an exact half is met
   (match="rank" with fewer target clusters than palette colours, picking palette colour n*(k-1)/(kt-1); a colour
   channel at exactly x.5/255 when readable() rounds to 8 bits) the sides may pick neighbours.
+- "json-escaping": the json and tailwind exports of a palette with a non-ASCII name: Python's json.dumps writes the
+  name's non-ASCII characters as backslash-u escapes, JavaScript's JSON.stringify writes them as they are. The same
+  JSON, but not the same text (a bug, recorded in tests/test_differential.py); the parsed documents must be equal.
 - "oklch-white": OKLCh lightness 1 with chroma is far outside sRGB, and the ports gamut-map it differently (the
   JavaScript gives white, the Python a tinted near-white such as #f3fffe). So readable()'s lighter search can
   succeed on one side only, and the sides return different colours (one of them near white). Allowed when both
@@ -49,7 +53,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 NODE_SCRIPT = ROOT / "js" / "test" / "differential.mjs"
-KINDS = ("convert", "contrast", "harmonies", "transport", "posterise", "palette", "transfer")
+KINDS = ("convert", "contrast", "harmonies", "transport", "posterise", "palette", "transfer", "export")
+NAMES = ("palette", "sunset", "My palette", "2024 brand", "ünïcode café", "a\nb\tc", "--x--", "<b>&amp;</b>", "日本", "")
 JS_MATCHES = ("transport", "sinkhorn", "rank")
 
 
@@ -137,6 +142,8 @@ def case(rng, kind: str, i: int) -> dict:
         a[rng.integers(n)] += 0.1   # never all zero
         b[rng.integers(m)] += 0.1
         cost = rng.random((n, m)) * 100
+        if rng.random() < 0.3:   # negative costs (a shifted cost gives the same plan)
+            cost -= 60
         reg = float(rng.choice([0.05, 0.01]))
         c.update(a=_l(a), b=_l(b), cost=_l(cost), reg=reg,
                  py={"exact": _l(transport_plan(a, b, cost)), "sinkhorn": _l(transport_plan(a, b, cost, method="sinkhorn", reg=reg))})
@@ -174,6 +181,15 @@ def case(rng, kind: str, i: int) -> dict:
         known = ["round-half"] if options["match"] == "rank" and any(s % 1 == 0.5 for s in steps) else []
         c.update(mode=mode, image=_l(img), colours=_l(cols), shares=None if shares is None else _l(shares),
                  mask=None if mask is None else _l(mask), options=options, known=known, py={"out": _l(out[..., :3])})
+    elif kind == "export":
+        from palette_thief import FORMATS, export, to_ase
+
+        k = int(rng.integers(1, 7))
+        cols = rng.random((k, 3)) if rng.random() < 0.5 else _u8(rng, k)
+        shares = rng.random(k) + 0.01
+        name = str(rng.choice(NAMES))
+        c.update(colours=_l(cols), shares=_l(shares), name=name,
+                 py={**{fmt: export(cols, shares, fmt, name=name) for fmt in FORMATS}, "ase": to_ase(cols, name).hex()})
     return c
 
 

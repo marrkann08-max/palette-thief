@@ -78,6 +78,8 @@ function compute(c) {
       return { out: P.transfer(f.rgb, f.h, f.w, c.colours, { alpha: f.alpha, shares: c.shares, mask: c.mask ? flat(c.mask) : null,
         match: o.match, strength: o.strength, lightness: o.lightness, smooth: o.smooth, gamut: o.gamut, seed: o.seed }) };
     }
+    case "export": return { ...Object.fromEntries(Object.keys(c.py).filter((f) => f !== "ase").map((f) => [f, P.exportPalette(c.colours, c.shares, f, c.name)])),
+      ase: Buffer.from(P.toAse(c.colours, c.name)).toString("hex") };
     default: throw new Error(`unknown kind ${c.kind}`);
   }
 }
@@ -114,6 +116,16 @@ function compare(c, got, path) {
     case "transport":
       check(c, path, "exact plan", worstDiff(got.exact, py.exact), TOL.plan);
       check(c, path, "sinkhorn plan", worstDiff(got.sinkhorn, py.sinkhorn), TOL.sinkhorn);
+      break;
+    case "export":
+      for (const f of Object.keys(py)) {
+        // The JSON formats must mean the same; their text differs for non-ASCII names, which Python writes as \u
+        // escapes and JavaScript as they are (class "json-escaping", recorded as a bug in tests/test_differential.py).
+        const json = ["json", "tailwind", "tokens"].includes(f);
+        const sameMeaning = json && JSON.stringify(JSON.parse(got[f])) === JSON.stringify(JSON.parse(py[f]));
+        const same = f === "tokens" ? sameMeaning : got[f] === py[f];
+        check(c, path, `export ${f}`, same ? 0 : Infinity, 0, () => (sameMeaning ? "json-escaping" : null));
+      }
       break;
     case "posterise":
       check(c, path, "posterise", worstDiff(got.out, py.out), TOL.exact);
