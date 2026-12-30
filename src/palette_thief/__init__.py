@@ -53,6 +53,8 @@ save_image(transfer(forest, colours, source_shares=shares), "forest-at-sunset.pn
   `transfer_animation` (long animations, one frame in memory at a time), `to_srgb` (colour profiles), `export` and `FORMATS`,
   `to_ase` (Adobe Swatch Exchange), `to_hex`. Pictures that can only be read approximately warn with
   `PaletteThiefWarning`, or raise `StrictModeError` with `load_image(..., strict=True)`.
+- **Limits for untrusted files**: `Limits` (pixels, frames, colour profile and file size), set per call
+  (`load_image(..., limits=...)`), per block (`palette_thief.limits.using(...)`) or for the process.
 
 ## Stability
 
@@ -102,6 +104,7 @@ from .errors import (
 from .export import FORMATS, export, to_ase, to_hex
 from .gamutplot import chromaticity, gamut_svg, hue_wheel_svg
 from .imageio import frame_info, iter_frames, load_frames, load_image, save_frames, save_image, to_srgb, transfer_animation
+from .limits import Limits
 from .metrics import colour_difference, gamut_clipping, lab_to_cam16_ucs, picture_difference, quantisation_error, sliced_wasserstein
 from .temporal import plan_scenes, scene_cuts, temporal_flicker
 from .vision import CvdPair, cvd_confusions, cvd_matrix, simulate_cvd
@@ -121,6 +124,7 @@ __all__ = [
     "InvalidImageError",
     "InvalidOptionError",
     "InvalidPaletteError",
+    "Limits",
     "MissingFileError",
     "Palette",
     "PaletteThiefError",

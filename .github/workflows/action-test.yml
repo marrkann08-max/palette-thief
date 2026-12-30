@@ -35,3 +35,31 @@ jobs:
           together: "true"
           colours: "5"
           output: set.css
+      - name: Make pictures whose paths contain spaces and quotes
+        run: |
+          mkdir -p "my pictures" "out put"
+          python -c "from palette_thief import load_image, save_image; save_image(load_image('scene:sunset'), 'my pictures/sun set.png'); save_image(load_image('scene:forest'), \"my pictures/it's -green.png\")"
+      - id: spaces
+        uses: ./
+        with:
+          image: my pictures/sun set.png
+          output: out put/brand colours.css
+      - id: lines
+        uses: ./
+        with:
+          image: |
+            my pictures/sun set.png
+            my pictures/it's -green.png
+          together: "true"
+          output: out put/both.json
+      - name: Check the paths with spaces
+        env:
+          SPACES_FILE: ${{ steps.spaces.outputs.file }}
+          SPACES_COLOURS: ${{ steps.spaces.outputs.colours }}
+          LINES_COLOURS: ${{ steps.lines.outputs.colours }}
+        run: |
+          test "$SPACES_FILE" = "out put/brand colours.css"
+          grep -q -- "--palette-1" "out put/brand colours.css"
+          test -f "out put/both.json"
+          test -n "$SPACES_COLOURS"
+          test -n "$LINES_COLOURS"

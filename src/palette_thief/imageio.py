@@ -18,6 +18,7 @@ from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 
 from .errors import InvalidImageError, InvalidOptionError, MissingFileError, UnreadableFileError, UnsupportedFormatError
 from .icc import _adaptation_name, display_p3_profile, matrix_profile
+from .limits import Limits, pillow_limit, resolve
 from .rawio import TONE_MAPS, is_hdr, png_info, read_hdr, read_png, tone_map, write_png16
 from .scenes import SCENES
 from .warnings import fallback
@@ -63,17 +64,59 @@ def _missing(e: FileNotFoundError) -> MissingFileError:
 READ_FORMATS = ("PNG", "JPEG", "GIF", "WEBP", "TIFF", "BMP")
 
 
-def _open(source, name=None) -> Image.Image:
+def _open(source, name=None, lim: Limits | None = None) -> Image.Image:
     """``Image.open`` limited to ``READ_FORMATS``; a file in any other format, or one Pillow refuses with a
     ``ValueError`` as it reads the header (such as a colour profile that inflates past its limit), raises
-    ``UnreadableFileError`` naming the file."""
+    ``UnreadableFileError`` naming the file. The file's size, the picture's pixels and its colour profile are
+    checked against ``lim`` (the limits in force if ``None``) before any pixels are decoded."""
     name = source if name is None else name
+    lim = resolve(lim)
+    _check_file(source, name, lim)
     try:
-        return Image.open(source, formats=READ_FORMATS)
+        img = Image.open(source, formats=READ_FORMATS)
     except UnidentifiedImageError as e:
         raise UnreadableFileError(f"could not read {name}: not a picture in a supported format ({', '.join(READ_FORMATS)})") from e
     except ValueError as e:
         raise UnreadableFileError(f"could not read {name}: the file is damaged or not a picture ({e})") from e
+    try:
+        _check_pixels(img.size, name, lim)
+        _check_profile(img.info.get("icc_profile"), name, lim)
+    except BaseException:
+        img.close()
+        raise
+    return img
+
+
+def _over(name, what: str) -> UnreadableFileError:
+    return UnreadableFileError(f"could not read {name}: {what} (see palette_thief.limits)")
+
+
+def _check_file(source, name, lim: Limits) -> None:
+    """Refuse a file (a path; file objects are not checked) larger than ``lim.max_file_bytes``."""
+    if lim.max_file_bytes is None or not isinstance(source, (str, os.PathLike)):
+        return
+    try:
+        size = os.stat(source).st_size
+    except OSError:
+        return   # opening it raises the real error
+    if size > lim.max_file_bytes:
+        raise _over(name, f"the file is {size} bytes, more than the {lim.max_file_bytes} allowed")
+
+
+def _check_pixels(size: tuple[int, int], name, lim: Limits) -> None:
+    limit = lim.pixels
+    if limit is not None and size[0] * size[1] > limit:
+        raise _over(name, f"{size[0]} x {size[1]} pixels is more than the {limit} allowed")
+
+
+def _check_profile(icc, name, lim: Limits) -> None:
+    if icc and lim.max_profile_bytes is not None and len(icc) > lim.max_profile_bytes:
+        raise _over(name, f"its colour profile is {len(icc)} bytes, more than the {lim.max_profile_bytes} allowed")
+
+
+def _check_frames(count: int, name, lim: Limits) -> None:
+    if lim.max_frames is not None and count > lim.max_frames:
+        raise _over(name, f"{count} frames is more than the {lim.max_frames} allowed")
 
 
 _SRGB = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB"))
@@ -118,7 +161,7 @@ def to_srgb(img: Image.Image, keep_alpha: bool = False) -> Image.Image:
 @_readable
 def load_image(source: str | Path, max_side: int | None = None, alpha: bool = False, wide: bool = False, *,
                adaptation: str = "bradford", tone_map: str = "reinhard", exposure: float = 0.0,
-               white: float | None = None, strict: bool = False) -> np.ndarray:
+               white: float | None = None, strict: bool = False, limits: Limits | None = None) -> np.ndarray:
     """Load an image file (or a demo scene such as ``"scene:sunset"``) as floats in [0, 1], in sRGB.
 
     A picture with an embedded ICC colour profile (Display P3, Adobe RGB, CMYK, ...) is converted to sRGB
@@ -152,7 +195,17 @@ def load_image(source: str | Path, max_side: int | None = None, alpha: bool = Fa
     a colour profile that can't be read or doesn't fit the picture, and so is ignored; a CMYK picture with no
     profile. Each is read anyway with a ``PaletteThiefWarning``, or, with ``strict=True``, refused with a
     ``StrictModeError`` (a ``ValueError``) saying why.
+
+    ``limits`` (a ``palette_thief.limits.Limits``) bounds what the file may ask for: pixels, file size and colour
+    profile size; by default the limits in force (``palette_thief.limits.current()``). A file over one raises
+    ``UnreadableFileError``.
     """
+    lim = resolve(limits)
+    with pillow_limit(lim.pixels):
+        return _load_image(source, max_side, alpha, wide, adaptation, tone_map, exposure, white, strict, lim)
+
+
+def _load_image(source, max_side, alpha, wide, adaptation, tone_map, exposure, white, strict, lim: Limits) -> np.ndarray:
     adaptation = _adaptation_name(adaptation)
     if tone_map not in TONE_MAPS:
         raise InvalidOptionError(f"unknown tone mapping {tone_map!r}: choose from {', '.join(TONE_MAPS)}")
@@ -166,13 +219,13 @@ def load_image(source: str | Path, max_side: int | None = None, alpha: bool = Fa
             img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
         arr = np.asarray(img, dtype=float) / 255
         return WideImage(arr) if wide else arr
-    precise = _load_precise(source, max_side, alpha, wide, adaptation, (tone_map, exposure, white), strict)
+    precise = _load_precise(source, max_side, alpha, wide, adaptation, (tone_map, exposure, white), strict, lim)
     if precise is not None:
         return precise
     grey16 = None
-    with _open(source) as opened:
+    with _open(source, lim=lim) as opened:
         if _decoded_in_8_bits(opened):
-            fallback(f"{source}: a 16-bit picture that can only be decoded in 8 bits here, so its precision is lost", strict, 4)
+            fallback(f"{source}: a 16-bit picture that can only be decoded in 8 bits here, so its precision is lost", strict, 5)
         img = ImageOps.exif_transpose(opened)
         transparent = img.mode in ("RGBA", "LA", "PA") or "transparency" in img.info
         keep = alpha and transparent
@@ -183,16 +236,16 @@ def load_image(source: str | Path, max_side: int | None = None, alpha: bool = Fa
             if icc and profile is None:
                 problem = _profile_problem(img, icc, False)
                 fallback(f"{source}: " + (problem or "its colour profile can't be applied to 16-bit grey pixels, so the greys "
-                                          "are taken as sRGB"), strict, 4)
+                                          "are taken as sRGB"), strict, 5)
         elif profile is not None and (wide or adaptation != "bradford") and img.mode in ("RGB", "RGBA", "L", "LA", "P", "PA"):
             img = img.convert("RGBA" if keep else "RGB")   # the profile's own numbers, converted below in float
         else:
             problem = _profile_problem(img, icc, wide) if icc else None
             if problem:
-                fallback(f"{source}: {problem}", strict, 4)
+                fallback(f"{source}: {problem}", strict, 5)
             elif not icc and img.mode == "CMYK":
                 fallback(f"{source}: a CMYK picture with no colour profile, so what its inks look like is unknown; converted "
-                         "naively, R = (1 - C)(1 - K) and likewise for G and B", strict, 4)
+                         "naively, R = (1 - C)(1 - K) and likewise for G and B", strict, 5)
             img, profile = to_srgb(img, keep_alpha=keep), None
     if grey16 is not None:
         arr = _resize(grey16, max_side)
@@ -201,7 +254,7 @@ def load_image(source: str | Path, max_side: int | None = None, alpha: bool = Fa
             img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
         arr = np.asarray(img, dtype=float) / 255
     if profile is not None and not profile.is_srgb():
-        arr = np.concatenate([_apply_profile(profile, arr[..., :3], source, strict, 5), arr[..., 3:]], -1)
+        arr = np.concatenate([_apply_profile(profile, arr[..., :3], source, strict, 6), arr[..., 3:]], -1)
     if not wide:
         return arr if profile is None else np.clip(arr, 0, 1)
     return WideImage(np.clip(arr, *_RANGE))
@@ -283,10 +336,12 @@ def _apply_profile(profile, rgb: np.ndarray, source, strict: bool, stacklevel: i
 
 
 def _load_precise(source, max_side, alpha: bool, wide: bool, adaptation: str = "bradford",
-                  tone: tuple = ("reinhard", 0.0, None), strict: bool = False) -> np.ndarray | None:
+                  tone: tuple = ("reinhard", 0.0, None), strict: bool = False, lim: Limits | None = None) -> np.ndarray | None:
     """16-bit PNGs and Radiance HDR pictures, read without Pillow's 8-bit limit; ``None`` for other files.
     ``tone`` is (operator, exposure, white) for ``tone_map``."""
+    lim = resolve(lim)
     try:
+        _check_file(source, source, lim)
         with open(source, "rb") as f:
             head = f.read(32)
             kind = "hdr" if is_hdr(head) else "png16" if head.startswith(b"\x89PNG") and len(head) > 24 and head[24] == 16 else None
@@ -297,20 +352,19 @@ def _load_precise(source, max_side, alpha: bool, wide: bool, adaptation: str = "
         return None
     try:
         if kind == "hdr":
-            rgb, icc, orientation, a = read_hdr(data), None, 1, None   # scene light, tone-mapped below
+            rgb, icc, orientation, a = read_hdr(data, limits=lim), None, 1, None   # scene light, tone-mapped below
         else:
             info = png_info(data)
-            if info["width"] * info["height"] > 2 * (Image.MAX_IMAGE_PIXELS or float("inf")):
-                raise Image.DecompressionBombError(f"{info['width']} x {info['height']} pixels is too many")
+            _check_pixels((info["width"], info["height"]), source, lim)
             if info["interlaced"]:
                 return None   # Pillow reads it, in 8 bits
-            px, icc = read_png(data)
-            with _open(io.BytesIO(data), source) as opened:
+            px, icc = read_png(data, limits=lim)
+            with _open(io.BytesIO(data), source, lim) as opened:
                 orientation = opened.getexif().get(0x0112, 1)
             ch = px.shape[2]
             rgb = np.repeat(px[..., :1], 3, -1) if ch in (1, 2) else px[..., :3]
             a = px[..., -1] if ch in (2, 4) else None
-    except ValueError as e:
+    except (ValueError, Image.DecompressionBombError) as e:
         raise UnreadableFileError(f"could not read {source}: {e}") from e
     if kind == "hdr":   # outside the try: a bad tone-mapping option is the caller's error, not the file's
         operator, exposure, white = tone
@@ -320,7 +374,7 @@ def _load_precise(source, max_side, alpha: bool, wide: bool, adaptation: str = "
         if profile is None:
             return None   # a profile only LittleCMS can apply: Pillow's path, in 8 bits
         if not profile.is_srgb():
-            rgb = _apply_profile(profile, rgb, source, strict, 6)
+            rgb = _apply_profile(profile, rgb, source, strict, 7)
     if not np.isfinite(rgb).all():
         raise UnreadableFileError(f"could not read {source}: it decodes to NaN or infinite pixels")
     arr = np.concatenate([rgb, a[..., None]], -1) if alpha and a is not None else rgb
@@ -433,23 +487,35 @@ def _frame_files(path: Path) -> list[Path]:
 
 
 def _frames(source: str | Path, max_side: int | None, pixels: bool = True,
-            alpha: bool = False) -> Iterator[tuple[np.ndarray | None, int]]:
+            alpha: bool = False, lim: Limits | None = None) -> Iterator[tuple[np.ndarray | None, int]]:
     """(frame, duration in ms) one at a time; frame is None with ``pixels=False``. With ``alpha`` every frame
-    is RGBA (opaque frames get alpha 1), so an animation's frames all have the same shape."""
+    is RGBA (opaque frames get alpha 1), so an animation's frames all have the same shape. ``lim``: the limits
+    (those in force when the generator starts if ``None``)."""
+    lim = resolve(lim)
+    with pillow_limit(lim.pixels):
+        yield from _frames_within(source, max_side, pixels, alpha, lim)
+
+
+def _frames_within(source, max_side, pixels: bool, alpha: bool, lim: Limits) -> Iterator[tuple[np.ndarray | None, int]]:
     path = Path(source)
     if path.is_dir():
-        for f in _frame_files(path):
+        files = _frame_files(path)
+        _check_frames(len(files), path, lim)
+        for f in files:
             if not pixels:
                 yield None, 100
                 continue
-            frame = load_image(f, max_side=max_side, alpha=alpha)
+            frame = load_image(f, max_side=max_side, alpha=alpha, limits=lim)
             if alpha and frame.shape[-1] == 3:
                 frame = np.concatenate([frame, np.ones(frame.shape[:2] + (1,))], -1)
             yield frame, 100
         return
-    with _open(path) as img:
-        for i in range(getattr(img, "n_frames", 1)):
+    with _open(path, lim=lim) as img:
+        count = getattr(img, "n_frames", 1)
+        _check_frames(count, path, lim)
+        for i in range(count):
             img.seek(i)
+            _check_pixels(img.size, path, lim)
             if img.format == "WEBP":   # Pillow before 12 gives a WebP frame's duration only once it is decoded
                 img.load()
             duration = int(img.info.get("duration") or 100) or 100
@@ -473,12 +539,12 @@ def _loop(img: Image.Image) -> int | None:
     return None if loop == 1 and img.format in ("PNG", "WEBP") else loop
 
 
-def _transparent(path: Path) -> bool:
+def _transparent(path: Path, lim: Limits) -> bool:
     """Whether any frame has transparent pixels. Pillow opens WebP and APNG in RGBA even when every pixel is
     opaque, so the alpha values themselves are checked (frame by frame; one frame in memory)."""
     if path.is_dir():
         return False
-    with _open(path) as img:
+    with pillow_limit(lim.pixels), _open(path, lim=lim) as img:
         if not (img.mode in ("RGBA", "LA", "PA", "P") or "transparency" in img.info):
             return False
         for i in range(getattr(img, "n_frames", 1)):
@@ -491,27 +557,38 @@ def _transparent(path: Path) -> bool:
 
 
 @_readable
-def frame_info(source: str | Path) -> dict:
+def frame_info(source: str | Path, *, limits: Limits | None = None) -> dict:
     """What ``save_frames`` needs to write an animation back the same way, without keeping its pictures:
-    ``{"count": frames, "duration": [ms per frame], "loop": 0 forever, None once, "transparent": bool}``."""
+    ``{"count": frames, "duration": [ms per frame], "loop": 0 forever, None once, "transparent": bool}``.
+    ``limits`` as for ``load_frames``."""
     path = Path(source)
-    durations = [d for _, d in _frames(path, None, pixels=False)]
+    lim = resolve(limits)
+    durations = [d for _, d in _frames(path, None, pixels=False, lim=lim)]
     loop: int | None = 0
     if not path.is_dir():
-        with _open(path) as img:
+        with pillow_limit(lim.pixels), _open(path, lim=lim) as img:
             loop = _loop(img)
-    return {"count": len(durations), "duration": durations, "loop": loop, "transparent": _transparent(path)}
+    return {"count": len(durations), "duration": durations, "loop": loop, "transparent": _transparent(path, lim)}
 
 
-def iter_frames(source: str | Path, max_side: int | None = None, alpha: bool = False) -> Iterator[np.ndarray]:
+def iter_frames(source: str | Path, max_side: int | None = None, alpha: bool = False, *,
+                limits: Limits | None = None) -> Iterator[np.ndarray]:
     """The frames of an animated GIF, WebP or PNG, or the pictures in a folder (by name), one at a time, as float RGB.
 
     Only the current frame is held in memory, so a long animation can be processed in the memory of one frame;
     ``frame_info`` gives the count and timing. With ``alpha=True`` frames are RGBA, keeping transparency.
     A damaged file raises ``OSError`` when the bad frame is reached.
+
+    ``limits`` (a ``palette_thief.limits.Limits``; by default those in force when ``iter_frames`` is called) bounds
+    each frame's pixels, the number of frames, the file's size and its colour profile.
     """
+    lim = resolve(limits)   # now, not when the first frame is asked for
+    return _iter_frames(source, max_side, alpha, lim)
+
+
+def _iter_frames(source, max_side, alpha: bool, lim: Limits) -> Iterator[np.ndarray]:
     try:
-        for frame, _ in _frames(source, max_side, alpha=alpha):
+        for frame, _ in _frames(source, max_side, alpha=alpha, lim=lim):
             assert frame is not None
             yield frame
     except FileNotFoundError as e:
@@ -525,28 +602,33 @@ def iter_frames(source: str | Path, max_side: int | None = None, alpha: bool = F
 
 
 @_readable
-def load_frames(source: str | Path, max_side: int | None = None, alpha: bool = False) -> tuple[list[np.ndarray], dict]:
+def load_frames(source: str | Path, max_side: int | None = None, alpha: bool = False, *,
+                limits: Limits | None = None) -> tuple[list[np.ndarray], dict]:
     """Every frame of an animated GIF, WebP or PNG, or every picture in a folder (sorted by name, numbers by value).
 
     Returns the frames as float RGB (RGBA with ``alpha=True``) and a dict of what ``save_frames`` needs to write
     them back the same way (frame durations and looping: 0 forever, None once). As every frame is held, their
-    pixels together may not exceed the limit for one picture (twice ``PIL.Image.MAX_IMAGE_PIXELS``): a longer
-    animation raises ``OSError``. For long animations, ``iter_frames`` reads one frame at a time instead.
+    pixels together (after ``max_side``) may not exceed ``limits.max_total_frame_pixels`` (by default twice
+    ``PIL.Image.MAX_IMAGE_PIXELS``, the limit for one picture): a longer animation raises ``OSError``. For long
+    animations, ``iter_frames`` reads one frame at a time instead.
+
+    ``limits`` (a ``palette_thief.limits.Limits``; by default those in force) also bounds each frame's pixels,
+    the number of frames, the file's size and its colour profile.
     """
     path = Path(source)
+    lim = resolve(limits)
     frames, durations = [], []
-    limit, total = Image.MAX_IMAGE_PIXELS, 0
-    for frame, duration in _frames(path, max_side, alpha=alpha):
+    limit, total = lim.total_frame_pixels, 0
+    for frame, duration in _frames(path, max_side, alpha=alpha, lim=lim):
         assert frame is not None
         total += frame.shape[0] * frame.shape[1]
-        if limit and total > 2 * limit:   # Pillow's limit is per frame; all of them are held here
-            raise Image.DecompressionBombError(f"{source}: its frames hold more than the {2 * limit} pixels allowed in all; "
-                                               "iter_frames reads them one at a time")
+        if limit is not None and total > limit:   # the per-picture limit is per frame; all of them are held here
+            raise _over(source, f"its frames hold more than the {limit} pixels allowed in all; iter_frames reads them one at a time")
         frames.append(frame)
         durations.append(duration)
     loop: int | None = 0
     if not path.is_dir():
-        with _open(path) as img:
+        with pillow_limit(lim.pixels), _open(path, lim=lim) as img:
             loop = _loop(img)
     return frames, {"duration": durations, "loop": loop}
 
@@ -593,25 +675,28 @@ def save_frames(frames: Iterable[np.ndarray], target: str | Path, info: dict | N
 
 
 def transfer_animation(source: str | Path, target: str | Path, source_colours, source_shares=None, max_side: int | None = None,
-                       smooth: bool = True, gamut: str = "map", progress=None, scenes: bool | float = False, **options) -> int:
+                       smooth: bool = True, gamut: str = "map", progress=None, scenes: bool | float = False,
+                       limits: Limits | None = None, **options) -> int:
     """Repaint an animation (or a folder of frames) file to file, holding one frame in memory at a time.
 
     Two passes over ``source``: the first samples every frame's colours for one shared plan (so nothing
     flickers, as with ``transfer_frames``), the second repaints each frame with it and writes it to
     ``target`` straight away. The result equals ``transfer_frames`` on the loaded frames. ``options``
     are ``plan_transfer``'s; ``progress(done, total)`` is called after each frame. Returns the frame count.
-    ``scenes`` makes one plan per scene, as in ``transfer_frames``, in the same two passes.
+    ``scenes`` makes one plan per scene, as in ``transfer_frames``, in the same two passes. ``limits`` bounds
+    each frame as in ``iter_frames``.
     """
     from .temporal import _frame_plans
 
-    info = frame_info(source)
+    lim = resolve(limits)
+    info = frame_info(source, limits=lim)
     keep = info["transparent"]   # transparent animations keep their transparency, frame by frame
-    plan_of = _frame_plans(iter_frames(source, max_side, alpha=keep), source_colours, source_shares, info["count"], scenes,
-                           **options)
+    plan_of = _frame_plans(iter_frames(source, max_side, alpha=keep, limits=lim), source_colours, source_shares, info["count"],
+                           scenes, **options)
     total = info["count"]
 
     def repainted():
-        for i, frame in enumerate(iter_frames(source, max_side, alpha=keep), 1):
+        for i, frame in enumerate(iter_frames(source, max_side, alpha=keep, limits=lim), 1):
             yield plan_of(i - 1).apply(frame, smooth=smooth, gamut=gamut)
             if progress:
                 progress(i, total)
