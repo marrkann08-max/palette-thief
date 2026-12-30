@@ -128,7 +128,7 @@ def browser(e2e_engine):
 def open_page(browser, url, errors, allow=(), **context_args):
     context = browser.new_context(**{"viewport": {"width": 1280, "height": 900}, "accept_downloads": True, **context_args})
     pg = context.new_page()
-    pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.on("pageerror", lambda e: errors.append(str(e)) if not any(a in str(e) for a in allow) else None)
     pg.on("console", lambda m: errors.append(m.text) if m.type == "error" and not any(a in m.text for a in allow) else None)
     return context, pg
 

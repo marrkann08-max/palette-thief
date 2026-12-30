@@ -22,7 +22,9 @@ SLOW_FETCH = """(() => {
 MEAN_OF = """async (url) => {
   const c = document.querySelector('#before');
   const bmp = await createImageBitmap(await (await fetch(url)).blob());
-  const o = new OffscreenCanvas(c.width, c.height), x = o.getContext('2d');
+  const o = document.createElement('canvas');   // not OffscreenCanvas: some WebKit builds lack it
+  o.width = c.width; o.height = c.height;
+  const x = o.getContext('2d');
   x.drawImage(bmp, 0, 0, c.width, c.height);
   const mean = (d) => {
     const m = [0, 0, 0];
@@ -79,10 +81,12 @@ BROKEN_WORKER = "this is not JavaScript ("
 def test_a_crashed_worker_shows_an_error_and_the_next_request_works(browser, site, bad):
     errors = []
     context, pg = open_page(browser, site, errors, allow=("worker blew up", "SyntaxError", "Unexpected identifier"))
-    served = {"bad": 0}
+    served = {"bad": 0, "broken": True}
 
     def worker(route):
-        if served["bad"] < 2:   # the first workers started (one per kind of job) are broken
+        # Every worker started before the page reports the crash is broken: one per kind of job, or one fewer
+        # where the browser has no OffscreenCanvas and pictures are decoded on the page instead.
+        if served["broken"]:
             served["bad"] += 1
             route.fulfill(status=200, content_type="text/javascript", body=bad)
         else:
@@ -91,7 +95,8 @@ def test_a_crashed_worker_shows_an_error_and_the_next_request_works(browser, sit
     context.route("**/worker.js", worker)
     pg.goto(site)
     pg.wait_for_function("/stopped unexpectedly/.test(document.querySelector('#status').textContent)", timeout=15000)
-    assert served["bad"] == 2
+    served["broken"] = False
+    assert served["bad"] >= 1
     # The next requests get a new worker and work.
     pg.click("[data-scene='sunset'][data-for='source']")
     pg.click("[data-scene='neon'][data-for='target']")
