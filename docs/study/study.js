@@ -1,7 +1,11 @@
 // Version of this page's trial logic and answer format. Bump it when either changes; the analysis
 // (benchmarks/study_analysis.py) reads it, and docs/study/PROTOCOL.md describes the format.
-const PAGE_VERSION = 2;
-const COMPARISONS = 24, ATTENTION = 2, STORE = "palette-thief-study-v2";
+const PAGE_VERSION = 3;
+const COMPARISONS = 12, ATTENTION = 2, STORE = "palette-thief-study-v3";
+// Where a finished run's answers are sent: a Google Form with one long-answer question, and that
+// question's field name (entry.<number>, from the form's pre-filled link). Empty: nothing is sent, and the
+// page offers the answers to download or copy, as before.
+const FORM = { action: "", field: "" };
 const $ = (id) => document.getElementById(id);
 const data = await (await fetch("study.json")).json();
 const ours = data.methods[0], others = data.methods.slice(1);
@@ -82,16 +86,39 @@ function offer(text) {
   $("copy").onclick = () => navigator.clipboard.writeText(text);
 }
 
+// Sends the answers to the form. The form's site does not say whether it worked (a cross-site
+// request gets no readable reply), so a run counts as sent once the request has gone out without a
+// network error; until then the page tries again each time it is opened.
+async function send(text) {
+  if (!FORM.action || !FORM.field) { $("sending").hidden = true; $("manual").hidden = false; return; }
+  $("sending").textContent = "Sending your answers…";
+  try {
+    const body = new URLSearchParams({ [FORM.field]: JSON.stringify(JSON.parse(text)) });
+    await fetch(FORM.action, { method: "POST", mode: "no-cors", body });
+    localStorage.setItem(STORE + "-sent", "1");
+    $("sending").textContent = "Your answers have been sent. Thank you, that's everything.";
+  } catch {
+    $("sending").textContent = "Your answers couldn't be sent just now (no connection?). They'll be sent when you open this page again, or you can download them below.";
+    $("manual").hidden = false;
+  }
+}
+
 function finish() {
   $("trial").hidden = true; $("done").hidden = false;
   const text = exportText();
   localStorage.setItem(STORE + "-done", text);
   offer(text);
+  send(text);
 }
 
-// One go per browser: someone who has finished gets their answers back instead of a second run.
+// One go per browser: someone who has finished gets their answers back instead of a second run, and
+// answers that could not be sent are sent now.
 const previous = localStorage.getItem(STORE + "-done");
-if (previous) { $("intro").hidden = true; $("done").hidden = false; offer(previous); }
+if (previous) {
+  $("intro").hidden = true; $("done").hidden = false; offer(previous);
+  if (localStorage.getItem(STORE + "-sent")) $("sending").textContent = "Your answers have been sent. Thank you!";
+  else send(previous);
+}
 
 $("start").onclick = () => {
   participant = newId(); started = new Date().toISOString();

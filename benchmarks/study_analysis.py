@@ -4,16 +4,17 @@ Everything here works on the answer files the study page exports (format 2, desc
 docs/study/PROTOCOL.md; the older format 1 files are read too). The steps, in the order the protocol
 fixes them before any data are seen:
 
-1. Exclusions (`apply_exclusions`): unfinished runs, repeated participant ids, answers to other stimuli,
-   failed attention checks, rushing (median response under MIN_MEDIAN_RT_MS), and single responses
+1. Exclusions (`apply_exclusions`): unfinished runs, repeated participant ids, answers to other stimuli
+   or another version of the page, failed attention checks, rushing (median response under MIN_MEDIAN_RT_MS), and single responses
    faster than MIN_RT_MS.
 2. Per-method win rates with Wilson intervals (`win_rates`).
 3. A Bradley-Terry model by maximum likelihood (`fit_bradley_terry`): ties split as half a win each
    (minorise-maximise algorithm) or modelled with Davidson's tie parameter (SciPy), with intervals from a
    bootstrap that resamples participants, not votes (`bootstrap_bradley_terry`).
-4. Pairwise tests (`pairwise_tests`): an exact two-sided sign test per pair of methods on participants'
-   net preferences (primary, since one person's votes are not independent), the vote-level binomial test
-   (secondary), each with Holm's correction across pairs.
+4. The pilot's primary test (`pooled_test`): Palette Thief against the other methods together, an exact
+   two-sided sign test on participants' net preferences (one person's votes are not independent).
+   Pairwise tests (`pairwise_tests`), secondary in the pilot: the same sign test per pair of methods and
+   the vote-level binomial test, each with Holm's correction across pairs.
 5. A left/right position-bias check (`position_bias`) and agreement between people who saw the same
    comparison (Krippendorff's alpha, nominal, `krippendorff_alpha`).
 
@@ -21,6 +22,8 @@ fixes them before any data are seen:
 """
 from __future__ import annotations
 
+import csv
+import io
 import json
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -114,16 +117,28 @@ def parse_session(obj: dict, source: str = "") -> Session:
 
 
 def load_sessions(paths) -> list[Session]:
+    """Answer files (.json, one person each) and CSV exports of the answers form (.csv, one person per row: the
+    cell holding the answers, as the page sent them, is found by its content, whatever the column is called)."""
     paths = [Path(p) for p in paths]
     if not paths:
         raise ValueError("no answer files given")
-    return [parse_session(json.loads(p.read_text(encoding="utf-8")), str(p)) for p in paths]
+    out = []
+    for p in paths:
+        text = p.read_text(encoding="utf-8-sig")
+        if p.suffix.lower() != ".csv":
+            out.append(parse_session(json.loads(text), str(p)))
+            continue
+        for row_no, row in enumerate(csv.reader(io.StringIO(text)), 1):
+            cells = [c for c in row if c.lstrip().startswith("{") and '"answers"' in c]
+            if cells:
+                out.append(parse_session(json.loads(cells[0]), f"{p} row {row_no}"))
+    return out
 
 
 # ---------- exclusions ----------
 
-def apply_exclusions(sessions: list[Session], study_version: int | None = None, expected_trials: int | None = None
-                     ) -> tuple[list[Vote], Exclusions]:
+def apply_exclusions(sessions: list[Session], study_version: int | None = None, expected_trials: int | None = None,
+                     page_version: int | None = None) -> tuple[list[Vote], Exclusions]:
     """Apply the pre-registered exclusion rules, in the protocol's order; return the comparison votes kept."""
     ex = Exclusions(participants_in=len(sessions))
     seen: set[str] = set()
@@ -140,6 +155,9 @@ def apply_exclusions(sessions: list[Session], study_version: int | None = None, 
             continue
         if study_version is not None and s.study_version != study_version:
             ex.dropped[f"answers to other stimuli (version {s.study_version}, not {study_version})"].append(pid)
+            continue
+        if page_version is not None and s.page_version != page_version:
+            ex.dropped[f"another version of the page (version {s.page_version}, not {page_version})"].append(pid)
             continue
         checks = [v for v in s.votes if v.kind == "attention"]
         failed = sum(v.choice != {"left": "right", "right": "left"}.get(v.inverted or "", "") for v in checks)
@@ -444,9 +462,37 @@ def _p(x):
     return "<0.001" if x < 0.001 else f"{x:.3f}"
 
 
+def pooled_test(votes: list[Vote], reference: str) -> dict:
+    """The pilot's primary test: ``reference`` against all the other methods together. Each participant counts
+    once, by whether they preferred ``reference`` in more or fewer of their decided comparisons (no preference
+    counts for neither side; people with a net of zero drop out); exact two-sided sign test. The vote-level
+    share and its Wilson interval, which treat votes as independent, are descriptive."""
+    _check_votes(votes)
+    mine = [v for v in votes if reference in (v.left, v.right) and v.left != v.right]
+    net: dict[str, int] = defaultdict(int)
+    wins = losses = ties = 0
+    for v in mine:
+        net[v.participant] += 0
+        if v.chosen is None:
+            ties += 1
+        elif v.chosen == reference:
+            wins += 1
+            net[v.participant] += 1
+        else:
+            losses += 1
+            net[v.participant] -= 1
+    pos, neg = sum(n > 0 for n in net.values()), sum(n < 0 for n in net.values())
+    decided = wins + losses
+    return {"wins": wins, "losses": losses, "ties": ties, "share": wins / decided if decided else float("nan"),
+            "wilson": wilson(wins, decided) if decided else (float("nan"), float("nan")),
+            "people_ours": pos, "people_rivals": neg, "people_even": len(net) - pos - neg,
+            "p_people": float(sign_test_p(pos, pos + neg))}
+
+
 def analyse(sessions: list[Session], study_version: int | None = None, expected_trials: int | None = None,
-            reference: str | None = None, n_boot: int = 2000, seed: int = 0, ties: str = "split") -> dict:
-    votes, ex = apply_exclusions(sessions, study_version, expected_trials)
+            reference: str | None = None, n_boot: int = 2000, seed: int = 0, ties: str = "split",
+            page_version: int | None = None) -> dict:
+    votes, ex = apply_exclusions(sessions, study_version, expected_trials, page_version)
     if not votes:
         raise ValueError(f"no votes left after exclusions ({ex.participants_in} files; "
                          + "; ".join(f"{k}: {len(v)}" for k, v in ex.dropped.items()) + ")")
@@ -456,6 +502,8 @@ def analyse(sessions: list[Session], study_version: int | None = None, expected_
     out = {"votes": votes, "exclusions": ex, "methods": methods, "people": people, "fit": fit, "boot": boot,
            "win_rates": win_rates(votes, methods), "pairs": pairwise_tests(votes, methods),
            "position": position_bias(votes), "reference": reference if reference in methods else None}
+    if out["reference"]:
+        out["pooled"] = pooled_test(votes, reference)
     try:
         out["alpha"] = krippendorff_alpha(agreement_units(votes))
     except ValueError as e:
@@ -481,6 +529,13 @@ def report(res: dict, names: dict[str, str] | None = None) -> list[str]:
              f"({ex.fast_votes} single responses under {MIN_RT_MS} ms dropped)."]
     for reason, ids in ex.dropped.items():
         lines.append(f"- Excluded, {reason}: {len(ids)}")
+    if res.get("pooled"):
+        q, ref = res["pooled"], nm(res["reference"])
+        lines += ["", f"**Primary test**: {ref} against the other methods together. {q['people_ours']} people preferred "
+                  f"{ref} more often, {q['people_rivals']} less often and {q['people_even']} equally (exact sign test over "
+                  f"people, p = {_p(q['p_people'])}). {ref} won {q['wins']} of {q['wins'] + q['losses']} decided comparisons "
+                  f"({_pct(q['share'])}, 95% Wilson {_pct(q['wilson'][0])}–{_pct(q['wilson'][1])}, which treats votes as "
+                  f"independent), with {q['ties']} of no preference."]
     lines += ["", "**Win rates** (decided comparisons; 95% Wilson interval, which treats votes as independent)", "",
               "| Method | Won | Lost | No preference | Win rate | 95% interval |", "| --- | --- | --- | --- | --- | --- |"]
     for m in methods:

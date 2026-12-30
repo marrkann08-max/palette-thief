@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:; font-src 'self'; media-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data: https://docs.google.com; font-src 'self'; media-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Which repaint looks better? A short study</title>
 <link rel="icon" href="../icons/logo.svg" type="image/svg+xml">
@@ -39,7 +39,7 @@
   <section id="intro">
     <h1>Which repaint looks better?</h1>
     <p>Each screen shows a photo repainted in the colours of another photo, by two different methods. Pick the one that looks better to you: closer to the colours of the first photo while still looking like a good picture of the second. There are no right answers.</p>
-    <p>It takes about 5 minutes (26 comparisons, two of which check that the pictures are being looked at). Your answers stay in this browser until you choose to download them. They hold a random code, your choices and how long each took: nothing about who you are.</p>
+    <p>It takes about 2 minutes (14 comparisons, two of which check that the pictures are being looked at). When you finish, your answers are sent anonymously to the study's organiser: a random code, your choices and how long each took, nothing about who you are. Starting means you agree to that; close the page at any time to stop, and nothing is sent.</p>
     <p class="small">The keyboard works too: <b>1</b> left, <b>2</b> right, <b>3</b> no preference.</p>
     <button class="primary" id="start">Start</button>
   </section>
@@ -64,9 +64,16 @@
 
   <section id="done" hidden>
     <h1>Thank you!</h1>
-    <p>Please send your answers to the study's organiser: download the file and attach it, or copy the text. The file lists which method made each repaint, now that you've answered.</p>
-    <div class="choices"><button class="primary" id="download">Download answers</button><button id="copy">Copy answers</button></div>
-    <pre id="answers"></pre>
+    <p id="sending" role="status"></p>
+    <div id="manual" hidden>
+      <p>Please send your answers to the study's organiser: download the file and attach it, or copy the text.</p>
+    </div>
+    <details>
+      <summary>See your answers</summary>
+      <p class="small">They list which method made each repaint, now that you've answered.</p>
+      <div class="choices"><button id="download">Download answers</button><button id="copy">Copy answers</button></div>
+      <pre id="answers"></pre>
+    </details>
   </section>
 
   <p class="small" id="credits"></p>

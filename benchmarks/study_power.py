@@ -3,18 +3,18 @@
     python benchmarks/study_power.py            # about half a minute
     python benchmarks/study_power.py --reps 500 # quicker, rougher
 
-Simulates whole studies run exactly as the page runs them: each participant sees 24 of the 48
+Simulates whole studies run exactly as the page runs them (page version 3): each participant sees 12 of the 48
 (photo pair, rival method) comparisons, drawn without replacement, Palette Thief on a random side, and
 answers "no preference" 15% of the time. Whether a person prefers Palette Thief on a given comparison
 depends on a person effect (some people like the look more than others) and a photo effect (some photos
 suit one method), both normal on the logit scale; the intercept is set so that across people and photos
-Palette Thief wins the stated share of decided comparisons (60% is "a 60/40 preference").
+Palette Thief wins the stated share of decided comparisons (65% is "a 65/35 preference").
 
-The test is the protocol's primary one: for each rival method, an exact two-sided sign test over
-participants (each person counts once, by whether they preferred Palette Thief more often or less often
-than the rival), Holm-corrected across the three rivals at alpha 0.05. Power is the chance of rejecting
-for one rival when all three are at the stated share. The vote-level binomial test is simulated alongside
-under no preference to show why it is not the primary test: it ignores that one person's votes go together.
+The test is the pilot's primary one: an exact two-sided sign test over participants, each counting once by
+whether they preferred Palette Thief to the three rivals together more often or less often, at alpha 0.05.
+Power is the chance of rejecting when every rival is at the stated share. The per-rival tests (Holm over
+the three rivals; the primary tests of the first plan, with 24 comparisons per person) are simulated
+alongside to show why a pilot of this size cannot be split by rival.
 """
 from __future__ import annotations
 
@@ -24,8 +24,9 @@ import numpy as np
 from scipy import optimize
 from study_analysis import holm, sign_test_p
 
-ITEMS, RIVALS, PER_PERSON, TIE = 16, 3, 24, 0.15
+ITEMS, RIVALS, PER_PERSON, TIE = 16, 3, 12, 0.15
 ALPHA, TARGET = 0.05, 0.8
+PER_PERSON_V2 = 24   # the first plan (page version 2), for the record
 
 
 def intercept(share: float, sd: float) -> float:
@@ -55,19 +56,23 @@ def simulate(n: int, share: float, sd_person: float, sd_photo: float, reps: int,
     p_votes = sign_test_p(k, m)
     adj_people = np.array([holm(row) for row in p_people])
     adj_votes = np.array([holm(row) for row in p_votes])
-    return {"people": float((adj_people < ALPHA).mean()), "votes": float((adj_votes < ALPHA).mean())}
+    # The pilot's primary test (page version 3): Palette Thief against the three rivals together, one sign per person.
+    tw, tl = w.sum(2), l.sum(2)
+    pooled = sign_test_p((tw > tl).sum(1), (tw != tl).sum(1))
+    return {"people": float((adj_people < ALPHA).mean()), "votes": float((adj_votes < ALPHA).mean()),
+            "pooled": float((pooled < ALPHA).mean())}
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--reps", type=int, default=2000, help="simulated studies per cell (default 2000)")
     ap.add_argument("--seed", type=int, default=2027)
-    ap.add_argument("--share", type=float, default=0.6, help="Palette Thief's share of decided comparisons (default 0.6)")
+    ap.add_argument("--share", type=float, default=0.65, help="Palette Thief's share of decided comparisons (default 0.65)")
     args = ap.parse_args(argv)
     rng = np.random.default_rng(args.seed)
     scenarios = [(0.5, 0.3), (1.0, 0.3), (1.0, 0.6)]   # (person sd, photo sd) on the logit scale
-    sizes = list(range(20, 101, 10)) + [120, 140, 160, 200]
-    print(f"Power of the primary test (participant sign test, Holm over {RIVALS} rivals, alpha {ALPHA}) to detect a "
+    sizes = [20, 25, 30, 35, 40, 50, 60]
+    print(f"Power of the primary test (participant sign test, the {RIVALS} rivals together, alpha {ALPHA}) to detect a "
           f"{args.share:.0%}/{1 - args.share:.0%} preference; {PER_PERSON} comparisons per person, {TIE:.0%} no preference; "
           f"{args.reps} simulated studies per cell, seed {args.seed}.\n")
     print("| Participants | " + " | ".join(f"person sd {p}, photo sd {q}" for p, q in scenarios) + " |")
@@ -76,7 +81,7 @@ def main(argv=None):
     for n in sizes:
         row = []
         for s in scenarios:
-            power = simulate(n, args.share, *s, args.reps, rng)["people"]
+            power = simulate(n, args.share, *s, args.reps, rng)["pooled"]
             if power >= TARGET and needed[s] is None:
                 needed[s] = n
             row.append(f"{power:.2f}")
@@ -84,9 +89,12 @@ def main(argv=None):
     print()
     for s, n in needed.items():
         print(f"person sd {s[0]}, photo sd {s[1]}: {TARGET:.0%} power from {n if n else f'more than {sizes[-1]}'} participants (kept)")
-    print("\nFalse positives with no real preference (share 50%), 60 participants, person sd 1.0, photo sd 0.3:")
-    null = simulate(60, 0.5, 1.0, 0.3, args.reps, rng)
-    print(f"participant sign test {null['people']:.3f}, vote-level binomial {null['votes']:.3f} (nominal {ALPHA} per rival)")
+    print("\nWith 30 participants, person sd 1.0, photo sd 0.3:")
+    for share in (0.6, 0.65):
+        r = simulate(30, share, 1.0, 0.3, args.reps, rng)
+        print(f"  a {share:.0%}/{1 - share:.0%} preference: primary test {r['pooled']:.2f}, per-rival tests {r['people']:.2f}")
+    null = simulate(30, 0.5, 1.0, 0.3, args.reps, rng)
+    print(f"  no real preference (false positives): primary test {null['pooled']:.3f} (nominal {ALPHA})")
 
 
 if __name__ == "__main__":

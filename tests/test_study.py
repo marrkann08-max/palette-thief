@@ -314,3 +314,64 @@ def test_page_export_and_stimuli_match_the_analysis():
                   if e.get("split") == "test"}
     assert study["split"] == "test"
     assert all(p in test_pages for item in study["items"] for p in item["pages"])
+
+
+# ---------- the pilot (page version 3) ----------
+
+def test_pooled_test_finds_a_real_preference_and_not_an_absent_one():
+    rng = np.random.default_rng(21)
+    strong = simulate(np.array([0.7, 0.0, 0.0, 0.0]), people=40, per_pair=4, pairs=[(0, 1), (0, 2), (0, 3)], rng=rng)
+    q = sa.pooled_test(strong, "a")
+    assert q["p_people"] < 0.01 and q["share"] > 0.6 and q["people_ours"] > q["people_rivals"]
+    assert q["wins"] + q["losses"] + q["ties"] == len(strong)
+    rejected = 0
+    for seed in range(40):
+        none = simulate(np.zeros(4), people=40, per_pair=4, pairs=[(0, 1), (0, 2), (0, 3)], rng=np.random.default_rng(seed))
+        rejected += sa.pooled_test(none, "a")["p_people"] < 0.05
+    assert rejected <= 5   # about 2 expected (the sign test is conservative); 6 or more would be very unlikely
+
+
+def test_pooled_test_counts_each_person_once():
+    votes = [sa.Vote("p", t, "comparison", t, "a", "b", "left", 2000.0) for t in range(10)]
+    votes += [sa.Vote("q", 0, "comparison", 0, "a", "c", "right", 2000.0)]
+    q = sa.pooled_test(votes, "a")
+    assert (q["wins"], q["losses"], q["people_ours"], q["people_rivals"]) == (10, 1, 1, 1)
+    assert q["p_people"] == 1.0
+
+
+def test_another_page_version_is_excluded():
+    old, new = session("old"), session("new")
+    new.page_version = 3
+    votes, ex = sa.apply_exclusions([old, new], page_version=3)
+    assert ex.participants_kept == 1 and {v.participant for v in votes} == {"new"}
+    assert any("another version of the page" in k for k in ex.dropped)
+
+
+def test_the_answers_forms_csv_export_is_read(tmp_path):
+    answers = [{"trial": i, "kind": "comparison", "item": i, "left": "a", "right": "b", "choice": "left", "rt_ms": 2000}
+               for i in range(3)]
+    row = lambda pid: json.dumps({"format": 2, "page_version": 3, "study_version": 2, "participant": pid,  # noqa: E731
+                                  "n_trials": 3, "answers": answers})
+    import csv
+    f = tmp_path / "responses.csv"
+    with f.open("w", newline="", encoding="utf-8") as out:
+        w = csv.writer(out)
+        w.writerow(["Timestamp", "answers"])
+        w.writerow(["2027/01/02 10:00:00", row("x1")])
+        w.writerow(["2027/01/02 10:05:00", row("x2")])
+    sessions = sa.load_sessions([f])
+    assert [s.participant for s in sessions] == ["x1", "x2"]
+    assert all(s.page_version == 3 and len(s.votes) == 3 for s in sessions)
+
+
+def test_the_report_leads_with_the_primary_test():
+    rng = np.random.default_rng(5)
+    votes = simulate(np.array([0.4, 0.0, -0.1, -0.3]), people=20, per_pair=4, pairs=[(0, 1), (0, 2), (0, 3)], rng=rng)
+    by: dict[str, list] = {}
+    for v in votes:
+        by.setdefault(v.participant, []).append({"trial": v.trial, "kind": "comparison", "item": v.item, "left": v.left,
+                                                 "right": v.right, "choice": v.choice, "rt_ms": v.rt_ms})
+    sessions = [sa.parse_session({"format": 2, "page_version": 3, "study_version": 2, "participant": p, "n_trials": len(a),
+                                  "answers": a}) for p, a in by.items()]
+    text = "\n".join(sa.report(sa.analyse(sessions, reference="a", n_boot=100, page_version=3)))
+    assert text.index("**Primary test**") < text.index("**Win rates**")

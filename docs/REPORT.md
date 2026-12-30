@@ -547,8 +547,9 @@ are linear in the number of pixels and work in chunks.
 
 ### 10.7 People's judgements
 
-The blind preference study (`docs/study/`, protocol in `docs/study/PROTOCOL.md`, sample size of 120
-participants from `benchmarks/study_power.py`) is ready, but no answer files have been collected, so it has no results. Early users
+The blind preference study (`docs/study/`, protocol in `docs/study/PROTOCOL.md`) is now a pilot: 14
+choices of about 2 minutes, answers sent by the page, and 40 participants (from `benchmarks/study_power.py`,
+sized for a 65/35 preference). No answer files have been collected yet, so it has no results. Early users
 have said they like the tool, most often for putting colours from Pinterest boards into their own
 photos; that is informal feedback, and no claim in this report rests on human judgement.
 <!-- report:results:end -->
