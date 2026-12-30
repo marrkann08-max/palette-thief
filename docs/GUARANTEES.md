@@ -90,7 +90,7 @@ Test names below are `file::test`, relative to `tests/`.
 
 ## Numerical tolerances by design
 
-These are the values the code works to. They are design values, read from `src/palette_thief/core.py`; the tests above
+These are the values the code works to. They are design values, read from `src/palette_thief/core/`; the tests above
 check their consequences, not each threshold.
 
 | Where | Value |

@@ -3,6 +3,7 @@
     python tools/mutate.py                      # every mutant of every algorithm (about 2,000; 1 to 2 hours on 16 cores)
     python tools/mutate.py --sample 120         # a fixed random 120 of them (CI)
     python tools/mutate.py --only transport_plan,ciede2000
+    python tools/mutate.py --only core/transport.py     # every algorithm in one file
     python tools/mutate.py --min-score 72       # exit 1 if fewer than 72% of mutants are caught
 
 Line coverage shows that tests run a line, not that they check what it computes. Here each mutant is a copy of
@@ -38,11 +39,17 @@ PKG = ROOT / "src" / "palette_thief"
 
 # The algorithms, and the tests that check each module (fast ones only: no browser, no timing, no fuzzing).
 TARGETS = {
-    "core.py": ["rgb_to_lab", "_lab_to_linear", "_encode", "lab_to_rgb", "_linear_to_oklab", "_oklab_to_linear", "_map_into_gamut",
-                "kmeans_pp_init", "kmeans", "_distinct", "choose_k", "palette", "posterise", "_box", "_guided_coeffs", "guided_filter",
-                "_blended_shift", "transport_plan", "_cluster_shifts", "plan_transfer", "apply", "colour_mask", "ciede2000", "delta_e",
-                "_sinkhorn", "_round_to_marginals", "_components", "_regions", "_unbalanced", "_partial", "_exact", "_masked",
-                "_keep_unmasked", "_plan_from_sample", "_check_plan_options"],
+    "core/colourspace.py": ["rgb_to_lab", "_lab_to_linear", "_encode", "lab_to_rgb", "_linear_to_oklab", "_oklab_to_linear",
+                            "_map_into_gamut"],
+    "core/clustering.py": ["kmeans_pp_init", "kmeans", "choose_k", "palette"],
+    "core/sampling.py": ["_distinct"],
+    "core/filtering.py": ["_box", "_guided_coeffs", "guided_filter"],
+    "core/transport.py": ["transport_plan", "_sinkhorn", "_round_to_marginals", "_unbalanced", "_partial", "_exact"],
+    "core/matching.py": ["_cluster_shifts"],
+    "core/regions.py": ["_components", "_regions"],
+    "core/recolour.py": ["posterise", "_blended_shift", "plan_transfer", "apply", "colour_mask", "_masked", "_keep_unmasked",
+                         "_plan_from_sample", "_check_plan_options"],
+    "core/difference.py": ["ciede2000", "delta_e"],
     "dither.py": ["bayer_matrix", "blue_noise", "ordered", "floyd_steinberg", "_threshold_map"],
     "temporal.py": ["_histogram", "_chi_square", "push", "scene_cuts", "add", "pixels", "plan_scenes", "_frame_plans",
                     "temporal_flicker"],
@@ -56,12 +63,14 @@ TARGETS = {
     "design.py": ["relative_luminance", "contrast_ratio", "readable", "best_text_colour", "harmonies", "contrast_table"],
     "export.py": ["to_hex", "_rgb255", "_css", "_svg", "_tokens", "to_ase"],
 }
+# Every module of core is checked by every core test: they call it through the others.
+CORE_TESTS = ["tests/test_core.py", "tests/test_transport.py", "tests/test_ciede2000.py", "tests/test_oklab.py", "tests/test_gamut.py",
+              "tests/test_plan.py", "tests/test_smoothing.py", "tests/test_vivid.py", "tests/test_edge_cases.py", "tests/test_float32.py",
+              "tests/test_properties.py", "tests/test_fixtures.py", "tests/test_reference.py", "tests/test_restarts_and_choose_k.py",
+              "tests/test_spatial.py", "tests/test_wide.py", "tests/test_transport_variants.py", "tests/test_mask_plan.py",
+              "tests/test_dither.py", "tests/test_temporal.py", "tests/test_mutation_gaps.py"]
 TESTS = {
-    "core.py": ["tests/test_core.py", "tests/test_transport.py", "tests/test_ciede2000.py", "tests/test_oklab.py", "tests/test_gamut.py",
-                "tests/test_plan.py", "tests/test_smoothing.py", "tests/test_vivid.py", "tests/test_edge_cases.py", "tests/test_float32.py",
-                "tests/test_properties.py", "tests/test_fixtures.py", "tests/test_reference.py", "tests/test_restarts_and_choose_k.py",
-                "tests/test_spatial.py", "tests/test_wide.py", "tests/test_transport_variants.py", "tests/test_mask_plan.py",
-                "tests/test_dither.py", "tests/test_temporal.py", "tests/test_mutation_gaps.py"],
+    **{module: CORE_TESTS for module in TARGETS if module.startswith("core/")},
     "dither.py": ["tests/test_dither.py"],
     "temporal.py": ["tests/test_temporal.py", "tests/test_streaming.py"],
     "wide.py": ["tests/test_wide.py", "tests/test_wide_io.py", "tests/test_mutation_gaps.py"],
@@ -171,7 +180,7 @@ def _put(parent, field, index, node):
 
 def mutants(module: str, functions: list[str]) -> list[Mutant]:
     """One mutant per spot. Each change is made in the one parsed tree, unparsed, and undone again, which is
-    much faster than copying the tree for every mutant (core.py has over a thousand spots)."""
+    much faster than copying the tree for every mutant (core/recolour.py has hundreds of spots)."""
     text = (PKG / module).read_text(encoding="utf-8")
     tree = ast.parse(text)
     finder = _Finder(functions)
@@ -221,7 +230,8 @@ def run_one(m: Mutant, timeout: float) -> tuple[Mutant, str, float]:
 
 def check_copy_is_used() -> None:
     """The tests must import the mutated copy, not the installed package; a deliberately broken copy proves it."""
-    m = Mutant("core.py", "-", 0, "sanity", (PKG / "core.py").read_text(encoding="utf-8") + "\nraise RuntimeError('mutated copy')\n")
+    first = "core/colourspace.py"   # importing palette_thief at all imports it
+    m = Mutant(first, "-", 0, "sanity", (PKG / first).read_text(encoding="utf-8") + "\nraise RuntimeError('mutated copy')\n")
     _, status, _ = run_one(m, 120)
     if status == "survived":
         raise SystemExit("the tests did not import the mutated copy (is palette_thief installed non-editable?)")
@@ -230,7 +240,7 @@ def check_copy_is_used() -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--sample", type=int, help="test a fixed random sample of this many mutants")
-    ap.add_argument("--only", help="comma-separated function names")
+    ap.add_argument("--only", help="comma-separated function names or files (core/transport.py)")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     ap.add_argument("--timeout", type=float, default=240)
     ap.add_argument("--min-score", type=float, default=0)
@@ -240,7 +250,7 @@ def main() -> int:
     only = set(args.only.split(",")) if args.only else None
     pool = []
     for module, fns in TARGETS.items():
-        fns = [f for f in fns if not only or f in only]
+        fns = [f for f in fns if not only or f in only or module in only]
         if fns:
             pool += mutants(module, fns)
     if args.sample and args.sample < len(pool):

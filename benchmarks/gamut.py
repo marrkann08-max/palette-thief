@@ -19,6 +19,7 @@ import photos
 from photo_set import load_set
 
 import palette_thief.core as core
+import palette_thief.core.recolour as recolour
 from palette_thief import palette
 
 
@@ -37,11 +38,11 @@ def asked_for(target, colours, shares, lightness):
         caught.append(np.array(lab, dtype=np.float64).reshape(-1, 3))
         return real(lab, gamut)
 
-    core.lab_to_rgb = spy
+    recolour.lab_to_rgb = spy   # where transfer looks it up
     try:
         core.transfer(target, colours, source_shares=shares, lightness=lightness)
     finally:
-        core.lab_to_rgb = real
+        recolour.lab_to_rgb = real
     return np.concatenate(caught)
 
 
