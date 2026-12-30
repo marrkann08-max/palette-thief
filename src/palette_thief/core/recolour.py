@@ -15,7 +15,7 @@ from .colourspace import _mm, lab_to_rgb, rgb_to_lab
 from .filtering import _guided_coeffs, _shrink, _stretch_columns, _stretch_rows
 from .matching import _MATCHES, _cluster_shifts, _is_matching_plugin, _match_names
 from .regions import _regions
-from .sampling import _distinct, _pooled_sample, _positions
+from .sampling import _distinct, _pooled_sample, _positions, _Thumbnails
 from .validation import _as_image, _check_colours, _check_mask
 
 # Pixels processed at once in whole-image steps, so big photos don't need gigabytes of memory.
@@ -131,6 +131,14 @@ class TransferPlan:
     # the plan_transfer options it was made with (k, seed, strength, match, lightness, spatial, strictness, fraction),
     # when known; recorded in saved plans, and not part of what makes two plans equal
     options: Mapping | None = field(default=None, compare=False, repr=False)
+
+    def __post_init__(self):
+        # Frozen means frozen: the arrays are read-only copies, so changing the caller's arrays (or writing into
+        # plan.shifts) can't quietly change how a plan already made repaints.
+        for name in ("centres", "shifts"):
+            a = np.array(getattr(self, name), dtype=float)
+            a.setflags(write=False)
+            object.__setattr__(self, name, a)
 
     def to_dict(self) -> dict:
         """The plan as plain JSON-ready values: ``plans.plan_to_dict``."""
@@ -281,7 +289,7 @@ def plan_transfer(target, source_colours: np.ndarray, k: int | None = None, seed
     _check_plan_options(strength, match, lightness, spatial, strictness, fraction)
     if mask is not None:
         target = _masked(target, mask)
-    thumbs = [] if spatial else None
+    thumbs = _Thumbnails() if spatial else None
     sample = _pooled_sample(target, 6000, seed, count, thumbs)
     return _plan_from_sample(sample, thumbs, source_colours, k, seed, strength, source_shares, match, lightness, spatial,
                              strictness, fraction)
@@ -317,7 +325,7 @@ def _masked(target, mask) -> np.ndarray:
     return WideImage(out) if isinstance(target, WideImage) else out
 
 
-def _plan_from_sample(sample: np.ndarray, thumbs: list | None, source_colours, k: int | None, seed: int, strength: float,
+def _plan_from_sample(sample: np.ndarray, thumbs: _Thumbnails | None, source_colours, k: int | None, seed: int, strength: float,
                       source_shares, match: str, lightness: float, spatial: float, strictness: float = 1.0,
                       fraction: float = 0.8) -> TransferPlan:
     """``plan_transfer`` from pixels already sampled (and, when spatial, the pictures' thumbnails)."""
