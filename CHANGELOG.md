@@ -30,7 +30,7 @@ Everything since 0.1.0. It will be released as 0.2.0. Breaking changes are liste
 - `vivid` for `palette` (`--vivid`, and a slider in the demo): favours colourful pixels so small, striking colours get a slot; shares stay unweighted.
 - `palette` accepts a list of pictures for one palette that suits a whole set; `extract --together`.
 - OKLab as a clustering space: `palette(..., space="oklab")` and `--space oklab`, checked against Ottosson's reference values.
-- k-means is seeded greedily (the best of 2 + ln k k-means++ candidates per centre) and, with `restarts="auto"`, restarted until two restarts in a row improve the result by less than 0.5% (at most 8 runs), in Python and JavaScript. The assignment step is one matrix product per iteration.
+- k-means is seeded greedily (each centre is the best of 2 + ln k candidates drawn the k-means++ way) and, with `restarts="auto"`, restarted until two restarts in a row improve the result by less than 0.5% (at most 8 runs), in Python and JavaScript. The assignment step is one matrix product per iteration.
 - `Palette`: a palette's colours, shares, colour space, gamut and provenance as one immutable value. `Palette.from_image`, `.from_hex` and `.from_file` (any format the exports write); `.save` and `.export` in every format, written atomically; `.transfer` and `.plan`. The native `.palette.json` keeps every float exactly.
 - Plugin registries (`palette_thief.plugins`) for clustering and matching methods, filled with a decorator or from an installed package's `palette_thief.clustering` and `palette_thief.matching` entry points; `Palette.from_image(..., method="name")`.
 
