@@ -105,3 +105,46 @@ def test_the_pooled_sample_never_exceeds_its_budget_and_is_spread_evenly(n, coun
     assert len(px) == min(n, count * IMG.shape[0] * IMG.shape[1])
     per = [(i + 1) * n // count - i * n // count for i in range(count)]
     assert max(per) - min(per) <= 1
+
+
+def test_a_plans_arrays_are_read_only_copies():
+    colours = palette(IMG, 3)[0]
+    plan = plan_transfer(IMG, colours)
+    for a in (plan.centres, plan.shifts):
+        assert not a.flags.writeable
+        with pytest.raises(ValueError):
+            a[0, 0] = 99.0
+    centres, shifts = plan.centres.copy(), plan.shifts.copy()
+    again = type(plan)(centres, shifts)
+    centres[0, 0] = 99.0   # changing the caller's arrays afterwards doesn't change the plan
+    assert again.centres[0, 0] == plan.centres[0, 0]
+
+
+@pytest.mark.parametrize("count", [2, 10])
+def test_a_wrong_frame_count_is_refused(count):
+    colours = palette(IMG, 3)[0]
+    with pytest.raises(InvalidOptionError, match="count says"):
+        plan_transfer(iter([IMG] * 5), colours, count=count)
+    with pytest.raises(InvalidOptionError, match="count says"):
+        plan_transfer([IMG] * 5, colours, count=count)
+
+
+def test_spatial_planning_keeps_a_bounded_evenly_spread_set_of_thumbnails():
+    from palette_thief.core import _Thumbnails
+    from palette_thief.core.sampling import _THUMBS_KEPT
+
+    for n in (1, _THUMBS_KEPT * 2, _THUMBS_KEPT * 2 + 1, 1000):
+        t = _Thumbnails()
+        _pooled_sample(iter([IMG] * n), 6000, 0, n, t)
+        assert len(t) <= 2 * _THUMBS_KEPT
+        assert len(t) == -(-n // t.stride)   # every stride-th frame from the first
+        assert n <= 2 * _THUMBS_KEPT or len(t) >= _THUMBS_KEPT
+
+
+def test_a_long_spatial_plan_is_the_same_from_a_list_or_an_iterator():
+    frames = [np.roll(IMG, i, axis=1) for i in range(300)]
+    colours = palette(IMG, 3)[0]
+    a = plan_transfer(frames, colours, spatial=1.0)
+    b = plan_transfer(iter(frames), colours, spatial=1.0, count=300)
+    np.testing.assert_array_equal(a.centres, b.centres)
+    np.testing.assert_array_equal(a.shifts, b.shifts)
