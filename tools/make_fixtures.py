@@ -3,7 +3,7 @@
     python tools/make_fixtures.py            # rewrite tests/fixtures/parity.json (after an intended change in results)
 
 tests/test_fixtures.py checks the Python package against the file, so an accidental change in any result fails
-even when both ports change together; js/parity.mjs (part of `npm test`) checks docs/palette.js against the same
+even when both ports change together; js/parity.mjs (part of `npm test`) checks js/src/palette.js against the same
 file, so the JavaScript can be tested without Python installed.
 
 Cases are "exact" (both sides must agree to within rounding: conversions, transport plans, contrast, exports, and

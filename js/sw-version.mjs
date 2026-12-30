@@ -5,10 +5,17 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { SITE_FILES } from "./sync-docs.mjs";
 
 const docs = (p) => fileURLToPath(new URL(`../docs/${p}`, import.meta.url));
 const sw = readFileSync(docs("sw.js"), "utf8");
 const shell = JSON.parse(`[${/const SHELL = \[([^\]]*)\]/.exec(sw)[1].replace(/,\s*$/, "")}]`.replace(/\s+/g, " "));
+// The library's files the site imports (js/sync-docs.mjs copies them) must all be cached, or the app breaks offline.
+const uncached = SITE_FILES.filter((f) => !shell.includes(f));
+if (uncached.length) {
+  console.error(`docs/sw.js SHELL is missing ${uncached.join(", ")}: add them, then run node js/sw-version.mjs`);
+  process.exit(1);
+}
 const hash = createHash("sha256");
 for (const f of shell.map((p) => (p === "./" ? "index.html" : p)).sort()) {
   let bytes = readFileSync(docs(f));

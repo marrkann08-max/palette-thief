@@ -2,7 +2,7 @@
 // Run from a source checkout: node js/app.test.mjs (part of `npm test`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import * as P from "./palette.js";   // copied from docs/ by copy.mjs
+import * as P from "./palette.js";   // copied from src/ by copy.mjs
 
 // docs/ has no package.json, so Node 18 would read its .js files as CommonJS: import them from their source instead.
 const load = (name) => import("data:text/javascript;base64," +
