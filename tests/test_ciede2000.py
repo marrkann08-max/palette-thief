@@ -65,4 +65,4 @@ def test_delta_e_formulas():
     shifted = np.clip(img + 0.05, 0, 1)
     assert 0 < delta_e(img, shifted, "ciede2000") < delta_e(img, shifted, "cie76") * 2
     with pytest.raises(ValueError):
-        delta_e(img, img, "cie94")
+        delta_e(img, img, "cie1234")
