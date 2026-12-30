@@ -2,6 +2,7 @@
 // Palettes: the dominant colours of a picture, how many a person would tell apart, colour masks and posterising.
 import { labToRgb, okDist2, rgbToLab, rgbToOk, roundEven } from "./colour.js";
 import { kmeans, nearest, rng, samplePixels } from "./kmeans.js";
+import { checkAlpha, checkColour, checkColours, checkPixels } from "./validate.js";
 
 // ---------- palettes ----------
 
@@ -25,6 +26,8 @@ const VIVID_CHROMA = 30, VIVID_POWER = 4;
  *  colourful pixels; shares stay unweighted. */
 export function palette(rgb, k = 6, seed = 0, alpha = null, vivid = 0, locked = []) {
   if (!(vivid >= 0 && vivid <= 1)) throw new Error("vivid must be between 0 and 1");
+  checkPixels(rgb); checkAlpha(alpha, rgb.length / 3);
+  if (locked.length) checkColours(locked, "locked colours");
   if (k === "auto") k = chooseK(rgb, seed, alpha);
   if (locked.length) return paletteAround(rgb, Math.max(k, locked.length), seed, alpha, locked);
   const px = samplePixels(rgb, vivid === 0 ? 6000 : 60000, seed, alpha);
@@ -83,6 +86,7 @@ const AUTO_K_MAX = 12, AUTO_DISTINCT = 0.06, AUTO_MIN_SHARE = 0.01;
 
 /** How many colours a picture has that a person would tell apart (same steps as choose_k). */
 export function chooseK(rgb, seed = 0, alpha = null) {
+  checkPixels(rgb); checkAlpha(alpha, rgb.length / 3);
   const px = samplePixels(rgb, 6000, seed, alpha), groups = distinct(px);
   let cols, share;
   if (groups.length <= AUTO_K_MAX) {
@@ -123,6 +127,7 @@ export function chooseK(rgb, seed = 0, alpha = null) {
 
 /** 1 near colour, 0 more than tolerance + softness away (CIELAB distance), smooth between. */
 export function colourMask(rgb, colour, tolerance = 15, softness = 10) {
+  checkPixels(rgb); checkColour(colour);
   const lab = rgbToLab(rgb), t = rgbToLab(Float64Array.from(colour)), out = new Float64Array(rgb.length / 3);
   for (let i = 0, p = 0; i < lab.length; i += 3, p++) {
     const d = Math.sqrt((lab[i] - t[0]) ** 2 + (lab[i + 1] - t[1]) ** 2 + (lab[i + 2] - t[2]) ** 2);
@@ -136,6 +141,7 @@ export function colourMask(rgb, colour, tolerance = 15, softness = 10) {
 
 /** Repaint every pixel with its nearest palette colour (measured in Lab). */
 export function posterise(rgb, colours) {
+  checkPixels(rgb); checkColours(colours);
   const pal = rgbToLab(Float64Array.from(colours.flat()));
   const lab = rgbToLab(rgb), out = new Float64Array(rgb.length), k = colours.length;
   for (let i = 0; i < rgb.length; i += 3) {

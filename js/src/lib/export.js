@@ -1,8 +1,12 @@
 // Exporting palettes (same text as export.py).
 import { clip01, roundEven } from "./colour.js";
+import { checkColours, checkWeights } from "./validate.js";
 
 export const to255 = (v) => roundEven(clip01(v) * 255);
-export const toHex = (c) => "#" + c.map((v) => to255(v).toString(16).padStart(2, "0")).join("");
+export const toHex = (c) => {
+  if (!c || c.length !== 3 || !Array.from(c).every(Number.isFinite)) throw new Error(`a colour must be [r, g, b] finite numbers, got ${JSON.stringify(c && Array.from(c))}`);
+  return "#" + Array.from(c, (v) => to255(v).toString(16).padStart(2, "0")).join("");
+};
 
 // JSON as Python's json.dumps writes it (ensure_ascii): every character past ASCII as a \uXXXX escape of its UTF-16
 // code units, so a palette named "café" is the same text from both ports.
@@ -59,14 +63,19 @@ const oneLine = (name) => String(name).replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]
 const escapeXml = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
 
 export function exportPalette(colours, shares, fmt = "hex", name = "palette") {
-  if (!FORMATS[fmt]) throw new Error(`unknown format ${fmt}`);
+  if (typeof fmt !== "string" || !Object.hasOwn(FORMATS, fmt)) throw new Error(`unknown format ${String(fmt)}; one of ${Object.keys(FORMATS).join(", ")}`);
+  checkColours(colours);
+  if (shares != null) checkWeights(shares, colours.length, "shares", { zero: true });
   return FORMATS[fmt](colours, shares ?? colours.map(() => 1 / colours.length), name);   // equal shares when not given, as in Python
 }
 
 /** Adobe Swatch Exchange bytes, as export.to_ase. */
 export function toAse(colours, name = "palette") {
+  checkColours(colours);
   const text = (t) => {
-    const u = [...(t + "\0")].map((ch) => ch.charCodeAt(0));
+    // UTF-16 code units, as ASE stores them (and Python's "utf-16-be"): a character outside the Basic
+    // Multilingual Plane, such as an emoji, is two of them.
+    const s = String(t) + "\0", u = Array.from({ length: s.length }, (_, i) => s.charCodeAt(i));
     const b = new Uint8Array(2 + 2 * u.length), v = new DataView(b.buffer);
     v.setUint16(0, u.length);
     u.forEach((c, i) => v.setUint16(2 + 2 * i, c));

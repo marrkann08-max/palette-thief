@@ -1,5 +1,6 @@
 // Optimal transport between two small weighted sets (as core.transport_plan): exact, by successive shortest paths,
 // or entropy-regularised (Sinkhorn). transfer() uses it to match a picture's clusters to a palette's colours.
+import { checkWeights } from "./validate.js";
 
 function logSumExp(vals) {
   let top = -Infinity;
@@ -76,6 +77,10 @@ function sinkhorn(a, b, cost, reg, tol = 1e-7, maxIter = 5000) {
 export function transportPlan(a, b, cost, { method = "exact", reg = 0.01 } = {}) {
   if (method !== "exact" && method !== "sinkhorn") throw new Error("method must be one of exact, sinkhorn");
   if (!(reg > 0)) throw new Error("reg must be greater than 0");
+  checkWeights(a, a?.length ?? 0, "transportPlan's first masses", { negative: true });
+  checkWeights(b, b?.length ?? 0, "transportPlan's second masses", { negative: true });
+  if (!cost || cost.length !== a.length * b.length) throw new Error(`transportPlan needs a cost for each pair: ${a.length * b.length} numbers, got ${cost?.length}`);
+  for (const c of cost) if (!Number.isFinite(c)) throw new Error("transportPlan needs finite costs (found NaN or infinity)");
   if (method === "sinkhorn") {
     const sa0 = a.reduce((x, y) => x + Math.max(y, 0), 0), sb0 = b.reduce((x, y) => x + Math.max(y, 0), 0);
     return sinkhorn(a.map((v) => Math.max(v, 0) / sa0), b.map((v) => Math.max(v, 0) / sb0), Float64Array.from(cost), reg);

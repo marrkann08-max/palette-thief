@@ -4,6 +4,7 @@ import { labToRgb, rgbToLab, roundEven } from "./colour.js";
 import { kmeans, samplePixels, sqDist } from "./kmeans.js";
 import { distinct } from "./palettes.js";
 import { transportPlan } from "./transport.js";
+import { checkAlpha, checkColours, checkPixels, checkWeights } from "./validate.js";
 import { kernels } from "./wasm.js";
 
 // ---------- edge-aware smoothing (guided filter) ----------
@@ -141,6 +142,8 @@ export function transfer(rgb, h, w, colours,
   if (!(strength >= 0 && strength <= 1)) throw new Error("strength must be between 0 and 1");
   if (!(lightness >= 0 && lightness <= 1)) throw new Error("lightness must be between 0 and 1");
   if (!MATCHES.includes(match)) throw new Error(`match must be one of ${MATCHES.join(", ")}`);
+  checkPixels(rgb, h, w); checkAlpha(alpha, h * w); checkColours(colours);
+  if (shares) checkWeights(shares, colours.length, "shares");
   const k = colours.length, sample = samplePixels(rgb, 6000, seed, alpha);
   const sh = shares ? shares.slice() : new Array(k).fill(1 / k);
   const total = sh.reduce((x, y) => x + y, 0);
