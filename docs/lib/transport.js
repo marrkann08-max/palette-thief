@@ -15,6 +15,11 @@ function logSumExp(vals) {
  * rounded so the rows and columns sum exactly to a and b (Altschuler, Weed and Rigollet 2017). */
 function sinkhorn(a, b, cost, reg, tol = 1e-7, maxIter = 5000) {
   const n = a.length, m = b.length;
+  // Negative costs are shifted by their minimum, as in core._sinkhorn: a constant shift changes no plan's ranking
+  // and keeps eps (measured in the mean cost) positive; a negative eps would maximise the cost instead.
+  let low = 0;
+  for (const c of cost) if (c < low) low = c;
+  if (low < 0) cost = cost.map((c) => c - low);
   let scale = 0;
   for (const c of cost) scale += c;
   scale = scale / cost.length || 1;

@@ -6,8 +6,8 @@ export const toHex = (c) => "#" + c.map((v) => to255(v).toString(16).padStart(2,
 
 export const FORMATS = {
   hex: (cs) => cs.map(toHex).join("\n") + "\n",
-  css: (cs, sh, name) => ":root {\n" + cs.map((c, i) => `  --${name}-${i + 1}: ${toHex(c)};`).join("\n") + "\n}\n",
-  scss: (cs, sh, name) => cs.map((c, i) => `$${name}-${i + 1}: ${toHex(c)};\n`).join(""),
+  css: (cs, sh, name) => ":root {\n" + cs.map((c, i) => `  --${slug(name)}-${i + 1}: ${toHex(c)};`).join("\n") + "\n}\n",
+  scss: (cs, sh, name) => cs.map((c, i) => `$${scssName(name)}-${i + 1}: ${toHex(c)};\n`).join(""),
   tailwind: (cs, sh, name) => JSON.stringify({ [name]: Object.fromEntries(cs.map((c, i) => [String(i + 1), toHex(c)])) }, null, 2) + "\n",
   json: (cs, sh, name) => JSON.stringify({
     name, colours: cs.map((c, i) => ({ hex: toHex(c), rgb: c.map(to255), share: Math.round(sh[i] * 1e4) / 1e4 })),
@@ -21,8 +21,9 @@ export const FORMATS = {
       }])),
     },
   }, null, 2) + "\n",
-  gpl: (cs, sh, name) => ["GIMP Palette", `Name: ${name}`, "Columns: 0", "#",
-    ...cs.map((c) => c.map((v) => String(to255(v)).padStart(3)).join(" ") + "\t" + toHex(c))].join("\n") + "\n",  svg: (cs, sh, name, width = 600, height = 120) => {
+  gpl: (cs, sh, name) => ["GIMP Palette", `Name: ${oneLine(name)}`, "Columns: 0", "#",
+    ...cs.map((c) => c.map((v) => String(to255(v)).padStart(3)).join(" ") + "\t" + toHex(c))].join("\n") + "\n",
+  svg: (cs, sh, name, width = 600, height = 120) => {
     let x = 0;
     const rects = cs.map((c, i) => {
       const w = width * sh[i];
@@ -34,6 +35,17 @@ export const FORMATS = {
       + `  <title>${escapeXml(name)}</title>\n` + rects.join("\n") + "\n</svg>\n";
   },
 };
+
+// As export._slug: a CSS custom-property / SCSS name; any other run of characters becomes one "-".
+const slug = (name) => {
+  const s = String(name).replace(/[^A-Za-z0-9_-]+/g, "-");
+  return /[A-Za-z0-9_]/.test(s) ? s : "palette";
+};
+// A Sass variable name cannot start with a digit (as export._scss).
+const scssName = (name) => { const s = slug(name); return /^[0-9]/.test(s) ? "palette-" + s : s; };
+// As export._one_line: control characters and line breaks become spaces, for one-line headers (GPL's Name:).
+// eslint-disable-next-line no-control-regex
+const oneLine = (name) => String(name).replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, " ").trim();
 
 // As Python's html.escape: the five characters that can break out of XML text or attributes.
 const escapeXml = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");

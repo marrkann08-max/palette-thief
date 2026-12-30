@@ -17,7 +17,7 @@
     "build:wasm": "node build-wasm.mjs",
     "build:docs": "node sync-docs.mjs",
     "bench": "node bench.mjs",
-    "test": "node copy.mjs && node sync-docs.mjs --check && node smoke.mjs && node app.test.mjs && node sw-version.mjs --check && node parity.mjs && node parity.mjs --js && node --test test/async.test.mjs",
+    "test": "node copy.mjs && node sync-docs.mjs --check && node smoke.mjs && node app.test.mjs && node sw-version.mjs --check && node parity.mjs && node parity.mjs --js && node --test test/async.test.mjs test/export-names.test.mjs",
     "sw-version": "node sw-version.mjs"
   },
   "keywords": ["color", "colour", "palette", "color-transfer", "optimal-transport", "cielab", "oklab", "wcag", "contrast", "design-tokens"],
