@@ -608,8 +608,8 @@ def load_frames(source: str | Path, max_side: int | None = None, alpha: bool = F
 
     Returns the frames as float RGB (RGBA with ``alpha=True``) and a dict of what ``save_frames`` needs to write
     them back the same way (frame durations and looping: 0 forever, None once). As every frame is held, their
-    pixels together (after ``max_side``) may not exceed ``limits.max_total_frame_pixels`` (by default twice
-    ``PIL.Image.MAX_IMAGE_PIXELS``, the limit for one picture): a longer animation raises ``OSError``. For long
+    pixels together (after ``max_side``) may not exceed ``limits.max_total_frame_pixels`` (by default
+    100,000,000, about 48 frames of 1080p video): a longer animation raises ``OSError``. For long
     animations, ``iter_frames`` reads one frame at a time instead.
 
     ``limits`` (a ``palette_thief.limits.Limits``; by default those in force) also bounds each frame's pixels,

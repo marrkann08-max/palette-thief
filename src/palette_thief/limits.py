@@ -16,20 +16,24 @@ against the limits in force, before its pixels are allocated where the format al
 The limits (``None`` means no limit):
 
 ``max_pixels`` (default ``"pillow"``)
-    The most pixels (width x height) one picture or one animation frame may have. ``"pillow"`` follows Pillow's
-    own limit, twice ``PIL.Image.MAX_IMAGE_PIXELS`` (178,956,970 pixels unless changed) at the time of reading,
-    so code that sets Pillow's limit keeps working. A number replaces it for this library's reads: above Pillow's
-    limit, Pillow's is raised for the length of the read (and only then; see ``pillow_limit``).
-``max_total_frame_pixels`` (default ``"pillow"``)
-    The most pixels all the frames ``load_frames`` holds may have together, after ``max_side`` shrinks them.
-    ``"pillow"`` is twice ``PIL.Image.MAX_IMAGE_PIXELS``. ``iter_frames`` and ``transfer_animation`` hold one
-    frame at a time and are not bound by it.
-``max_frames`` (default ``None``)
+    The most pixels (width x height) one picture or one animation frame may have. ``"pillow"`` follows
+    ``PIL.Image.MAX_IMAGE_PIXELS`` at the time of reading (89,478,485 pixels unless changed: the size at which
+    Pillow itself warns of a decompression bomb, and above every camera but 100-megapixel medium format), so code
+    that sets Pillow's limit keeps working. Repainting needs about 60 MiB a megapixel, so the default caps a
+    hostile picture at about 5 GiB. A number replaces it for this library's reads: above the size Pillow refuses
+    (twice its limit), Pillow's is raised for the length of the read (and only then; see ``pillow_limit``).
+``max_total_frame_pixels`` (default 100,000,000)
+    The most pixels all the frames ``load_frames`` holds may have together, after ``max_side`` shrinks them:
+    about 2.4 GB of float pixels, or 48 frames of 1080p video. ``"pillow"`` is ``PIL.Image.MAX_IMAGE_PIXELS``.
+    ``iter_frames`` and ``transfer_animation`` hold one frame at a time and are not bound by it, so longer videos
+    go through them (or ``max_side``).
+``max_frames`` (default 10,000)
     The most frames an animation (or pictures a folder of frames) may have, checked before the first is decoded.
+    At 25 frames a second that is over six minutes.
 ``max_profile_bytes`` (default 1 MiB)
     The largest embedded ICC colour profile read. A larger one makes the picture unreadable. (Pillow itself
     stops inflating a PNG's profile at 1 MiB, so for PNGs read through Pillow a larger limit does not help.)
-``max_file_bytes`` (default ``None``)
+``max_file_bytes`` (default 512 MiB)
     The largest picture file read, by its size on disk; file objects are not checked.
 
 A picture over a limit raises ``UnreadableFileError`` (an ``OSError``) naming the file and the limit. The low-level
@@ -62,10 +66,10 @@ class Limits:
     """How much a picture file may ask for. See the module's docs for each field; ``None`` is no limit."""
 
     max_pixels: PixelLimit = PILLOW
-    max_total_frame_pixels: PixelLimit = PILLOW
-    max_frames: int | None = None
+    max_total_frame_pixels: PixelLimit = 100_000_000
+    max_frames: int | None = 10_000
     max_profile_bytes: int | None = 1 << 20
-    max_file_bytes: int | None = None
+    max_file_bytes: int | None = 512 << 20
 
     def __post_init__(self):
         for f in fields(self):
@@ -90,8 +94,7 @@ class Limits:
 def _resolve(value: PixelLimit) -> int | None:
     if value != PILLOW:
         return value   # type: ignore[return-value]
-    base = _pillow_base()
-    return None if base is None else 2 * base
+    return _pillow_base()   # where Pillow warns of a bomb; it refuses only at twice this
 
 
 def _pillow_base() -> int | None:

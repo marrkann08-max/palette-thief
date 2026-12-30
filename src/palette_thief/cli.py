@@ -421,7 +421,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     p.add_argument("--max-pixels", type=_max_pixels, default=None, metavar="N",
                    help="refuse pictures (and animation frames) of more than N pixels; 'none' for no limit "
-                        "(default: twice Pillow's MAX_IMAGE_PIXELS, 178956970)")
+                        "(default: Pillow's MAX_IMAGE_PIXELS, 89478485)")
     sub = p.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     def common(sp):

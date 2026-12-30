@@ -53,13 +53,14 @@ def test_bad_limits_are_refused(field, value):
         Limits(**{field: value})
 
 
-def test_defaults_follow_pillow():
+def test_defaults():
     d = Limits()
     assert d == limits.DEFAULT == limits.current()
-    assert d.max_pixels == d.max_total_frame_pixels == "pillow"
+    assert d.max_pixels == "pillow"
     assert Image.MAX_IMAGE_PIXELS is not None
-    assert d.pixels == d.total_frame_pixels == 2 * Image.MAX_IMAGE_PIXELS
-    assert d.max_profile_bytes == 1 << 20 and d.max_frames is None and d.max_file_bytes is None
+    assert d.pixels == Image.MAX_IMAGE_PIXELS   # where Pillow warns of a bomb, not twice it where Pillow refuses
+    assert d.total_frame_pixels == 100_000_000 and Limits(max_total_frame_pixels="pillow").total_frame_pixels == Image.MAX_IMAGE_PIXELS
+    assert d.max_frames == 10_000 and d.max_file_bytes == 512 << 20 and d.max_profile_bytes == 1 << 20
     assert Limits(max_pixels=None).pixels is None
 
 
@@ -171,7 +172,7 @@ def test_pillow_limit_overlapping_reads_restore_once():
         assert Image.MAX_IMAGE_PIXELS is None
         with limits.pillow_limit(10 * before):
             assert Image.MAX_IMAGE_PIXELS is None
-            assert limits.Limits().pixels == 2 * before   # "pillow" means the owner's setting, not the raised one
+            assert limits.Limits().pixels == before   # "pillow" means the owner's setting, not the raised one
         assert Image.MAX_IMAGE_PIXELS is None
     assert Image.MAX_IMAGE_PIXELS == before
     with limits.pillow_limit(5):   # lower than Pillow's: nothing to change

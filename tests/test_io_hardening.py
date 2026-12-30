@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from palette_thief import frame_info, iter_frames, load_frames, load_image
+from palette_thief import frame_info, iter_frames, limits, load_frames, load_image
 from palette_thief.errors import UnreadableFileError
 from palette_thief.imageio import READ_FORMATS
 
@@ -46,16 +46,16 @@ def _animation(path, frames: int, side: int) -> None:
     images[0].save(path, save_all=True, append_images=images[1:], duration=20, loop=0)
 
 
-def test_load_frames_limits_the_total_but_iter_frames_streams(tmp_path, monkeypatch):
-    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 5_000)   # 10,000 pixels in all
+def test_load_frames_limits_the_total_but_iter_frames_streams(tmp_path):
     path = tmp_path / "long.gif"
-    _animation(path, 4, 64)   # each frame 4,096 pixels: under the limit alone, over it together
-    with pytest.raises(UnreadableFileError, match="iter_frames") as info:
-        load_frames(path)
-    assert str(path) in str(info.value)
-    assert len(list(iter_frames(path))) == 4
-    frames, _ = load_frames(path, max_side=32)   # shrunk frames are what is held
-    assert len(frames) == 4
+    _animation(path, 4, 64)   # each frame 4,096 pixels: 16,384 together
+    with limits.using(max_total_frame_pixels=10_000):
+        with pytest.raises(UnreadableFileError, match="iter_frames") as info:
+            load_frames(path)
+        assert str(path) in str(info.value)
+        assert len(list(iter_frames(path))) == 4
+        frames, _ = load_frames(path, max_side=32)   # shrunk frames are what is held
+        assert len(frames) == 4
 
 
 def test_an_8bit_png_profile_bomb_is_an_unreadable_file_naming_it(tmp_path):

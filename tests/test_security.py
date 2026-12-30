@@ -25,7 +25,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from palette_thief import cli, frame_info, iter_frames, load_frames, load_image
+from palette_thief import cli, frame_info, iter_frames, limits, load_frames, load_image
 from palette_thief.icc import display_p3_profile, matrix_profile
 from palette_thief.rawio import _PNG_SIGNATURE, _chunk, read_hdr, read_png, write_png16
 
@@ -225,9 +225,12 @@ def _write(tmp_path: Path, name: str, data: bytes) -> str:
 
 @pytest.fixture
 def small_pixel_limit(monkeypatch):
-    """Pillow's bomb limit lowered to 50,000 pixels (pictures over twice that are refused), so a bomb can be
-    modelled with a file of a few kilobytes and a refusal tested without risking gigabytes."""
+    """Pillow's bomb limit (which the library's max_pixels follows) lowered to 50,000 pixels, and all of an
+    animation's frames to 100,000, so a bomb can be modelled with a file of a few kilobytes and a refusal tested
+    without risking gigabytes."""
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 50_000)
+    with limits.using(max_total_frame_pixels=100_000):
+        yield
 
 
 # ---------- PNG ----------

@@ -27,8 +27,8 @@ _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 def _check_size(w: int, h: int, limits: Limits | None = None) -> None:
-    """Refuse pictures with more pixels than ``limits.max_pixels`` allows (by default as many as Pillow would open,
-    twice ``Image.MAX_IMAGE_PIXELS``) before allocating them."""
+    """Refuse pictures with more pixels than ``limits.max_pixels`` allows (by default ``Image.MAX_IMAGE_PIXELS``,
+    where Pillow warns of a decompression bomb) before allocating them."""
     from PIL import Image
 
     limit = resolve(limits).pixels

@@ -58,14 +58,14 @@
      "name": "max_total_frame_pixels",
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": {
-      "value": "'pillow'"
+      "value": "100000000"
      }
     },
     {
      "name": "max_frames",
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": {
-      "value": "None"
+      "value": "10000"
      }
     },
     {
@@ -79,7 +79,7 @@
      "name": "max_file_bytes",
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": {
-      "value": "None"
+      "value": "536870912"
      }
     }
    ],
