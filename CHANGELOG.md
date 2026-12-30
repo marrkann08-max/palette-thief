@@ -119,6 +119,8 @@ Everything since 0.1.0. It will be released as 0.2.0. Breaking changes are liste
 
 ### Changed
 
+- Reading untrusted pictures is bounded more tightly by default: a picture may have as many pixels as Pillow's `MAX_IMAGE_PIXELS` (about 89 megapixels, where Pillow warns of a decompression bomb) rather than twice that, `load_frames` may hold 100 million pixels in all, an animation may have 10,000 frames and a file 512 MiB. Each is one argument to raise (`limits.Limits`, `--max-pixels`).
+- The README is half as long; the full command-line reference, every Python topic, the JavaScript worker API and the Action's options moved to [docs/GUIDE.md](docs/GUIDE.md), and the results table to [BENCHMARKS.md](BENCHMARKS.md#headline).
 - **`transfer` uses optimal transport and moves lightness only halfway by default**, so results differ from 0.1. Its colours are much closer to the source's while more of the picture's structure is kept (see the README's results). For 0.1's look, use `match="rank", lightness=1`.
 - `transfer` smooths its colour shifts with a fast guided filter, so it no longer amplifies grain: 0.96x the original's on average instead of 1.61x (worst case 1.26x instead of 3.01x) on the drawn scenes.
 - `transfer` maps colours a screen can't show into the gamut instead of clipping each channel (`gamut="clip"` for 0.1's behaviour).
@@ -139,6 +141,8 @@ Everything since 0.1.0. It will be released as 0.2.0. Breaking changes are liste
 
 ### Fixed
 
+- The browser app saves pictures on phones: the download's file was thrown away a second after the tap, before Safari's download question could be answered, and a download that starts once a long repaint is done can be refused. The finished picture now also stays on offer as a Save link and, where the browser can share files, a Share button.
+- In the browsers built into Instagram, Facebook, TikTok and other apps, which download no files, the app says so (with how to open the page in a real browser) and offers the repainted picture to press and hold instead of starting a download that would fail or replace the page.
 - Malformed palette and plan files always raise `InvalidPaletteError` or `PlanFormatError`, never a bare `ValueError`, `TypeError`, `OverflowError` or `RecursionError` (ragged colour lists, huge integers, numbered keys like "²", deeply nested JSON; found by fuzzing). Reading CSS and SCSS custom properties is now linear in the file's size, where some inputs took quadratic time.
 - `transfer` and `posterise` give the same bytes on any number of `threads=` on every platform: their colour maths no longer goes through BLAS, which rounded differently when called from worker threads (a few pixels took a neighbouring palette colour on ARM64 with NumPy 2.2) and has hung under such calls. No slower.
 - A `Palette` from a dict whose `space` is a list or an object raises `InvalidOptionError` instead of a `TypeError` (found by fuzzing).
