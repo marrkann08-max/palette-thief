@@ -1523,8 +1523,9 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
 
     ``threads`` repaints the full-size picture in bands on that many threads
     (``None``: one per CPU, up to 8). The result is the same, bit for bit, as
-    on one thread; each thread holds one band of work (about 30 MB, more for
-    a large ``k`` with ``smooth=False``) in memory at once.
+    on one thread. Each extra thread holds one more band of work in memory:
+    about 16 MB, or about 4 MB per cluster with ``smooth=False`` (190 MB more
+    a thread at ``k=48``).
     """
     if gamut not in _TRANSFER_GAMUTS:
         raise InvalidOptionError("gamut must be 'map', 'clip' or 'p3'")
