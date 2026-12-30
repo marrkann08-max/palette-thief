@@ -166,7 +166,7 @@ def load_image(source: str | Path, max_side: int | None = None, alpha: bool = Fa
             img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
         arr = np.asarray(img, dtype=float) / 255
         return WideImage(arr) if wide else arr
-    precise = _load_precise(source, max_side, alpha, wide, adaptation, (tone_map, exposure, white))
+    precise = _load_precise(source, max_side, alpha, wide, adaptation, (tone_map, exposure, white), strict)
     if precise is not None:
         return precise
     grey16 = None
@@ -201,7 +201,7 @@ def load_image(source: str | Path, max_side: int | None = None, alpha: bool = Fa
             img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
         arr = np.asarray(img, dtype=float) / 255
     if profile is not None and not profile.is_srgb():
-        arr = np.concatenate([profile.to_srgb(arr[..., :3]), arr[..., 3:]], -1)
+        arr = np.concatenate([_apply_profile(profile, arr[..., :3], source, strict, 5), arr[..., 3:]], -1)
     if not wide:
         return arr if profile is None else np.clip(arr, 0, 1)
     return WideImage(np.clip(arr, *_RANGE))
@@ -271,8 +271,19 @@ def _resize(arr: np.ndarray, max_side: int | None) -> np.ndarray:
     return np.stack(chans, -1).astype(float)
 
 
+def _apply_profile(profile, rgb: np.ndarray, source, strict: bool, stacklevel: int) -> np.ndarray:
+    """``rgb`` converted to sRGB with a matrix/TRC profile; if that gives NaN or infinite values (a profile that
+    parses but is nonsense), the profile is ignored like any unusable one: a warning, or with ``strict`` an error."""
+    out = profile.to_srgb(rgb)
+    if np.isfinite(out).all():
+        return out
+    fallback(f"{source}: its colour profile turns some colours into NaN or infinite values, so it is ignored and the "
+             "colours are taken as sRGB", strict, stacklevel)
+    return rgb
+
+
 def _load_precise(source, max_side, alpha: bool, wide: bool, adaptation: str = "bradford",
-                  tone: tuple = ("reinhard", 0.0, None)) -> np.ndarray | None:
+                  tone: tuple = ("reinhard", 0.0, None), strict: bool = False) -> np.ndarray | None:
     """16-bit PNGs and Radiance HDR pictures, read without Pillow's 8-bit limit; ``None`` for other files.
     ``tone`` is (operator, exposure, white) for ``tone_map``."""
     try:
@@ -309,7 +320,9 @@ def _load_precise(source, max_side, alpha: bool, wide: bool, adaptation: str = "
         if profile is None:
             return None   # a profile only LittleCMS can apply: Pillow's path, in 8 bits
         if not profile.is_srgb():
-            rgb = profile.to_srgb(rgb)
+            rgb = _apply_profile(profile, rgb, source, strict, 6)
+    if not np.isfinite(rgb).all():
+        raise UnreadableFileError(f"could not read {source}: it decodes to NaN or infinite pixels")
     arr = np.concatenate([rgb, a[..., None]], -1) if alpha and a is not None else rgb
     arr = _resize(_orient(arr, orientation), max_side)
     if wide:

@@ -86,3 +86,35 @@ def test_hdr_exposures_that_are_ignored_leave_the_picture_as_without_them():
     plain = read_hdr(b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe" + body)
     assert np.array_equal(read_hdr(b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\nEXPOSURE=0" + body), plain)
     assert np.allclose(read_hdr(b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\nEXPOSURE=2\nEXPOSURE=0" + body), plain / 2)
+
+
+def _with_gamma(profile: bytes, gamma: float) -> bytes:
+    import struct
+
+    p = bytearray(profile)
+    (count,) = struct.unpack_from(">I", p, 128)
+    for i in range(count):
+        sig, off, _ = struct.unpack_from(">4sII", p, 132 + 12 * i)
+        if sig == b"rTRC":
+            struct.pack_into(">4sxxxxHxxi", p, off, b"para", 0, round(gamma * 65536))
+    return bytes(p)
+
+
+@pytest.mark.parametrize("gamma", [-1.0, 0.0])
+def test_a_tone_curve_without_a_positive_gamma_makes_the_profile_unusable(tmp_path, gamma):
+    import warnings
+
+    from palette_thief.icc import display_p3_profile, matrix_profile
+    from palette_thief.rawio import write_png16
+    from palette_thief.warnings import PaletteThiefWarning, StrictModeError
+
+    profile = _with_gamma(display_p3_profile(), gamma)
+    assert matrix_profile(profile) is None
+    path = tmp_path / "gamma.png"
+    path.write_bytes(write_png16(np.random.default_rng(0).random((4, 4, 3)), profile))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PaletteThiefWarning)
+        assert np.isfinite(load_image(path)).all()
+        assert np.isfinite(load_image(path, wide=True)).all()
+    with pytest.raises(StrictModeError):
+        load_image(path, strict=True)

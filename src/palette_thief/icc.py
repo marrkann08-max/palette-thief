@@ -86,6 +86,8 @@ class _Curve:
                 self.params, self.table = (1.0,), None
             elif n == 1:
                 (g,) = struct.unpack_from(">H", data, offset + 12)
+                if g == 0:
+                    raise ValueError("a tone curve has a gamma of 0")
                 self.params, self.table = (g / 256,), None
             else:
                 self.table = np.array(struct.unpack_from(f">{n}H", data, offset + 12), dtype=float) / 65535
@@ -97,6 +99,10 @@ class _Curve:
                 raise ValueError(f"unknown parametric curve type {fn}")
             p = _s15(data, offset + 12, count)
             g, a, b, c, d, e, f = (list(p) + [0.0] * 7)[:7]
+            if not g > 0:   # Y = X^g with g <= 0 is infinite (or undefined) at black
+                raise ValueError(f"a tone curve has a gamma of {g}, not a positive number")
+            if fn in (1, 2) and a == 0:
+                raise ValueError("a tone curve's threshold -b/a divides by zero")
             if fn == 0:
                 self.params = (g,)
             elif fn == 1:     # Y = (aX + b)^g for X >= -b/a, else 0

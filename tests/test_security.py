@@ -366,8 +366,6 @@ def test_broken_colour_profiles_are_ignored_or_refused(tmp_path, kind):
     clean_or_refused(lambda: load_image(path8, wide=True), memory=8 * MB)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: a matrix/TRC profile whose tone curve has a negative gamma makes "
-                                       "load_image return NaN pixels for a 16-bit PNG (icc._Curve accepts any gamma)")
 def test_a_tone_curve_with_negative_gamma_cannot_make_pixels_nan(tmp_path):
     path = _write(tmp_path, "gamma.png", write_png16(_picture16(), broken_profile("negative-gamma")))
     clean_or_refused(lambda: load_image(path))
@@ -459,15 +457,8 @@ def _open_everything(path: str) -> None:
     clean_or_refused(lambda: sum(1 for _ in iter_frames(path)), seconds=10)
 
 
-_KNOWN_BAD = {   # corpus files that trip a bug reported above (their own tests are strict xfails)
-    "hdr-exposure-zero.hdr", "png16-icc-negative-gamma.png", "gbr-huge-header.bin",
-}
-
-
 @pytest.mark.parametrize("name", sorted(p.name for p in _corpus()))
 def test_every_corpus_file_is_read_or_refused_cleanly(tmp_path, name):
-    if name in _KNOWN_BAD:
-        pytest.skip("covered by a strict xfail above")
     _open_everything(str(CORPUS / name))
 
 
@@ -478,7 +469,7 @@ def test_the_corpus_is_complete_and_small():
 
 
 def _seeds() -> dict[str, bytes]:
-    return {p.name: p.read_bytes() for p in sorted(_corpus()) if p.name not in _KNOWN_BAD}
+    return {p.name: p.read_bytes() for p in sorted(_corpus())}
 
 
 SEEDS = _seeds()
