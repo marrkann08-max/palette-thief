@@ -347,6 +347,19 @@ def _with_alpha(rgb: np.ndarray, alpha: np.ndarray | None) -> np.ndarray:
     return rgb if alpha is None else np.concatenate([rgb, alpha[..., None]], -1)
 
 
+def _output(shape: tuple, alpha: np.ndarray | None, dtype: np.dtype | type = np.float64) -> tuple[np.ndarray, np.ndarray]:
+    """An empty result for an (h, w, 3) picture and a (h * w, 3) view of its colours to fill.
+
+    With ``alpha`` the result is (h, w, 4) with alpha already in place, so the colours are written straight into
+    it rather than joined to the alpha afterwards, which would hold two full-size results at once."""
+    if alpha is None:
+        out = np.empty(shape, dtype=dtype)
+        return out, out.reshape(-1, 3)
+    full = np.empty(shape[:-1] + (4,), dtype=np.result_type(dtype, alpha))
+    full[..., 3] = alpha
+    return full, full.reshape(-1, 4)[:, :3]
+
+
 def _check_image(img: np.ndarray) -> np.ndarray:
     return _as_image(img)[0]
 
@@ -550,17 +563,21 @@ def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None) -
             band = max(1, _CHUNK // (4 * w))
             for y in range(0, h, band):
                 idx[y:y + band] = _dither.ordered(rgb_to_lab(rgb[y:y + band]), pal, dither, slice(y, min(h, y + band)))
-        return _with_alpha(colours[idx], alpha)
+        full, res = _output(rgb.shape, alpha, colours.dtype)
+        idx = idx.reshape(-1)
+        for i in range(0, len(idx), _CHUNK):
+            res[i:i + _CHUNK] = colours[idx[i:i + _CHUNK]]
+        return full
     # Nearest colour by |x - c|^2 = |x|^2 - 2 x.c + |c|^2; |x|^2 is the same for every c, so one
     # small matrix product per chunk finds it. In float32, like transfer's full-size pass: a pixel
     # can only change where two palette colours are equally close to within about 1e-5.
     pal = rgb_to_lab(colours).astype(np.float32)
     weights, bias = -2 * pal.T, (pal * pal).sum(1)
     flat = rgb.reshape(-1, 3)
-    idx = np.empty(len(flat), dtype=np.intp)
-    for i in range(0, len(flat), _CHUNK):
-        idx[i:i + _CHUNK] = (rgb_to_lab(flat[i:i + _CHUNK].astype(np.float32)) @ weights + bias).argmin(1)
-    return _with_alpha(colours[idx].reshape(rgb.shape), alpha)
+    full, res = _output(rgb.shape, alpha, colours.dtype)
+    for i in range(0, len(flat), _CHUNK):   # each chunk's colours go straight into the result: no full-size index
+        res[i:i + _CHUNK] = colours[(rgb_to_lab(flat[i:i + _CHUNK].astype(np.float32)) @ weights + bias).argmin(1)]
+    return full
 
 
 def _check_colours(colours) -> np.ndarray:
@@ -1063,10 +1080,11 @@ class TransferPlan:
         target, alpha = _as_image(img)
         h, w = target.shape[:2]
         m = None if mask is None else _check_mask(mask, h, w)
-        out = np.empty_like(target)
+        full, res = _output(target.shape, alpha, target.dtype)
+        out = res.reshape(h, w, 3)
 
         if not smooth or min(h, w) < 8:
-            flat, res = target.reshape(-1, 3), out.reshape(-1, 3)
+            flat = target.reshape(-1, 3)
             mflat = None if m is None else m.reshape(-1, 1)
             for i in range(0, len(flat), _CHUNK):
                 lab = rgb_to_lab(flat[i:i + _CHUNK])
@@ -1075,7 +1093,8 @@ class TransferPlan:
                 if mflat is not None:
                     off *= mflat[i:i + _CHUNK]
                 res[i:i + _CHUNK] = _from_lab(lab + off, gamut)
-            return _result(_keep_unmasked(out, target, m), alpha, gamut)
+            _keep_unmasked(out, target, m)
+            return _result(full, None, gamut)
 
         s = max(1, -(-max(h, w) // _GUIDE_SIDE))
         small = rgb_to_lab(_shrink(target, s))
@@ -1100,7 +1119,8 @@ class TransferPlan:
                 off *= m[y:y1, :, None]
             lab += off
             out[y:y1] = _from_lab(lab, gamut)
-        return _result(_keep_unmasked(out, target, m), alpha, gamut)
+        _keep_unmasked(out, target, m)
+        return _result(full, None, gamut)
 
 
 def _keep_unmasked(out: np.ndarray, target: np.ndarray, m: np.ndarray | None) -> np.ndarray:

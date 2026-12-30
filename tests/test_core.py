@@ -94,3 +94,16 @@ def test_chunked_processing_matches_one_pass(monkeypatch):
     monkeypatch.setattr(core, "_CHUNK", 997)
     np.testing.assert_allclose(transfer(tgt, colours), whole_t)
     np.testing.assert_array_equal(posterise(tgt, colours), whole_p)
+
+
+def test_rgba_results_keep_alpha_exactly():
+    rng = np.random.default_rng(3)
+    img = np.concatenate([SCENES["forest"](), rng.random(SCENES["forest"]().shape[:2] + (1,))], -1)
+    colours, _ = palette(SCENES["sunset"](), 5)
+    for out in (transfer(img, colours), transfer(img, colours, smooth=False), posterise(img, colours),
+                posterise(img, colours, "floyd-steinberg")):
+        assert out.shape == img.shape and out.dtype == np.float64 and out.flags.c_contiguous
+        np.testing.assert_array_equal(out[..., 3], img[..., 3])
+    plan = core.plan_transfer(img, colours)   # the same plan for both: one with alpha samples only opaque pixels
+    for smooth in (True, False):
+        np.testing.assert_array_equal(plan.apply(img, smooth=smooth)[..., :3], plan.apply(img[..., :3], smooth=smooth))
