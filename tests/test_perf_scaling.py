@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from palette_thief import palette, transfer, transfer_animation
+from palette_thief import palette, posterise, transfer, transfer_animation
 from palette_thief.scenes import SCENES
 
 pytestmark = pytest.mark.perf
@@ -19,6 +19,12 @@ pytestmark = pytest.mark.perf
 # 1.45x (the float64 result alone is 1x, the rest is the shrunk copy, the stretched filter coefficients and one band
 # of work); a change that keeps a second full-size array alive would push it past 2.4x.
 TRANSFER_4K_RATIO = 1.75
+# The same for a picture with alpha, as a multiple of the RGBA input: measured at 1.34x, since the colours are written
+# straight into the RGBA result. Joining alpha to a finished RGB result afterwards (1.93x) would fail it.
+TRANSFER_RGBA_4K_RATIO = 1.55
+# posterise at 4K: measured at 1.09x (the result, and one chunk of work). A full-size index of 8 bytes a pixel (1.33x)
+# would fail it.
+POSTERISE_4K_RATIO = 1.25
 
 
 def traced_peak(fn) -> float:
@@ -53,6 +59,25 @@ def test_transfer_at_4k_peaks_at_a_small_multiple_of_the_picture(colours):
     ratio = peak / img.nbytes
     print(f"transfer at 4K: {peak / 2**20:.0f} MiB traced, {ratio:.2f}x the picture")
     assert ratio < TRANSFER_4K_RATIO, f"transfer at 4K peaked at {ratio:.2f}x the picture (limit {TRANSFER_4K_RATIO}x)"
+
+
+def test_transfer_with_alpha_at_4k_writes_one_result(colours):
+    rgb = scene("sunset", 2160, 3840)
+    img = np.concatenate([rgb, np.where(np.arange(3840) < 960, 0.0, 1.0)[None, :, None].repeat(2160, 0)], -1)
+    del rgb
+    c, sh = colours
+    peak = traced_peak(lambda: transfer(img, c, source_shares=sh))
+    ratio = peak / img.nbytes
+    print(f"transfer RGBA at 4K: {peak / 2**20:.0f} MiB traced, {ratio:.2f}x the picture")
+    assert ratio < TRANSFER_RGBA_4K_RATIO, f"transfer RGBA at 4K peaked at {ratio:.2f}x the picture (limit {TRANSFER_RGBA_4K_RATIO}x)"
+
+
+def test_posterise_at_4k_keeps_no_full_size_index(colours):
+    img = scene("sunset", 2160, 3840)
+    peak = traced_peak(lambda: posterise(img, colours[0]))
+    ratio = peak / img.nbytes
+    print(f"posterise at 4K: {peak / 2**20:.0f} MiB traced, {ratio:.2f}x the picture")
+    assert ratio < POSTERISE_4K_RATIO, f"posterise at 4K peaked at {ratio:.2f}x the picture (limit {POSTERISE_4K_RATIO}x)"
 
 
 def _gif(path, frames: int, h: int = 72, w: int = 128):

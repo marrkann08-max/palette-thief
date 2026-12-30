@@ -539,6 +539,13 @@
       "default": {
        "value": "None"
       }
+     },
+     {
+      "name": "threads",
+      "kind": "POSITIONAL_OR_KEYWORD",
+      "default": {
+       "value": "1"
+      }
      }
     ],
     "fit": [
@@ -1565,6 +1572,13 @@
      "default": {
       "value": "None"
      }
+    },
+    {
+     "name": "threads",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1"
+     }
     }
    ]
   },
@@ -1991,6 +2005,13 @@
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": {
       "value": "0.8"
+     }
+    },
+    {
+     "name": "threads",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1"
      }
     }
    ]
