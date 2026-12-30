@@ -98,3 +98,22 @@ def test_iterator_plans_need_the_count(colours):
     from_iterator = plan_transfer(iter(frames), cols, source_shares=shares, count=3)
     np.testing.assert_array_equal(from_list.centres, from_iterator.centres)
     np.testing.assert_array_equal(from_list.shifts, from_iterator.shifts)
+
+
+def test_a_folder_of_frames_is_left_as_it_was_when_writing_fails_part_way(tmp_path):
+    from palette_thief import save_frames
+    out = tmp_path / "frames"
+    save_frames([np.full((4, 4, 3), 0.2)] * 3, out)          # an earlier run's frames
+    before = {p.name: p.read_bytes() for p in out.iterdir()}
+
+    def frames():
+        yield np.full((4, 4, 3), 0.9)
+        yield np.full((4, 4, 3), 0.9)
+        raise OSError("the disk is full")                    # the third frame never arrives
+
+    with pytest.raises(OSError, match="disk is full"):
+        save_frames(frames(), out, {"count": 3})
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == before   # not half-replaced
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["frames"]    # and no staging folder left behind
+    save_frames(frames_ok := [np.full((4, 4, 3), 0.9)] * 3, out)
+    assert len(list(out.iterdir())) == len(frames_ok)

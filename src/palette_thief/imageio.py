@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import os
 import re
+import shutil
 import struct
 import tempfile
 import zlib
@@ -689,11 +690,46 @@ def save_frames(frames: Iterable[np.ndarray], target: str | Path, info: dict | N
         with _atomic(path) as tmp:
             first.save(tmp, format=_format_for(suffix), save_all=True, append_images=rest, duration=durations, **extra)
         return
+    # Every frame goes to a hidden folder beside the target first, and they are moved in only once all of them are
+    # written: an error part-way (a damaged frame, a full disk) leaves the target as it was, not half-replaced.
     path.mkdir(parents=True, exist_ok=True)
-    width = max(4, len(str(count)))
-    for i, img in enumerate(images, 1):
-        with _atomic(path / f"frame-{i:0{width}d}.png") as tmp:
-            img.save(tmp, format="PNG")
+    try:
+        staging = Path(tempfile.mkdtemp(prefix=f".{path.name}.", suffix=".part", dir=path.parent if str(path.parent) else "."))
+    except OSError as e:
+        raise _naming(e, path) from e
+    try:
+        written = []
+        for i, img in enumerate(images, 1):
+            final = _frame_path(path, i, count)
+            img.save(staging / final.name, format="PNG")
+            written.append(final)
+        for final in written:
+            try:
+                os.replace(staging / final.name, final)
+            except OSError as e:
+                raise _naming(e, final) from e
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def _frame_path(folder: Path, i: int, count: int) -> Path:
+    """The name ``save_frames`` gives frame ``i`` (from 1) of ``count`` in a folder."""
+    return Path(folder) / f"frame-{i:0{max(4, len(str(count)))}d}.png"
+
+
+def output_files(target: str | Path, count: int) -> list[Path]:
+    """Every file ``save_frames`` (and so ``transfer_animation``) writes for ``count`` frames at ``target``: the
+    animation itself, or the numbered frames in a folder. For checking them before anything is written."""
+    path = Path(target)
+    if path.suffix.lower() in (".gif", ".webp", ".png"):
+        return [path]
+    return [_frame_path(path, i, count) for i in range(1, count + 1)]
+
+
+def input_files(source: str | Path) -> list[Path]:
+    """The files read for ``source``: the file itself, or a folder's frames."""
+    path = Path(source)
+    return _frame_files(path) if path.is_dir() else [path]
 
 
 def transfer_animation(source: str | Path, target: str | Path, source_colours, source_shares=None, max_side: int | None = None,
