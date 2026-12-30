@@ -84,7 +84,7 @@ changes only that package's copy of the name.
 | --- | --- |
 | `tests/` | The Python tests, the shared fixture file (`fixtures/parity.json`), the API snapshot (`api/snapshot.json`), the Node runner the Python tests call (`web/run.mjs`), hostile files for the security tests (`corpus/`) and browser end-to-end tests (`e2e/`). |
 | `tools/` | `make_fixtures.py` (writes the parity fixtures), `api_snapshot.py` (records and compares the public API), `mutate.py` (mutation testing), and the scripts for the logo and video. |
-| `benchmarks/` | The photo benchmark (`photos.py`, which writes the tables in BENCHMARKS.md and README.md), the baselines, the paired statistics, the performance comparison (`perf_compare.py`), and the scaling benchmark (`scaling.py`, 1080p to 8K and long animations). |
+| `benchmarks/` | The photo benchmark (`photos.py`, which writes the tables in BENCHMARKS.md and README.md), the side-by-side figure of every method (`comparison.py`, assets/comparison.jpg), the baselines, the paired statistics, the performance comparison (`perf_compare.py`), and the scaling benchmark (`scaling.py`, 1080p to 8K and long animations). |
 
 ## Data flow
 
