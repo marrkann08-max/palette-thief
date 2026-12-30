@@ -9,7 +9,9 @@ Every image here is a float array of shape (height, width, 3) with values in [0,
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 
@@ -984,6 +986,52 @@ class TransferPlan:
     centres: np.ndarray   # (n, 3) the target's colour clusters, in CIELAB; (n, 5) with their place when spatial
     shifts: np.ndarray    # (n, 3) each cluster's offset in CIELAB, already scaled by strength and lightness
     spatial: float = 0.0  # how much a pixel's place counts against its colour in choosing its clusters
+    # the plan_transfer options it was made with (k, seed, strength, match, lightness, spatial, strictness, fraction),
+    # when known; recorded in saved plans, and not part of what makes two plans equal
+    options: Mapping | None = field(default=None, compare=False, repr=False)
+
+    def to_dict(self) -> dict:
+        """The plan as plain JSON-ready values: ``plans.plan_to_dict``."""
+        from .plans import plan_to_dict
+
+        return plan_to_dict(self)
+
+    def save(self, path: str | Path) -> Path:
+        """Write the plan to ``path`` as JSON (``plans.save_plan``); ``TransferPlan.load`` reads it back exactly."""
+        from .plans import save_plan
+
+        return save_plan(self, path)
+
+    @classmethod
+    def from_dict(cls, d: Mapping) -> TransferPlan:
+        """The plan ``to_dict`` wrote (or its JSON, parsed), checked: ``plans.plan_from_dict``."""
+        from .plans import plan_from_dict
+
+        return cls._from_file(plan_from_dict(d))
+
+    @classmethod
+    def load(cls, path: str | Path) -> TransferPlan:
+        """Read a plan ``save`` (or ``plans.save_plan``) wrote. ``apply`` repaints exactly as the saved plan did."""
+        from .plans import load_plan
+
+        return cls._from_file(load_plan(path))
+
+    @classmethod
+    def _from_file(cls, f) -> TransferPlan:
+        return cls(f.centres, f.shifts, f.spatial, f.options)
+
+    @classmethod
+    def fit(cls, target, source_colours, **options) -> TransferPlan:
+        """``plan_transfer(target, source_colours, **options)``. ``source_colours`` can also be a ``Palette``,
+        whose shares are then used."""
+        from .api import Palette
+
+        if isinstance(source_colours, Palette):
+            if options.get("source_shares") is not None:
+                raise InvalidOptionError("a Palette brings its own shares; use palette.with_shares(...) to change them")
+            options = {**options, "source_shares": source_colours.shares}
+            source_colours = source_colours.colours
+        return plan_transfer(target, source_colours, **options)
 
     def shift_of(self, lab: np.ndarray, xy: np.ndarray | None = None) -> np.ndarray:
         """Each Lab colour's offset: a soft blend of the offsets of the clusters nearest to it.
@@ -1258,7 +1306,9 @@ def _plan_from_sample(sample: np.ndarray, thumbs: list | None, source_colours, k
         centres = np.concatenate([centres, np.full((1, 2), 50.0 * spatial)], 1)
     scale = np.array([lightness, 1.0, 1.0]) * strength
     shift = _cluster_shifts(centres[:, :3], mass, rgb_to_lab(source_colours), shares, match, strictness, fraction) * scale
-    return TransferPlan(centres, shift, spatial)
+    options = {"k": int(k), "seed": int(seed), "strength": float(strength), "match": match, "lightness": float(lightness),
+               "spatial": float(spatial), "strictness": float(strictness), "fraction": float(fraction)}
+    return TransferPlan(centres, shift, spatial, options)
 
 
 def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = None, seed: int = 0,
