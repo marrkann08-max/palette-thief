@@ -265,6 +265,31 @@ def test_16bit_png_with_trailing_data_beyond_the_picture_reads_only_the_picture(
     assert not isinstance(out, BaseException) and out.shape == (2, 2, 3)
 
 
+@pytest.mark.parametrize("depth", [8, 16])
+def test_png_whose_data_chunk_claims_more_than_the_file_holds_allocates_little(tmp_path, depth):
+    # A few hundred bytes whose data chunk's length field says 1.5 GB: Pillow skips the rest of the chunk with one
+    # read of that length, which must not set aside 1.5 GB (found by the mutated corpus test).
+    body = zlib.compress((b"\0" + b"\x10" * (3 * depth // 8 * 5)) * 6)
+    good = png(5, 6, depth, 2, body)
+    at = good.index(b"IDAT") - 4
+    lying = good[:at] + struct.pack(">I", 1_500_000_000) + good[at + 4:]
+    path = _write(tmp_path, "lying-idat.png", lying)
+    for fn in (lambda: load_image(path), lambda: sum(1 for _ in iter_frames(path)), lambda: frame_info(path)):
+        clean_or_refused(fn, memory=8 * MB)
+
+
+def test_a_picture_file_is_closed_once_read(tmp_path):
+    # Files are opened through the package's own reader; the image still owns the file and closes it, so (on
+    # Windows, where an open file can't be deleted) it can be removed straight after.
+    path = tmp_path / "small.png"
+    Image.new("RGB", (4, 3), (200, 10, 10)).save(path)
+    load_image(path)
+    sum(1 for _ in iter_frames(path))
+    frame_info(path)
+    load_frames(path)
+    os.remove(path)
+
+
 def test_8bit_png_colour_profile_bomb_is_refused(tmp_path):
     path = _write(tmp_path, "icc8.png", png(4, 1, 8, 2, zlib.compress(b"\0" * 13), iccp(b"\0" * (64 << 20))))
     refused(lambda: load_image(path))

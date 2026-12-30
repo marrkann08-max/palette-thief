@@ -64,6 +64,19 @@ def _missing(e: FileNotFoundError) -> MissingFileError:
 READ_FORMATS = ("PNG", "JPEG", "GIF", "WEBP", "TIFF", "BMP")
 
 
+class _FileReader(io.FileIO):
+    """A file that never reads past its end in one call. Pillow skips the rest of a PNG data chunk with one
+    ``read(length)``, where the length comes from the file; Python sets aside that many bytes before finding
+    the file is shorter, so a few hundred bytes claiming a 2 GB chunk would allocate 2 GB."""
+
+    def read(self, size: int | None = -1) -> bytes:
+        if size is not None and size > 0:
+            size = min(size, max(0, os.fstat(self.fileno()).st_size - self.tell()))
+            if size == 0:
+                return b""
+        return super().read(size)
+
+
 def _open(source, name=None, lim: Limits | None = None) -> Image.Image:
     """``Image.open`` limited to ``READ_FORMATS``; a file in any other format, or one Pillow refuses with a
     ``ValueError`` as it reads the header (such as a colour profile that inflates past its limit), raises
@@ -73,7 +86,16 @@ def _open(source, name=None, lim: Limits | None = None) -> Image.Image:
     lim = resolve(lim)
     _check_file(source, name, lim)
     try:
-        img = Image.open(source, formats=READ_FORMATS)
+        if isinstance(source, (str, os.PathLike)):
+            fp = _FileReader(source)
+            try:
+                img = Image.open(fp, formats=READ_FORMATS)
+            except BaseException:
+                fp.close()
+                raise
+            img._exclusive_fp = True   # the image owns the file and closes it, as when Pillow opens the path itself
+        else:
+            img = Image.open(source, formats=READ_FORMATS)
     except UnidentifiedImageError as e:
         raise UnreadableFileError(f"could not read {name}: not a picture in a supported format ({', '.join(READ_FORMATS)})") from e
     except ValueError as e:
