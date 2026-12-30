@@ -310,6 +310,10 @@ Turn a brand image into design tokens in any workflow:
 
 The [technical report](https://github.com/marrkann08-max/palette-thief/blob/main/docs/REPORT.md) has the equations, complexity, verification and limitations of every step; [ARCHITECTURE.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/ARCHITECTURE.md) maps the modules and how the Python and JavaScript ports are kept in step.
 
+- [COMPATIBILITY.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/COMPATIBILITY.md): every Python and JavaScript function side by side, and where their answers differ.
+- [GUARANTEES.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/GUARANTEES.md): what the library promises, the test behind each promise, its tolerances and known limits.
+- [RELEASING.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/RELEASING.md): how releases are built, signed, published, verified and rolled back.
+
 ## Results
 
 The short version. [BENCHMARKS.md](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md) has every table, method and confidence interval, and the
