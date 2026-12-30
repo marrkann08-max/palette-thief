@@ -10,8 +10,9 @@ def _as_image(img) -> tuple[np.ndarray, np.ndarray | None]:
     """Split an image into float RGB (h, w, 3) and alpha (h, w), or ``None`` if it has no alpha.
 
     Accepts grey (h, w), grey + alpha (h, w, 2), RGB (h, w, 3) and RGBA (h, w, 4).
-    Integer arrays (8- or 16-bit) are scaled to [0, 1]; float arrays must already be in [0, 1], except a
-    ``WideImage`` (extended sRGB), whose colours may go beyond it.
+    Integer arrays (8- or 16-bit) are scaled to [0, 1] and must not be negative; float arrays must already be in
+    [0, 1], except a ``WideImage`` (extended sRGB), whose colours may go beyond it. Other data types (complex numbers,
+    strings, objects) are refused.
     """
     from ..wide import _RANGE, WideImage
 
@@ -26,7 +27,12 @@ def _as_image(img) -> tuple[np.ndarray, np.ndarray | None]:
     if arr.dtype == bool:
         arr = arr.astype(float)
     elif np.issubdtype(arr.dtype, np.integer):
+        if np.issubdtype(arr.dtype, np.signedinteger) and arr.min() < 0:
+            raise InvalidImageError("integer images cannot have negative values")
         arr = arr / float(np.iinfo(arr.dtype).max)
+    elif not np.issubdtype(arr.dtype, np.floating):
+        raise InvalidImageError(f"unsupported image data type {arr.dtype}: pass whole numbers (such as uint8 or uint16) "
+                                "or floats in [0, 1]")
     else:
         arr = arr.astype(float, copy=False)   # float64 input is used as it is, not copied
         lo, hi = arr.min(), arr.max()
