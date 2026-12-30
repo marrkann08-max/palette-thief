@@ -155,7 +155,7 @@ def load_image(source: str | Path, max_side: int | None = None, alpha: bool = Fa
     """
     adaptation = _adaptation_name(adaptation)
     if tone_map not in TONE_MAPS:
-        raise ValueError(f"unknown tone mapping {tone_map!r}: choose from {', '.join(TONE_MAPS)}")
+        raise InvalidOptionError(f"unknown tone mapping {tone_map!r}: choose from {', '.join(TONE_MAPS)}")
     text = str(source)
     if text.startswith(SCENE_PREFIX):
         name = text[len(SCENE_PREFIX):]
@@ -297,10 +297,7 @@ def _load_precise(source, max_side, alpha: bool, wide: bool, adaptation: str = "
         return None
     try:
         if kind == "hdr":
-            lin = read_hdr(data)
-            icc, orientation = None, 1
-            operator, exposure, white = tone
-            rgb, a = encode_srgb(tone_map(lin, white, operator, exposure)), None
+            rgb, icc, orientation, a = read_hdr(data), None, 1, None   # scene light, tone-mapped below
         else:
             info = png_info(data)
             if info["width"] * info["height"] > 2 * (Image.MAX_IMAGE_PIXELS or float("inf")):
@@ -315,6 +312,9 @@ def _load_precise(source, max_side, alpha: bool, wide: bool, adaptation: str = "
             a = px[..., -1] if ch in (2, 4) else None
     except ValueError as e:
         raise UnreadableFileError(f"could not read {source}: {e}") from e
+    if kind == "hdr":   # outside the try: a bad tone-mapping option is the caller's error, not the file's
+        operator, exposure, white = tone
+        rgb = encode_srgb(tone_map(rgb, white, operator, exposure))
     if icc:
         profile = matrix_profile(icc, adaptation)
         if profile is None:

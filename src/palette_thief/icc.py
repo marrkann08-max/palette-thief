@@ -16,6 +16,7 @@ import struct
 
 import numpy as np
 
+from .errors import InvalidOptionError
 from .wide import _P3_TO_XYZ, _SRGB_TO_XYZ, encode_srgb
 
 _BRADFORD = np.array([[0.8951, 0.2664, -0.1614], [-0.7502, 1.7135, 0.0367], [0.0389, -0.0685, 1.0296]])
@@ -40,7 +41,7 @@ def _adaptation_name(method: str) -> str:
     name = str(method).lower().replace("_", " ").replace("-", " ")
     name = {"vonkries": "von kries", "von kries": "von kries"}.get(name, name)
     if name not in CAT_MATRICES:
-        raise ValueError(f"unknown chromatic adaptation {method!r}: choose from {', '.join(ADAPTATIONS)}")
+        raise InvalidOptionError(f"unknown chromatic adaptation {method!r}: choose from {', '.join(ADAPTATIONS)}")
     return name
 
 
@@ -184,7 +185,7 @@ def matrix_profile(data: bytes, adaptation: str = "bradford") -> MatrixProfile |
     """The profile as matrices and curves, or ``None`` if it isn't a readable matrix/TRC RGB profile.
 
     ``adaptation`` is the chromatic adaptation from D50 to D65 (``adaptation_matrix``); an unknown one raises
-    ``ValueError``."""
+    ``InvalidOptionError`` (a ``ValueError``)."""
     adaptation = _adaptation_name(adaptation)
     try:
         return MatrixProfile(data, adaptation)

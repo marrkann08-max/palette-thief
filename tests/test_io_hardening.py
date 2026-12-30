@@ -158,3 +158,25 @@ def test_writing_over_a_folder_names_the_output(tmp_path):
         save_image(np.zeros((4, 4, 3)), out)
     assert info.value.filename == str(out)
     assert list(tmp_path.iterdir()) == [out] and not list(out.iterdir())   # no temporary file left behind
+
+
+def test_unknown_options_are_invalid_option_errors(tmp_path):
+    from palette_thief.errors import InvalidOptionError
+    from palette_thief.icc import adaptation_matrix, display_p3_profile, matrix_profile
+    from palette_thief.rawio import tone_map, write_hdr
+
+    with pytest.raises(InvalidOptionError, match="chromatic adaptation"):
+        load_image("scene:sunset", adaptation="bogus")
+    with pytest.raises(InvalidOptionError, match="chromatic adaptation"):
+        matrix_profile(display_p3_profile(), "bogus")
+    with pytest.raises(InvalidOptionError, match="chromatic adaptation"):
+        adaptation_matrix([1, 1, 1], [1, 1, 1], "bogus")
+    with pytest.raises(InvalidOptionError, match="tone mapping"):
+        load_image("scene:sunset", tone_map="drago")
+    with pytest.raises(InvalidOptionError, match="tone mapping"):
+        tone_map(np.ones((2, 2, 3)), operator="drago")
+    path = tmp_path / "a.hdr"
+    path.write_bytes(write_hdr(np.ones((2, 2, 3))))
+    for options in ({"exposure": float("nan")}, {"white": 0.0}):   # the caller's mistake, not a damaged file
+        with pytest.raises(InvalidOptionError):
+            load_image(path, **options)

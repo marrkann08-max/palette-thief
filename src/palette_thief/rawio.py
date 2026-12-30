@@ -20,6 +20,8 @@ import zlib
 
 import numpy as np
 
+from .errors import InvalidOptionError
+
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
@@ -303,12 +305,12 @@ def tone_map(lin: np.ndarray, white: float | None = None, operator: str = "reinh
     sRGB stay (the curves above are usually applied to each channel, which desaturates bright colours).
     """
     if operator not in TONE_MAPS:
-        raise ValueError(f"unknown tone mapping {operator!r}: choose from {', '.join(TONE_MAPS)}")
+        raise InvalidOptionError(f"unknown tone mapping {operator!r}: choose from {', '.join(TONE_MAPS)}")
     exposure = float(exposure)
     if not np.isfinite(exposure):
-        raise ValueError("exposure must be a finite number of stops")
+        raise InvalidOptionError("exposure must be a finite number of stops")
     if white is not None and not (np.isfinite(white) and white > 0):
-        raise ValueError("white must be a positive number")
+        raise InvalidOptionError("white must be a positive number")
     lin = np.maximum(np.asarray(lin, dtype=float), 0)
     lum = lin @ np.array([0.2126, 0.7152, 0.0722])
     key = np.percentile(lum, 99) if lum.size else 1.0
