@@ -39,7 +39,45 @@ t/(3·(6/29)²) + 4/29:
 **OKLab** (Ottosson 2020): lms = M₁·lin, OKLab = M₂·∛lms.
 
 **Colour difference.** ΔE*ab (Euclidean in CIELAB) for clustering and matching, CIEDE2000
-(Sharma, Wu & Dalal 2005) for evaluation.
+(Sharma, Wu & Dalal 2005) for evaluation. `metrics.colour_difference` also gives, for users and
+benchmarks:
+
+- CIE94 (CIE 116-1995), with the first colour as reference: ΔE*94 = √((ΔL*/(k_L S_L))² + (ΔC*/(S_C))² +
+  (ΔH*/(S_H))²), S_L = 1, S_C = 1 + K₁C*₁, S_H = 1 + K₂C*₁; graphic arts k_L = 1, K₁ = 0.045,
+  K₂ = 0.015; textiles k_L = 2, K₁ = 0.048, K₂ = 0.014.
+- CMC l:c (Clarke, McDonald & Rigg 1984), 2:1 for acceptability and 1:1 for perceptibility, also with the
+  first colour as reference: ΔE = √((ΔL*/(l S_L))² + (ΔC*/(c S_C))² + (ΔH*/S_H)²), with S_L, S_C and
+  S_H = S_C (F T + 1 − F) depending on the reference's lightness, chroma and hue.
+- CAM16-UCS (Li et al. 2017): Euclidean distance in J′a′b′, J′ = 1.7 J / (1 + 0.007 J),
+  M′ = ln(1 + 0.0228 M) / 0.0228, a′ = M′ cos h, b′ = M′ sin h, where J, M and h come from CAM16 under
+  colour-science's default sRGB viewing conditions (L_A = 64/π · 0.2 cd/m², Y_b = 20, average surround) and
+  sRGB's own D65 white. Adaptation is incomplete there (D = 0.83), so white itself is very slightly
+  coloured in this space (a′ = −1.9, b′ = −1.1).
+
+CIE94 and CMC are not symmetric. Four measures compare whole pictures: `sliced_wasserstein` (below),
+`picture_difference` (pixel by pixel: mean, 95th percentile and maximum of any formula above),
+`gamut_clipping` (the percentage of CIELAB colours whose linear sRGB or Display P3 falls outside [0, 1] by
+more than 1e-6) and `quantisation_error` (the mean difference between a picture and its `posterise`).
+
+**Sliced Wasserstein distance** (Rabin et al. 2011; Bonneel et al. 2015) between two pictures' colour
+distributions in CIELAB: project up to 20,000 sampled colours of each onto P directions θ on the unit
+sphere (64 random ones by default, seeded), compute each one-dimensional 2-Wasserstein distance exactly by
+pairing quantiles (with n and m equal-weight points both quantile functions are steps, so the integral
+∫₀¹ (F_a⁻¹(t) − F_b⁻¹(t))² dt is a finite sum over the merged breakpoints i/n and j/m), and report
+SW₂ = √(mean_θ W₂²). It is 0 for pictures with the same colours in the same proportions, wherever they are.
+
+**Colour-vision deficiency** (`vision`). Machado, Oliveira & Fernandes (2009) model protan, deutan and
+tritan vision by shifting the affected cone's spectral sensitivity and projecting back into an
+opponent-colour space fitted to normal vision; for a display this becomes one 3 × 3 matrix in linear RGB
+per severity. The published matrices for severities s = 0, 0.1, …, 1 are tabulated and interpolated
+linearly, M(s) = M(s₀) + (s − s₀)/0.1 · (M(s₀ + 0.1) − M(s₀)), and a colour is simulated as
+encode(clip(M(s) · decode(rgb))). Each matrix's rows sum to 1, so greys are unchanged. `cvd_confusions`
+lists palette pairs with CIEDE2000 ≥ τ for normal vision and < τ simulated (τ = 10 by default, about five
+times a just-noticeable difference, for colours that must be told apart at a glance).
+
+**Chromaticity** (`gamutplot`). x = X/(X + Y + Z), y = Y/(X + Y + Z), drawn inside the spectral locus of
+the CIE 1931 2° observer (CIE 015:2018, every 5 nm from 380 to 780 nm) with the sRGB and Display P3
+triangles; the hue wheel plots OKLCh hue as angle and chroma as radius. Lightness is not shown in either.
 
 **Gamut mapping** (CSS Color 4, §13.2): a colour outside the screen's gamut keeps its OKLab lightness
 and hue; its chroma is binary-searched (14 steps) towards the gamut boundary, stopping as soon as the
@@ -257,9 +295,12 @@ video temporal consistency (Lai et al. 2018). It is not the measure used in `ben
 
 Pictures in Display P3, Adobe RGB, ProPhoto or Rec. 2020 carry matrix/TRC ICC profiles. These are read
 in floating point (`icc.MatrixProfile`): per-channel tone curves (`curv` tables or `para` functions,
-ICC.1:2022 §10.18), the colorant matrix to the D50 connection space, Bradford adaptation to D65, then
-the sRGB matrix, without clipping, giving *extended sRGB*. `palette(gamut="p3")` and
-`transfer(gamut="p3")` gamut-map into Display P3 rather than sRGB; exports add CSS
+ICC.1:2022 §10.18), the colorant matrix to the D50 connection space, chromatic adaptation to D65, then
+the sRGB matrix, without clipping, giving *extended sRGB*. The adaptation is von Kries-type with complete
+adaptation: with M the transform's matrix, A = M⁻¹ diag(M w_D65 / M w_D50) M (`icc.adaptation_matrix`).
+M is Bradford by default, as in LittleCMS; `load_image(adaptation=...)` can choose CAT02, CAT16 or the
+Hunt-Pointer-Estevez von Kries matrix instead, which also sends matrix/TRC profiles down the float path.
+`palette(gamut="p3")` and `transfer(gamut="p3")` gamut-map into Display P3 rather than sRGB; exports add CSS
 `color(display-p3 …)` under `@media (color-gamut: p3)`. Saved wide pictures carry a generated ICC v4
 Display P3 profile. Where colours fit sRGB, the float conversion agrees with LittleCMS to under one
 8-bit step (`tests/test_wide_io.py`).
@@ -267,8 +308,24 @@ Display P3 profile. Where colours fit sRGB, the float conversion agrees with Lit
 16-bit PNGs are decoded with zlib and numpy: the Paeth, Average and Sub filters depend on the left,
 upper and upper-left bytes, so pixels are decoded one anti-diagonal at a time (every pixel on a
 diagonal depends only on the two diagonals before it), h + w − 1 vectorised steps instead of h·w scalar
-ones. Radiance RGBE pictures are decoded and tone-mapped with Reinhard's extended operator
-(Reinhard et al. 2002, eq. 4) after setting exposure so the 99th percentile of luminance is 1.
+ones. Radiance RGBE pictures are decoded and tone-mapped (`rawio.tone_map`). Luminance Y is scaled so
+its 99th percentile is 1, then by 2^exposure, giving L; the operator maps L to display luminance L_d,
+and each pixel's linear RGB is multiplied by L_d / Y, so hue and saturation are kept (applying a curve to
+each channel would desaturate bright colours):
+
+- `reinhard` (default): Reinhard et al.'s (2002) extended operator, L_d = L (1 + L/L_w²) / (1 + L), with
+  L_w the brightest pixel (at least 1) unless `white` is given;
+- `aces`: Narkowicz's (2016) fit to the ACES reference rendering, with x = 0.6 L,
+  L_d = x (2.51 x + 0.03) / (x (2.43 x + 0.59) + 0.14), clipped to [0, 1];
+- `hable`: Hable's (2010) filmic curve f(x) = (x(Ax + CB) + DE) / (x(Ax + B) + DF) − E/F with A = 0.15,
+  B = 0.50, C = 0.10, D = 0.20, E = 0.02, F = 0.30, and L_d = f(2L) / f(W), W = 11.2;
+- `clip`: L_d = min(L / white, 1), white = 1 by default.
+
+CMYK pictures are converted by LittleCMS with their embedded profile. Without one, what the inks look like
+is unknown, and R = (1 − C)(1 − K), G = (1 − M)(1 − K), B = (1 − Y)(1 − K) is used, with a warning. That
+warning (`PaletteThiefWarning`) also marks the other approximate reads: an 8-bit LittleCMS conversion
+when `wide=True` asked for float, a 16-bit picture Pillow decodes in 8 bits, and a colour profile that
+can't be read or doesn't fit the picture. `load_image(strict=True)` raises `StrictModeError` instead.
 
 ## 8. Complexity
 
@@ -291,6 +348,8 @@ With N pixels, n ≤ 6,000 samples, k colours, I ≤ 30 Lloyd iterations and R �
 | Applying offsets | O(N · k) | O(band) (bands of 2¹⁸ pixels) |
 | Streaming animation, F frames | O(F · N · k) | O(N) |
 | 16-bit PNG decoding | O(N) work in h + w steps | O(N) |
+| Sliced Wasserstein, P directions, n samples | O(P · n log n) | O(P · n) |
+| CVD simulation, tone mapping, chromatic adaptation | O(N) | O(N) |
 
 Palette extraction is therefore independent of picture size after sampling; repainting is linear in N.
 
@@ -312,6 +371,13 @@ with no skips allowed):
 | Box filter | SciPy `uniform_filter` | 1e-12 |
 | Display P3 | CSS Color 4 matrices; colour-science | 1e-6; 2e-4 |
 | ICC float path | LittleCMS (Pillow) | < 1 / 255 |
+| Chromatic adaptation (Bradford, CAT02, CAT16, von Kries) | colour-science `matrix_chromatic_adaptation_VonKries`, four pairs of whites | 1e-12 |
+| CVD matrices (Machado 2009), protan, deutan, tritan | colour-science `matrix_cvd_Machado2009` | 1e-12 at the 11 published severities and interpolated between them |
+| CVD simulation at severity 1 | colour-science matrix with its sRGB decoding and encoding | 1e-12 |
+| CIE76, CIE94 (both), CMC 2:1 and 1:1 | colour-science `delta_E` | 1e-9 |
+| CAM16-UCS J′a′b′ and ΔE | colour-science `XYZ_to_CAM16UCS`, `delta_E_CAM16UCS` (same white) | 1e-9; 0.02 with colour-science's own default white |
+| Sliced Wasserstein | POT `ot.sliced_wasserstein_distance`, same directions | relative 1e-9 |
+| CIE 1931 colour-matching table and spectral locus | colour-science `MSDS_CMFS` | within the table's published digits; xy to 1e-6 |
 
 The new methods also have direct tests of their defining properties (`tests/test_transport_variants.py`,
 `tests/test_dither.py`, `tests/test_temporal.py`): the unbalanced plan is a stationary point of its
@@ -323,13 +389,19 @@ deterministic; a flat area keeps its average colour; the Bayer map is the classi
 map is a permutation with little low-frequency energy. Scene detection finds the cuts between synthetic
 shots and none within them, does not cut a 10-frame fade into pieces (a fixed threshold of 0.1 does),
 honours `min_length`, and gives the same plans streamed as in memory; `temporal_flicker` is low for a
-fixed mapping and high for one that jumps.
+fixed mapping and high for one that jumps. The tone-map operators have no reference implementation in
+the tests: they are checked against their formulas, for monotonicity and for keeping hue
+(`tests/test_adaptation_tonemap.py`).
 
 Beyond that: Python and JavaScript compute the same 184 cases from one fixture file
 (`tests/fixtures/parity.json`); property-based and fuzz tests (Hypothesis) check contracts on random
-and hostile input; mutation testing (`tools/mutate.py`) breaks the code one change at a time and
-checks the tests notice (90.7 % of 821 mutants caught overall; 97.1 % in k-means and `choose_k` after
-the tests it prompted).
+and hostile input, including the documented guarantees (`tests/test_guarantees.py`: strength 0 and
+mask 0 leave pixels alone, transport plans meet their marginals and the exact plan is never beaten by
+another feasible one, seeds repeat bit for bit, exports read back) and hostile files
+(`tests/test_security.py`: decompression bombs, lying headers and broken colour profiles must be refused
+quickly under a memory bound); a property that fails is kept as a strict expected failure until fixed;
+mutation testing (`tools/mutate.py`) breaks the code one change at a time and checks the tests notice
+(90.7 % of 821 mutants caught overall; 97.1 % in k-means and `choose_k` after the tests it prompted).
 
 ## 10. Experiments
 
@@ -480,6 +552,37 @@ participants from `benchmarks/study_power.py`) has had **no participants yet**. 
 no claim in this report rests on human judgement.
 <!-- report:results:end -->
 
+### 10.8 Scaling to 4K, 8K and long animations
+
+From `benchmarks/scaling.py` (full tables in `benchmarks/scaling.md` and BENCHMARKS.md), on synthetic
+float64 pictures, on the same laptop (AMD Ryzen 7 5825U, 16 logical CPUs, 31.4 GiB, Windows 11, Python
+3.14.5, NumPy 2.5.5), which was busy with other programs during the run. Times are medians of 3 processes
+× 2 warm runs; memory is tracemalloc's peak and, in brackets, the peak resident memory above what the
+process held before the call.
+
+| Workload | 1080p | 4K | 8K |
+| --- | --- | --- | --- |
+| `palette`, k = 6 | 51 ms, 2 MiB | 67 ms, 2 MiB | 147 ms, 2 MiB |
+| `palette`, k = "auto" | 295 ms, 4 MiB | 366 ms, 4 MiB | 478 ms, 4 MiB |
+| `transfer` | 979 ms, 101 MiB (100) | 3.40 s, 276 MiB (253) | 12.57 s, 928 MiB (855) |
+| `transfer`, k = 48 | 1.84 s, 335 MiB (288) | 4.21 s, 478 MiB (299) | 13.94 s, 1087 MiB (908) |
+| `transfer`, `gamut="p3"` | 1.35 s, 132 MiB (155) | 4.20 s, 286 MiB (406) | 15.36 s, 928 MiB (1609) |
+| `posterise`, k = 6 | 376 ms, 63 MiB (72) | 1.54 s, 253 MiB (262) | 6.17 s, 1013 MiB (1021) |
+
+`palette`'s cost hardly grows with the picture, since it samples 6,000 pixels. `transfer`'s time grows
+about linearly with the pixel count, and its memory falls from 2.1 to 1.2 times the input picture's own
+size as the picture grows. The full-size pass runs in float32; against float64 its CIEDE2000
+difference was at most 0.00016 on every pixel of every size except one pixel of the 4K picture (1.3);
+`posterise` in float32 picked a different, at most 6.6e-5 Lab units farther, colour for at most 94 of the
+8K picture's 33 million pixels.
+
+`transfer_animation`, file to file, holds one frame at a time. Writing a folder of 720p PNG frames, its
+peak resident memory was 119 MiB for 100 frames and 123 MiB for 1,000, at about 0.7–0.8 s a frame.
+With a GIF of 320 × 180 frames in and out, it still grew with the length: 52 MiB for 100 frames, 76 MiB
+for 500 and 108 MiB for 1,000, so for GIFs memory is not yet flat. An animated PNG output gathers its
+8-bit frames before writing (Pillow's writer reads them twice), so it grows too; that case was not
+measured. On 100 frames the streamed result equalled `transfer_frames` on the frames in memory.
+
 ## 11. Limitations
 
 - The palette is a sample statistic: on a picture with many small, equally important colours, a fixed k
@@ -498,7 +601,15 @@ no claim in this report rests on human judgement.
   and a sudden lighting change within a shot can be cut. It has been tested on synthetic shots, not on
   real video with labelled cuts. `temporal_flicker` has no motion compensation, so it only sees flicker
   in parts of a video that stand still.
-- Radiance HDR pictures are read and tone-mapped to display range; results are not written as HDR.
+- Radiance HDR pictures are read and tone-mapped to display range; results are not written as HDR. The
+  four tone-map operators are checked against their formulas, not against another implementation.
+- The CVD simulation is one linear model; as Machado et al. note, its tritan matrices are an
+  approximation, and real colour vision varies from person to person. `cvd_confusions`' threshold of 10
+  is a conservative rule of thumb, not a measured one.
+- CAM16-UCS is computed under one fixed set of viewing conditions (an sRGB display in dim light); other
+  conditions are not offered.
+- An 8K `transfer` takes about 13 s and 0.9 GB of working memory beyond the input; animations streamed
+  to a GIF still use more memory the longer they are (section 10.8).
 - Offsets are global per cluster (or per region): the method does not understand objects, so a face
   and a wall of the same colour are repainted alike unless a mask or `spatial` separates them.
 - Repainting changes colour, not texture or lighting; it cannot make a noon photo look like dusk.
@@ -522,4 +633,11 @@ Frank-Wolfe. · Ulichney (1993), The void-and-cluster method for dither array ge
 Automatic partitioning of full-motion video. · He, Sun & Tang (2013), Guided image filtering. · ICC.1:2022.
 · Ottosson (2020), A perceptual color space for image processing. · Reinhard, Stark, Shirley &
 Ferwerda (2002), Photographic tone reproduction for digital images. · Sharma, Wu & Dalal (2005), The
-CIEDE2000 color-difference formula. · W3C (2024), CSS Color Module Level 4.
+CIEDE2000 color-difference formula. · W3C (2024), CSS Color Module Level 4. · Bonneel, Rabin, Peyré &
+Pfister (2015), Sliced and Radon Wasserstein barycenters of measures. · CIE 116-1995, Industrial
+colour-difference evaluation. · CIE 015:2018, Colorimetry, 4th ed. · Clarke, McDonald & Rigg (1984), Modification
+to the JPC79 colour-difference formula. · Hable (2010), Filmic tonemapping operators. · Li, Li, Wang, Xu,
+Luo, Cui, Melgosa, Brill & Pointer (2017), Comprehensive color solutions: CAM16, CAT16, and CAM16-UCS. ·
+Machado, Oliveira & Fernandes (2009), A physiologically-based model for simulation of color vision
+deficiency. · Narkowicz (2016), ACES filmic tone mapping curve. · Rabin, Peyré, Delon & Bernot (2011),
+Wasserstein barycenter and its application to texture mixing.

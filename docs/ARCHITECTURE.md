@@ -15,17 +15,22 @@ are kept in step. For the algorithms themselves (equations, complexity, verifica
 | `dither.py` | Dithering for `posterise`: Floyd-Steinberg as a wavefront, and ordered pattern dithering with a Bayer or blue-noise map. |
 | `temporal.py` | Video over time: `scene_cuts`, `plan_scenes` (one plan per scene, in one pass) and `temporal_flicker`. |
 | `wide.py` | Wide gamut: `WideImage` (extended sRGB), Display P3 conversions and gamut mapping into P3. |
-| `icc.py` | ICC matrix/TRC profiles read and applied in floating point, and the generated Display P3 profile written with wide pictures. |
-| `rawio.py` | 16-bit PNG decoding and encoding with zlib and NumPy, and Radiance HDR reading and tone mapping. |
-| `imageio.py` | Files: `load_image`, `save_image` (atomic writes, `depth=16`, P3 profiles), animations (`load_frames`, `iter_frames`, `save_frames`, `frame_info`, `transfer_animation`) and colour management (`to_srgb`). |
+| `icc.py` | ICC matrix/TRC profiles read and applied in floating point, with a choice of chromatic adaptation from D50 to D65 (`adaptation_matrix`: Bradford, CAT02, CAT16, von Kries), and the generated Display P3 profile written with wide pictures. |
+| `rawio.py` | 16-bit PNG decoding and encoding with zlib and NumPy, and Radiance HDR reading and tone mapping (`tone_map`: Reinhard, ACES, Hable, clip). |
+| `imageio.py` | Files: `load_image`, `save_image` (atomic writes, `depth=16`, P3 profiles), animations (`load_frames`, `iter_frames`, `save_frames`, `frame_info`, `transfer_animation`) and colour management (`to_srgb`, CMYK with or without a profile). Damaged files are reported as `UnreadableFileError`, whatever the decoder tripped over. |
+| `warnings.py` | `PaletteThiefWarning` for pictures read approximately, and `StrictModeError`, raised instead under `load_image(..., strict=True)`. |
+| `vision.py` | Colour-vision deficiency: Machado et al.'s (2009) matrices (`cvd_matrix`), `simulate_cvd` and `cvd_confusions`. |
+| `metrics.py` | Colour differences (`colour_difference`: CIE76, CIE94, CIEDE2000, CMC, CAM16-UCS; `lab_to_cam16_ucs`) and picture measures (`sliced_wasserstein`, `picture_difference`, `gamut_clipping`, `quantisation_error`). |
+| `gamutplot.py` | SVG pictures of a palette: the CIE 1931 xy chromaticity diagram with the sRGB and P3 gamuts (`gamut_svg`), and an OKLCh hue wheel (`hue_wheel_svg`). |
 | `export.py` | Palette formats: hex, JSON, CSS, SCSS, Tailwind, GIMP, SVG, W3C design tokens and Adobe ASE, with Display P3 values for wide palettes. |
 | `design.py` | WCAG 2.2 contrast, `readable`, `best_contrast`, `best_text_colour` and OKLCh harmonies. |
 | `api.py` | `Palette`: colours, shares, space, gamut and provenance as one immutable value that reads and writes every format. |
-| `plans.py` | Transfer plans as versioned JSON (`save_plan`, `load_plan`, `fit_plan`, `PlanFile`). |
-| `plugins.py` | Registries of clustering and matching methods, filled by decorator or by package entry points. |
-| `errors.py` | `PaletteThiefError` and its kinds, each also a subclass of the built-in exception it replaces. |
+| `plans.py` | Transfer plans as versioned JSON (`save_plan`, `load_plan`, `fit_plan`, `PlanFile`); `TransferPlan.save`, `load`, `to_dict`, `from_dict` and `fit` call these. |
+| `plugins.py` | Registries of clustering and matching methods, filled by decorator or by package entry points. `palette` clusters through `plugins.clustering` and `plan_transfer` matches through `plugins.matching`; the built-in k-means, exact transport and Sinkhorn are registry entries. |
+| `errors.py` | `PaletteThiefError` and its kinds, each also a subclass of the built-in exception it replaces (`MissingFileError` is also a `FileNotFoundError`). |
+| `schemas/` | The JSON Schemas for palette files, plan files and settings, shipped in the package; `schemas.path(name)` and `schemas.load(name)`. |
 | `scenes.py` | The demo pictures drawn in code (`scene:sunset`, `scene:forest`, `scene:neon`). |
-| `cli.py` | The `palette-thief` command: `extract`, `transfer`, `posterise`, `contrast`, `video`, `app`. |
+| `cli.py` | The `palette-thief` command: `extract`, `transfer`, `posterise`, `contrast`, `video`, `cvd`, `gamut`, `app`. |
 | `app.py` | The optional drag-and-drop window (`palette-thief app`). |
 
 ### JavaScript (`docs/`, packaged from `js/`)
@@ -46,10 +51,9 @@ are kept in step. For the algorithms themselves (equations, complexity, verifica
 
 | Folder | What it holds |
 | --- | --- |
-| `tests/` | The Python tests, the shared fixture file (`fixtures/parity.json`), the API snapshot (`api/snapshot.json`), the Node runner the Python tests call (`web/run.mjs`) and browser end-to-end tests (`e2e/`). |
+| `tests/` | The Python tests, the shared fixture file (`fixtures/parity.json`), the API snapshot (`api/snapshot.json`), the Node runner the Python tests call (`web/run.mjs`), hostile files for the security tests (`corpus/`) and browser end-to-end tests (`e2e/`). |
 | `tools/` | `make_fixtures.py` (writes the parity fixtures), `api_snapshot.py` (records and compares the public API), `mutate.py` (mutation testing), and the scripts for the logo and video. |
-| `benchmarks/` | The photo benchmark (`photos.py`, which writes the tables in BENCHMARKS.md and README.md), the baselines, the paired statistics, the performance comparison (`perf_compare.py`) and the preference study's tooling. |
-| `schemas/` | JSON Schemas for palette files, plan files and settings. |
+| `benchmarks/` | The photo benchmark (`photos.py`, which writes the tables in BENCHMARKS.md and README.md), the baselines, the paired statistics, the performance comparison (`perf_compare.py`), the scaling benchmark (`scaling.py`, 1080p to 8K and long animations) and the preference study's tooling. |
 
 ## Data flow
 
@@ -57,20 +61,23 @@ are kept in step. For the algorithms themselves (equations, complexity, verifica
 
 ```
 file or scene
-  -> imageio.load_image        16-bit PNG and HDR through rawio; embedded ICC profiles through
-                               icc (float, wide=True) or LittleCMS (to_srgb); EXIF orientation
+  -> imageio.load_image        16-bit PNG and HDR (tone_map, exposure) through rawio; embedded ICC
+                               profiles through icc (float, with wide=True or a non-Bradford adaptation)
+                               or LittleCMS (to_srgb, CMYK); EXIF orientation. An approximate read warns
+                               (PaletteThiefWarning), or raises StrictModeError with strict=True
   -> core.palette
        sample_pixels           up to 6,000 opaque pixels (weighted towards colourful ones with vivid)
        rgb_to_lab              or OKLab / RGB, by `space`
        choose_k                only for k="auto": cluster into 12, merge close colours, drop small ones
-       kmeans                  greedy k-means++ seeds, Lloyd iterations, adaptive restarts
+       plugins.clustering      method="kmeans" (built in): greedy k-means++ seeds, Lloyd iterations,
+                               adaptive restarts; a plugin's centres and labels are checked first
        shares                  counted on an unweighted sample
        back to RGB             gamut-mapped into sRGB, or Display P3 with gamut="p3"
   -> export.export / to_ase    or Palette.save, which picks the format from the extension
 ```
 
-`Palette.from_image` is the same path, keeping the result together with its provenance; another clustering
-method can be swapped in through `plugins.clustering`.
+`Palette.from_image` is the same path, keeping the result together with its provenance; `method=` picks
+another clustering method from `plugins.clustering`.
 
 ### Repainting a picture
 
@@ -80,10 +87,11 @@ target picture(s), palette colours and shares
        _pooled_sample          6,000 pixels, equally from each frame; only the masked pixels with plan_on="mask"
        kmeans                  the target's own clusters, as many as the palette has colours
        _regions                only with spatial > 0: connected areas on a 64-px copy, at most 48
-       _cluster_shifts         cost = 3·ΔL² + Δa² + Δb²; transport_plan (exact, sinkhorn, unbalanced or
-                               partial) or rank pairing; each cluster moves to the mean of what it receives
+       _cluster_shifts         cost = 3·ΔL² + Δa² + Δb²; a plan from plugins.matching ("transport",
+                               "sinkhorn" or an installed method), unbalanced or partial transport_plan,
+                               or rank pairing; each cluster moves to the mean of what it receives
        scaled                  by strength, and by lightness for L*
-  -> TransferPlan(centres, shifts, spatial)          can be saved with plans.save_plan
+  -> TransferPlan(centres, shifts, spatial, options) plan.save / TransferPlan.load (plans.py)
   -> TransferPlan.apply
        on a copy of at most 512 px: each colour's offset as a soft blend of nearby clusters' offsets
        guided filter            steered by lightness, so offsets change only at edges
@@ -115,7 +123,8 @@ The browser app and the npm package run `docs/palette.js`, a port of the same st
 | `contrast_ratio`, `readable`, `best_contrast`, `best_text_colour`, `harmonies` | `contrastRatio`, `readable`, `bestContrast`, `bestTextColour`, `harmonies` |
 
 Python only: unbalanced and partial transport, `spatial`, `plan_on="mask"`, dithering, scene detection and
-flicker, wide gamut and Display P3, 16-bit and HDR files, `Palette`, plan files, plugins and the structured
+flicker, wide gamut and Display P3, 16-bit and HDR files, colour-vision simulation, colour-difference
+formulas and picture measures, gamut pictures, strict mode, `Palette`, plan files, plugins and the structured
 exceptions. JavaScript only: `acceleration()` and `setAcceleration()` (WebAssembly or plain JavaScript),
 `round8()`, palette colour locking (`palette(..., locked)`) and the promise-based worker API.
 
@@ -150,7 +159,7 @@ everything that does not depend on random sampling is expected to match exactly.
   trailer; memory limits can't be waived.
 - **Mutation testing.** `tools/mutate.py` makes copies of the package with one small change each (an operator
   swapped, a constant nudged, a sign dropped, min for max) in the algorithm functions of `core`, `dither`,
-  `temporal`, `wide`, `icc`, `rawio`, `design` and `export`, and runs the tests for that module against each copy.
+  `temporal`, `wide`, `icc`, `rawio`, `design`, `export`, `vision`, `metrics` and `gamutplot`, and runs the tests for that module against each copy.
   A mutant the tests don't notice is listed with its line, to be read: either the change makes no difference or a
   test is missing. A nightly CI job runs a sample of mutants and fails if fewer than 85% are caught; the same job
   runs the Hypothesis fuzz tests with thousands of cases each.
@@ -158,3 +167,14 @@ everything that does not depend on random sampling is expected to match exactly.
   `docs/palette.wasm` or `docs/palette-wasm.js` differ; `npm test` checks that the service worker's cache
   version matches the files it caches; the benchmark tables in BENCHMARKS.md and README.md are written only by
   `benchmarks/photos.py`, between `<!-- photos:... -->` markers.
+- **Guarantees and hostile input.** `tests/test_guarantees.py` states the documented guarantees as Hypothesis
+  properties (strength 0 and mask 0 leave pixels alone, transparency is kept, transport plans meet their
+  marginals, seeds repeat, exports read back); a property that fails is kept as a strict expected failure until
+  the bug is fixed. `tests/test_security.py` builds decompression bombs, lying headers and broken colour profiles
+  and requires each to be refused quickly under a memory bound; the same files in `tests/corpus/` are mutated
+  by the nightly fuzz job.
+- **Installed packages and browsers.** CI installs the wheel and the sdist into clean environments on Linux,
+  Windows and macOS and runs the tests against them from outside the checkout, so only the installed package
+  can be imported; it packs the npm package and checks its files and exports. The browser tests run in
+  Chromium, Firefox and WebKit, including overlapping and abandoned jobs (`tests/e2e/test_concurrency.py`) and
+  every page under its Content Security Policy (`tests/e2e/test_csp.py`).

@@ -49,7 +49,7 @@ Or on the command line: `palette-thief transfer sunset.jpg forest.jpg -o forest-
 - **Wide gamut and high precision.** Display P3 palettes and repaints, ICC matrix profiles read in floating point, 16-bit PNG in and out, Radiance HDR in, and CSS `color(display-p3 ...)` exports.
 - **Video.** One plan for a whole clip, so colours don't flicker; scene-cut detection with one plan per scene; long animations streamed one frame at a time.
 - **In the browser too.** An [installable offline app](https://marrkann08-max.github.io/palette-thief/) runs a JavaScript port of the same algorithms, with WebAssembly SIMD kernels, a worker pool and a promise-based worker API (`palette-thief/async`). Your pictures never leave the page.
-- **Checked, not just tested.** More than 500 Python tests; every algorithm compared with an established implementation (colour-science, scikit-image, POT, SciPy, scikit-learn); Python and JavaScript checked against one shared fixture file; nightly mutation testing and fuzzing; a recorded public API that CI keeps from breaking; and a performance gate that times every push against its base commit.
+- **Checked, not just tested.** More than 700 Python tests, including property tests of the documented guarantees and a corpus of hostile files; every algorithm compared with an established implementation (colour-science, scikit-image, POT, SciPy, scikit-learn); Python and JavaScript checked against one shared fixture file; nightly mutation testing and fuzzing; a recorded public API that CI keeps from breaking; and a performance gate that times every push against its base commit.
 
 ## What it does
 
@@ -59,7 +59,8 @@ Or on the command line: `palette-thief transfer sunset.jpg forest.jpg -o forest-
 - **Posterise with dithering** in CIELAB: Floyd-Steinberg, Bayer or blue noise.
 - **Design tools.** A WCAG 2.2 contrast grid with the nearest readable colour for each failing pair (checked on the hex code you will export), colour harmonies in OKLCh, and exports for **CSS, Tailwind, SCSS, W3C design tokens, Adobe ASE, GIMP and SVG**.
 - **Everywhere you work.** A Python library, a command line, a drag-and-drop window, the browser app, a **JavaScript package** and a **GitHub Action**.
-- **Colour-managed.** Pictures with an embedded ICC profile (Display P3 from phones, Adobe RGB, CMYK) are converted first, so their colours are measured as they look.
+- **Colour-managed.** Pictures with an embedded ICC profile (Display P3 from phones, Adobe RGB, CMYK) are converted first, so their colours are measured as they look. A picture that can only be read approximately says so with a warning, or is refused with `strict=True`.
+- **Colour science.** See a picture or a palette as people with colour-blindness do (Machado et al. 2009) and find the palette colours they would confuse; CIE94, CMC, CIEDE2000 and CAM16-UCS colour differences; four chromatic adaptation transforms for colour profiles; four tone-map operators for HDR; palettes drawn in the CIE 1931 diagram or on an OKLCh wheel. The CVD matrices, colour differences and adaptation transforms are checked against colour-science.
 
 ## Command line
 
@@ -96,6 +97,14 @@ palette-thief video sunset.jpg clip.gif -o clip-at-dusk.gif
 
 # Repaint a whole folder (a bad file is reported and skipped; existing files are never overwritten without --force)
 palette-thief transfer sunset.jpg photos/*.jpg -d repainted/
+
+# How does a picture look with colour-blindness, and which palette colours become hard to tell apart?
+palette-thief cvd sunset.jpg --type deutan -o sunset-deutan.png
+palette-thief cvd sunset.jpg --check          # exit status 1 if any pair is confusable
+
+# Draw the palette in the CIE 1931 chromaticity diagram, or on an OKLCh hue wheel (SVG)
+palette-thief gamut sunset.jpg -o gamut.svg
+palette-thief gamut sunset.jpg --wheel -o wheel.svg
 
 # Redraw the forest using only the sunset's colours, or open the drag-and-drop window
 palette-thief posterise sunset.jpg forest.jpg -o forest-poster.png
@@ -186,9 +195,11 @@ Palette.from_file("sunset.tokens.json").hex        # read back: the same hex cod
 
 forest = load_image("forest.jpg")
 plan = p.plan(forest, strength=0.8)                # decide how colours move, once
-plan.save("forest.plan.json")                      # versioned JSON, exact to the bit
+plan.save("forest.plan.json")                      # versioned JSON, exact to the bit, with the options used
 load_plan("forest.plan.json").apply(forest)        # repaints exactly as the original plan does
 ```
+
+`TransferPlan.load`, `to_dict`, `from_dict` and `TransferPlan.fit(picture, palette, ...)` do the same as methods, and `plan.options` says how a plan was made.
 
 ### Matching options
 
@@ -217,7 +228,33 @@ save_image(transfer(wide, p3.colours, source_shares=p3.shares, gamut="p3"), "out
 save_image(transfer(forest, p.colours), "deep.png", depth=16)                            # 16-bit PNG
 ```
 
-`temporal_flicker(frames, repainted)` measures how much a repaint changes the still parts of a video. Errors from `Palette`, plan files and plugins are subclasses of `PaletteThiefError` that also subclass `ValueError`, `OSError` or `RuntimeError`, so existing `except` clauses keep working. Other clustering and matching methods can be added as [plugins](https://github.com/marrkann08-max/palette-thief/blob/main/src/palette_thief/plugins.py). JSON Schemas for palettes, plans and settings are in [`schemas/`](https://github.com/marrkann08-max/palette-thief/blob/main/schemas).
+`temporal_flicker(frames, repainted)` measures how much a repaint changes the still parts of a video.
+
+### Colour vision, colour differences and gamut pictures
+
+```python
+from palette_thief import (colour_difference, cvd_confusions, gamut_svg, picture_difference, rgb_to_lab,
+                           simulate_cvd, sliced_wasserstein, to_hex)
+
+save_image(simulate_cvd(forest, "deutan"), "forest-deutan.png")   # or "protan", "tritan"; severity 0 to 1
+for kind, pairs in cvd_confusions(p.colours).items():              # palette colours that become hard to tell apart
+    for pair in pairs:
+        print(kind, to_hex(p.colours[pair.i]), to_hex(p.colours[pair.j]))
+
+lab = rgb_to_lab(p.colours)
+colour_difference(lab[0], lab[1], "cam16-ucs")      # or "cie76", "cie94", "ciede2000", "cmc", "cmc-1:1"
+out = p.transfer(forest)
+picture_difference(forest, out)                     # {"mean": ..., "p95": ..., "max": ...}, CIEDE2000
+sliced_wasserstein(out, load_image("sunset.jpg"))   # how far apart two pictures' colour distributions are
+with open("gamut.svg", "w") as f:
+    f.write(gamut_svg(p.colours, p.shares, image=forest))   # CIE 1931 xy, with the sRGB and P3 triangles
+```
+
+`load_image` also takes `adaptation` (`"bradford"`, `"cat02"`, `"cat16"` or `"von kries"`) for colour profiles, `tone_map` (`"reinhard"`, `"aces"`, `"hable"` or `"clip"`) and `exposure` for HDR pictures, and `strict=True` to refuse a picture it can only read approximately instead of warning with a `PaletteThiefWarning`.
+
+### Errors, plugins and schemas
+
+Errors are subclasses of `PaletteThiefError` (`InvalidImageError`, `InvalidPaletteError`, `InvalidOptionError`, `UnsupportedFormatError`, `UnreadableFileError`, `MissingFileError`, `PlanFormatError`, `PluginError`) that also subclass the `ValueError`, `OSError` or `RuntimeError` raised before, so existing `except` clauses keep working. Other clustering and matching methods can be added as [plugins](https://github.com/marrkann08-max/palette-thief/blob/main/src/palette_thief/plugins.py) and used with `palette(..., method="name")` and `transfer(..., match="name")`. JSON Schemas for palettes, plans and settings ship with the package: `palette_thief.schemas.load("plan")`.
 
 ## JavaScript
 
@@ -242,7 +279,7 @@ TypeScript types are included. The port covers palettes, `posterise`, exact and 
 
 ## Browser app
 
-[marrkann08-max.github.io/palette-thief](https://marrkann08-max.github.io/palette-thief/) runs entirely in the page and works offline once visited. Drop or paste two pictures; edit and lock palette colours; fix contrast in one click; recolour just a picked colour; undo and redo everything; compare before and after with a slider; download at preview size, full size or a size you choose; save your settings and load them later. Work runs in a pool of workers, so the newest change always wins and a crashed worker is replaced. The page is checked with axe-core at desktop and phone sizes.
+[marrkann08-max.github.io/palette-thief](https://marrkann08-max.github.io/palette-thief/) runs entirely in the page and works offline once visited. Drop or paste two pictures; edit and lock palette colours; fix contrast in one click; recolour just a picked colour; undo and redo everything; compare before and after with a slider; download at preview size, full size or a size you choose; save your settings and load them later. Work runs in a pool of workers, so the newest change always wins and a crashed worker is replaced. The page is checked with axe-core at desktop and phone sizes, and runs under a strict Content Security Policy: no inline scripts, nothing loaded from other sites.
 
 ## GitHub Action
 
@@ -295,7 +332,7 @@ The numbers below are from the 900-photo test split, which was never used to tun
 - **How many colours**: `k="auto"` finds the right number on 95% of test pictures, against 35% for the usual elbow method.
 - **Colours a screen can't show**: gamut mapping roughly halves how far hue and lightness move on those pixels.
 - **Video**: one plan for the whole clip removes the flicker that repainting each frame adds (4.42 → 3.22; the input itself is 3.24).
-- **Speed**: a palette takes about 0.1 s; a 12-megapixel transfer takes 3.5–6 s on a laptop CPU, depending on what else it is running.
+- **Speed**: a palette takes about 0.1 s; a 12-megapixel transfer takes 3.5–6 s on a laptop CPU, depending on what else it is running. On synthetic pictures at 1080p, 4K and 8K a transfer took 1.0, 3.4 and 12.6 s, with peak memory 2.1, 1.5 and 1.2 times the (float64) input's own size; see [scaling](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#scaling-to-4k-8k-and-long-animations).
 - **Which parts matter**: optimal transport is the biggest single gain; see the [ablation](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#real-photographs).
 
 Paired comparisons on the test split (r > 0 favours Palette Thief; bold where the Holm-corrected p < 0.05; "a–b" is wins–losses for Palette Thief):
@@ -322,7 +359,8 @@ Paired comparisons on the test split (r > 0 favours Palette Thief; bold where th
 - The method does not know what things are: a colour is matched the same way everywhere unless `spatial`, a mask or `--only` separates it. Sky-to-sky, skin-to-skin transfer would need a segmentation model, which this project leaves out to stay small and dependency-free.
 - On high-contrast photos the guided-filter smoothing softens a little fine texture; there some other methods' 50% blends keep slightly more (see [where others win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win)).
 - Smoothing follows edges in lightness, so two neighbouring areas of equal lightness but different colour can blend slightly at their border. Transfer averages the colours a cluster receives, so a palette with many similar colours can come out a little flatter than the source.
-- Everything is NumPy, with no compiled code or GPU. A 12-megapixel transfer takes about 3.5–6 seconds on a mid-range laptop CPU. The browser app previews at up to 1,600 pixels across; full-size downloads are limited by the browser's memory.
+- Everything is NumPy, with no compiled code or GPU. A 12-megapixel transfer takes about 3.5–6 seconds on a mid-range laptop CPU, and an 8K one about 13 seconds and 855 MiB beyond the input. The browser app previews at up to 1,600 pixels across; full-size downloads are limited by the browser's memory.
+- `transfer_animation` streams one frame at a time: writing a folder of frames, 1,000 frames at 720p peaked at 123 MiB, about the same as 100 (119 MiB). With a GIF in and out, peak memory still grew with length (52 MiB for 100 frames of 320 × 180, 108 MiB for 1,000), and an animated PNG output gathers its 8-bit frames before writing.
 - The JavaScript port does not have spatial matching, unbalanced or partial transport, dithering, wide gamut or scene detection; those are Python only.
 - HDR pictures are read and tone-mapped to a normal display range; results are written as ordinary (8- or 16-bit) pictures, not HDR.
 
@@ -350,7 +388,7 @@ How the code is kept honest:
 - **API snapshot.** The public Python API, command-line options and JavaScript exports are recorded in `tests/api/snapshot.json`; CI fails on a breaking change against it and against the latest release on PyPI.
 - **Performance gate.** Fixed time and memory limits at 1 megapixel (`pytest -m perf`), and every push timed against its base commit on the same machine (`benchmarks/perf_compare.py`).
 
-CI also runs the tests on Linux and Windows for Python 3.10 to 3.14 (macOS weekly), type-checks with Pyright, requires 90% coverage, tests the built wheel in a clean environment, audits dependencies, drives the browser app with Playwright and checks that builds are reproducible. See [CONTRIBUTING.md](https://github.com/marrkann08-max/palette-thief/blob/main/CONTRIBUTING.md) to help and [SECURITY.md](https://github.com/marrkann08-max/palette-thief/blob/main/SECURITY.md) to report a vulnerability. [CHANGELOG.md](https://github.com/marrkann08-max/palette-thief/blob/main/CHANGELOG.md) lists each release's changes.
+CI also runs the tests on Linux and Windows for Python 3.10 to 3.14 (macOS weekly), type-checks with Pyright, requires 90% coverage, audits dependencies, drives the browser app with Playwright in Chromium, Firefox and WebKit, installs the built wheel and sdist into clean environments and runs the tests against them, and checks that builds are reproducible. Hostile files (decompression bombs, lying headers, broken colour profiles) are tested in `tests/test_security.py`, and the nightly fuzz job mutates them. See [CONTRIBUTING.md](https://github.com/marrkann08-max/palette-thief/blob/main/CONTRIBUTING.md) to help and [SECURITY.md](https://github.com/marrkann08-max/palette-thief/blob/main/SECURITY.md) to report a vulnerability. [CHANGELOG.md](https://github.com/marrkann08-max/palette-thief/blob/main/CHANGELOG.md) lists each release's changes.
 
 Palette Thief began as Day 020 of my [30 Days, 30 Projects](https://github.com/marrkann08-max/100-days-ai-ml) series.
 
