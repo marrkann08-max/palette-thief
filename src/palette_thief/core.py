@@ -364,6 +364,16 @@ def _output(shape: tuple, alpha: np.ndarray | None, dtype: np.dtype | type = np.
     return full, full.reshape(-1, 4)[:, :3]
 
 
+def _pixels(img: np.ndarray, i: int, j: int) -> np.ndarray:
+    """Pixels ``i:j`` of an (h, w, c) picture in reading order, as (j - i, c).
+
+    ``img.reshape(-1, c)[i:j]`` would copy the whole picture first when its layout doesn't allow a flat view (a
+    picture sliced or indexed along its width, for one); this copies at most the rows those pixels are on."""
+    w = img.shape[1]
+    y0 = i // w
+    return img[y0:-(-j // w)].reshape(-1, img.shape[-1])[i - y0 * w:j - y0 * w]
+
+
 def _check_image(img: np.ndarray) -> np.ndarray:
     return _as_image(img)[0]
 
@@ -599,13 +609,12 @@ def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None, t
     # can only change where two palette colours are equally close to within about 1e-5.
     pal = rgb_to_lab(colours).astype(np.float32)
     weights, bias = -2 * pal.T, (pal * pal).sum(1)
-    flat = rgb.reshape(-1, 3)
     full, res = _output(rgb.shape, alpha, colours.dtype)
 
     def chunk(i: int) -> None:   # each chunk's colours go straight into the result: no full-size index
-        res[i:i + _CHUNK] = colours[(rgb_to_lab(flat[i:i + _CHUNK].astype(np.float32)) @ weights + bias).argmin(1)]
+        res[i:i + _CHUNK] = colours[(rgb_to_lab(_pixels(rgb, i, i + _CHUNK).astype(np.float32)) @ weights + bias).argmin(1)]
 
-    _in_bands(chunk, range(0, len(flat), _CHUNK), threads)
+    _in_bands(chunk, range(0, len(res), _CHUNK), threads)
     return full
 
 
@@ -1124,18 +1133,17 @@ class TransferPlan:
         out = res.reshape(h, w, 3)
 
         if not smooth or min(h, w) < 8:
-            flat = target.reshape(-1, 3)
             mflat = None if m is None else m.reshape(-1, 1)
 
             def chunk(i: int) -> None:
-                lab = rgb_to_lab(flat[i:i + _CHUNK])
-                xy = _positions(np.arange(i, min(i + _CHUNK, len(flat))), h, w) if self.spatial else None
+                lab = rgb_to_lab(_pixels(target, i, i + _CHUNK))
+                xy = _positions(np.arange(i, min(i + _CHUNK, len(res))), h, w) if self.spatial else None
                 off = self.shift_of(lab, xy)
                 if mflat is not None:
                     off *= mflat[i:i + _CHUNK]
                 res[i:i + _CHUNK] = _from_lab(lab + off, gamut)
 
-            _in_bands(chunk, range(0, len(flat), _CHUNK), threads)
+            _in_bands(chunk, range(0, len(res), _CHUNK), threads)
             _keep_unmasked(out, target, m)
             return _result(full, None, gamut)
 
