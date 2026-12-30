@@ -4,6 +4,10 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-30
+
+0.2.0 was published early, before this work was finished; 0.2.1 is the release of it. It fixes a memory problem with tampered PNG files that 0.1.0 and 0.2.0 both have.
+
 ### Removed
 
 - The blind preference study is gone (its page, protocol, analysis and tests). The README and the report describe the user study instead: around 30 people tried it and said they liked it, most of them to put the colours of their Pinterest boards into their own photos.
@@ -212,6 +216,7 @@ First release as a package. It was previously Day 020 of the [30 Days, 30 Projec
 - Images are rotated according to their EXIF orientation when loaded.
 - The drag-and-drop window is now an optional extra: `pip install "palette-thief[app]"`.
 
-[Unreleased]: https://github.com/marrkann08-max/palette-thief/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/marrkann08-max/palette-thief/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/marrkann08-max/palette-thief/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/marrkann08-max/palette-thief/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/marrkann08-max/palette-thief/releases/tag/v0.1.0

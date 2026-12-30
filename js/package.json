@@ -1,6 +1,6 @@
 {
   "name": "palette-thief",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Steal the colours of one picture and repaint another: perceptual palettes, optimal-transport colour transfer, WCAG contrast and harmonies. No dependencies; runs in browsers, workers and Node.",
   "type": "module",
   "main": "./palette.js",

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "palette-thief"
-version = "0.2.0"
+version = "0.2.1"
 description = "Steal the colours of one picture and repaint another: k-means palettes in CIELAB, with CSS, Tailwind, GIMP and SVG export."
 readme = "README.md"
 license = "MIT"

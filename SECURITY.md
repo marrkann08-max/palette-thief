@@ -7,7 +7,7 @@ npm publishing is set up but not yet switched on, so npm has no release yet.
 
 | Version | Security fixes |
 | --- | --- |
-| 0.2.x | Yes: the latest 0.2 release. 0.2.0 has a memory problem with tampered PNG files, fixed on `main` for the next release |
+| 0.2.x | Yes: 0.2.1 and later. 0.2.0 has a memory problem with tampered PNG files, fixed in 0.2.1 |
 | 0.1.x | No: upgrade to 0.2 (0.1.0 has the same PNG problem) |
 | The browser app | Only the current version at [marrkann08-max.github.io/palette-thief](https://marrkann08-max.github.io/palette-thief/) |
 
