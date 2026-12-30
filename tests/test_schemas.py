@@ -1,18 +1,16 @@
-"""The JSON Schemas in schemas/ describe what the library writes, and the command line's defaults."""
+"""The JSON Schemas shipped in palette_thief/schemas/ describe what the library writes, and the command line's defaults."""
 import json
-from pathlib import Path
 
 import numpy as np
 import pytest
 
-from palette_thief import Palette, fit_plan, palette, plan_to_dict, plan_transfer
+from palette_thief import InvalidOptionError, Palette, fit_plan, palette, plan_to_dict, plan_transfer, schemas
 from palette_thief.scenes import SCENES
 from palette_thief.wide import WideImage, from_display_p3
 
 jsonschema = pytest.importorskip("jsonschema")
 
-SCHEMAS = Path(__file__).resolve().parent.parent / "schemas"
-pytestmark = pytest.mark.skipif(not SCHEMAS.exists(), reason="needs the source checkout's schemas/")
+SCHEMAS = schemas.path("plan").parent
 
 
 def _schema(name):
@@ -101,3 +99,11 @@ def test_settings_defaults_are_the_command_lines():
     assert props["smooth"]["default"] is (not args.no_smooth)
     assert set(props["gamut"]["enum"]) >= set(next(a for a in build_parser()._subparsers._group_actions[0].choices["transfer"]._actions
                                                    if a.dest == "gamut").choices)
+
+
+def test_schemas_ship_with_the_package():
+    for name in schemas.NAMES:
+        assert schemas.path(name).is_file()
+        assert schemas.load(name)["$id"].endswith(f"/{name}.schema.json")
+    with pytest.raises(InvalidOptionError, match="unknown schema"):
+        schemas.path("nope")

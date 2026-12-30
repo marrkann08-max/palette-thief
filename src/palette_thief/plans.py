@@ -12,7 +12,7 @@ it was made with, so the file says how it was made::
     ...
     load_plan("sunset.plan.json").apply(frame)
 
-The file format (``schemas/plan.schema.json``)::
+The file format (``palette_thief/schemas/plan.schema.json``; ``palette_thief.schemas.load("plan")``)::
 
     {"format": "palette-thief.plan", "version": 1, "library_version": "0.3.0",
      "spatial": 0.0, "centres": [[L, a, b], ...], "shifts": [[dL, da, db], ...],
@@ -80,7 +80,7 @@ class PlanFile:
         return save_plan(self, path)
 
     def settings(self, smooth: bool = True, gamut: str = "map") -> dict:
-        """The processing settings this plan was made with (``schemas/settings.schema.json``), for the command
+        """The processing settings this plan was made with (``palette_thief/schemas/settings.schema.json``), for the command
         line or an app to show or reuse; ``smooth`` and ``gamut`` are how it will be applied."""
         out: dict = {}
         if self.palette is not None:
