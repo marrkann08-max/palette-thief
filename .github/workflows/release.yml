@@ -117,6 +117,8 @@ jobs:
       id-token: write       # npm provenance
     env:
       NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # setup-node puts a placeholder in NODE_AUTH_TOKEN when it is empty, so whether the secret exists is noted here.
+      HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -127,7 +129,7 @@ jobs:
         working-directory: js
         run: npm test
       - name: Publish with provenance (skipped until an NPM_TOKEN secret is set)
-        if: env.NODE_AUTH_TOKEN != ''
+        if: env.HAS_NPM_TOKEN == 'true'
         working-directory: js
         run: |
           if npm view "palette-thief@$(node -p "require('./package.json').version")" version >/dev/null 2>&1; then

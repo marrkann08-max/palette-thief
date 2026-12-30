@@ -49,7 +49,8 @@ jobs:
           $cli --version
           $cli extract scene:sunset -k 4 -f hex
           $cli transfer scene:sunset scene:forest -o out.png
-          $cli contrast scene:neon
+          # Each version is checked with the commands it has: contrast arrived in 0.2.0.
+          if $cli --help | grep -q contrast; then $cli contrast scene:neon; fi
       - name: The release's own tests pass against the installed package
         shell: bash
         run: |
