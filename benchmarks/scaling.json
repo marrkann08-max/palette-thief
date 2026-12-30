@@ -1,0 +1,2736 @@
+{
+ "info": {
+  "date": "2026-12-29T17:18:44",
+  "source": "synthetic",
+  "photos": null,
+  "machine": {
+   "python": "3.14.5",
+   "numpy": "2.5.5",
+   "platform": "Windows-11-10.0.26300-SP0",
+   "processor": "AMD Ryzen 7 5825U with Radeon Graphics",
+   "cpus": 16,
+   "blas": "scipy-openblas",
+   "load": "cpu 28%, free 18 GiB, busiest: Code,Telegram,Code,ChatGPT",
+   "memory_gib": 31.4
+  },
+  "runs": 3,
+  "repeat": 2,
+  "load_at_end": "cpu 100%, free 16 GiB, busiest: python,Code,Telegram,Code"
+ },
+ "images": {
+  "palette k=6 @ 1080p": {
+   "median_s": 0.0514543499739375,
+   "min_s": 0.03796879999572411,
+   "max_s": 0.06336869997903705,
+   "n": 6,
+   "cold_s": 0.048043099988717586,
+   "rss_mib": 19.4765625,
+   "rss_spread_mib": [
+    19.4609375,
+    19.48046875
+   ],
+   "traced_mib": 2.244180679321289,
+   "input_mib": 47.4609375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "palette k=6 @ 4k": {
+   "median_s": 0.06742600002326071,
+   "min_s": 0.04808889998821542,
+   "max_s": 0.07014959998195991,
+   "n": 6,
+   "cold_s": 0.06790279998676851,
+   "rss_mib": 19.296875,
+   "rss_spread_mib": [
+    19.0390625,
+    19.51171875
+   ],
+   "traced_mib": 2.290922164916992,
+   "input_mib": 189.84375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "palette k=6 @ 8k": {
+   "median_s": 0.14743249997263774,
+   "min_s": 0.10891160002211109,
+   "max_s": 0.18622430000687018,
+   "n": 6,
+   "cold_s": 0.14613680000184104,
+   "rss_mib": 19.38671875,
+   "rss_spread_mib": [
+    19.296875,
+    19.46484375
+   ],
+   "traced_mib": 2.2906179428100586,
+   "input_mib": 759.375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "palette k=auto @ 1080p": {
+   "median_s": 0.29546595001011156,
+   "min_s": 0.24849110003560781,
+   "max_s": 0.4526890000561252,
+   "n": 6,
+   "cold_s": 0.36661730002379045,
+   "rss_mib": 19.5078125,
+   "rss_spread_mib": [
+    18.98828125,
+    19.51953125
+   ],
+   "traced_mib": 3.939080238342285,
+   "input_mib": 47.4609375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "palette k=auto @ 4k": {
+   "median_s": 0.36565729998983443,
+   "min_s": 0.30196980002801865,
+   "max_s": 0.43616630003089085,
+   "n": 6,
+   "cold_s": 0.3609415999962948,
+   "rss_mib": 19.109375,
+   "rss_spread_mib": [
+    18.9765625,
+    19.15234375
+   ],
+   "traced_mib": 3.939486503601074,
+   "input_mib": 189.84375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "palette k=auto @ 8k": {
+   "median_s": 0.4781000000075437,
+   "min_s": 0.37265259999549016,
+   "max_s": 0.5492681000032462,
+   "n": 6,
+   "cold_s": 0.5168152999831364,
+   "rss_mib": 19.30078125,
+   "rss_spread_mib": [
+    18.9296875,
+    19.31640625
+   ],
+   "traced_mib": 3.939058303833008,
+   "input_mib": 759.375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "palette k=24 @ 1080p": {
+   "median_s": 0.264777900010813,
+   "min_s": 0.17128390003927052,
+   "max_s": 0.31682619999628514,
+   "n": 6,
+   "cold_s": 0.28482820000499487,
+   "rss_mib": 19.25,
+   "rss_spread_mib": [
+    18.5546875,
+    19.5703125
+   ],
+   "traced_mib": 7.236086845397949,
+   "input_mib": 47.4609375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "palette k=24 @ 4k": {
+   "median_s": 0.39399904999299906,
+   "min_s": 0.3009763999725692,
+   "max_s": 0.4964035000302829,
+   "n": 6,
+   "cold_s": 0.4175184000050649,
+   "rss_mib": 19.13671875,
+   "rss_spread_mib": [
+    18.6640625,
+    19.48046875
+   ],
+   "traced_mib": 7.236579895019531,
+   "input_mib": 189.84375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "palette k=24 @ 8k": {
+   "median_s": 0.4325556500116363,
+   "min_s": 0.3173157999990508,
+   "max_s": 0.4610751000000164,
+   "n": 6,
+   "cold_s": 0.447339300008025,
+   "rss_mib": 19.203125,
+   "rss_spread_mib": [
+    18.9453125,
+    19.515625
+   ],
+   "traced_mib": 7.236401557922363,
+   "input_mib": 759.375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "palette k=48 @ 1080p": {
+   "median_s": 0.44132689997786656,
+   "min_s": 0.35421670001232997,
+   "max_s": 0.4561323000234552,
+   "n": 6,
+   "cold_s": 0.42289079999318346,
+   "rss_mib": 19.265625,
+   "rss_spread_mib": [
+    18.875,
+    19.28125
+   ],
+   "traced_mib": 13.830312728881836,
+   "input_mib": 47.4609375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "palette k=48 @ 4k": {
+   "median_s": 0.4302512500435114,
+   "min_s": 0.37844820000464097,
+   "max_s": 0.47276289999717847,
+   "n": 6,
+   "cold_s": 0.43014900002162904,
+   "rss_mib": 19.0703125,
+   "rss_spread_mib": [
+    18.97265625,
+    19.2890625
+   ],
+   "traced_mib": 13.830703735351562,
+   "input_mib": 189.84375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "palette k=48 @ 8k": {
+   "median_s": 0.6036384500039276,
+   "min_s": 0.4752550999983214,
+   "max_s": 0.7085606000036933,
+   "n": 6,
+   "cold_s": 0.6435319000156596,
+   "rss_mib": 19.32421875,
+   "rss_spread_mib": [
+    19.3125,
+    19.5234375
+   ],
+   "traced_mib": 13.83061408996582,
+   "input_mib": 759.375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer @ 1080p": {
+   "median_s": 0.9786726500024088,
+   "min_s": 0.9558143999893218,
+   "max_s": 1.169136399985291,
+   "n": 6,
+   "cold_s": 0.9508859000052325,
+   "rss_mib": 100.01171875,
+   "rss_spread_mib": [
+    99.9140625,
+    100.4140625
+   ],
+   "traced_mib": 101.09381198883057,
+   "input_mib": 47.4609375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer @ 4k": {
+   "median_s": 3.4031359500077087,
+   "min_s": 2.8623143999720924,
+   "max_s": 3.772171599965077,
+   "n": 6,
+   "cold_s": 2.9915935000171885,
+   "rss_mib": 253.3671875,
+   "rss_spread_mib": [
+    253.00390625,
+    253.390625
+   ],
+   "traced_mib": 275.9843349456787,
+   "input_mib": 189.84375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer @ 8k": {
+   "median_s": 12.570952550013317,
+   "min_s": 10.751534199982416,
+   "max_s": 13.893662599963136,
+   "n": 6,
+   "cold_s": 12.79683790000854,
+   "rss_mib": 855.140625,
+   "rss_spread_mib": [
+    854.5703125,
+    856.6171875
+   ],
+   "traced_mib": 928.3123912811279,
+   "input_mib": 759.375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer smooth=False @ 1080p": {
+   "median_s": 1.8436905499838758,
+   "min_s": 1.7916359000373632,
+   "max_s": 2.002610999974422,
+   "n": 6,
+   "cold_s": 1.914818799996283,
+   "rss_mib": 139.90234375,
+   "rss_spread_mib": [
+    139.5859375,
+    140.1484375
+   ],
+   "traced_mib": 131.4690113067627,
+   "input_mib": 47.4609375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer smooth=False @ 4k": {
+   "median_s": 7.328775400033919,
+   "min_s": 7.133414099982474,
+   "max_s": 8.200765900022816,
+   "n": 6,
+   "cold_s": 7.141272699984256,
+   "rss_mib": 282.078125,
+   "rss_spread_mib": [
+    281.4765625,
+    282.7578125
+   ],
+   "traced_mib": 273.85829162597656,
+   "input_mib": 189.84375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer smooth=False @ 8k": {
+   "median_s": 28.89643295001588,
+   "min_s": 28.450830900052097,
+   "max_s": 32.32137409999268,
+   "n": 6,
+   "cold_s": 28.542958099977113,
+   "rss_mib": 853.3203125,
+   "rss_spread_mib": [
+    852.6171875,
+    853.390625
+   ],
+   "traced_mib": 843.3897123336792,
+   "input_mib": 759.375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer k=24 @ 1080p": {
+   "median_s": 1.4427693999896292,
+   "min_s": 1.198605299985502,
+   "max_s": 1.585131799976807,
+   "n": 6,
+   "cold_s": 1.3623467000434175,
+   "rss_mib": 144.94140625,
+   "rss_spread_mib": [
+    144.86328125,
+    145.03125
+   ],
+   "traced_mib": 192.81764602661133,
+   "input_mib": 47.4609375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer k=24 @ 4k": {
+   "median_s": 3.9011340500146616,
+   "min_s": 3.3215157999657094,
+   "max_s": 4.322235000028741,
+   "n": 6,
+   "cold_s": 3.792724500002805,
+   "rss_mib": 271.0859375,
+   "rss_spread_mib": [
+    270.33984375,
+    271.21875
+   ],
+   "traced_mib": 335.1999578475952,
+   "input_mib": 189.84375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer k=24 @ 8k": {
+   "median_s": 13.49971319999895,
+   "min_s": 11.473374799999874,
+   "max_s": 14.246468700002879,
+   "n": 6,
+   "cold_s": 12.99399980000453,
+   "rss_mib": 880.73046875,
+   "rss_spread_mib": [
+    880.71875,
+    882.59375
+   ],
+   "traced_mib": 928.3141002655029,
+   "input_mib": 759.375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer k=48 @ 1080p": {
+   "median_s": 1.835184300027322,
+   "min_s": 1.6452599999611266,
+   "max_s": 2.106696999981068,
+   "n": 6,
+   "cold_s": 1.7707147999899462,
+   "rss_mib": 287.59765625,
+   "rss_spread_mib": [
+    287.44140625,
+    287.60546875
+   ],
+   "traced_mib": 335.2034978866577,
+   "input_mib": 47.4609375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer k=48 @ 4k": {
+   "median_s": 4.212051449983846,
+   "min_s": 3.6880220000166446,
+   "max_s": 4.674211899982765,
+   "n": 6,
+   "cold_s": 4.368592099985108,
+   "rss_mib": 298.91015625,
+   "rss_spread_mib": [
+    298.39453125,
+    299.37890625
+   ],
+   "traced_mib": 477.585880279541,
+   "input_mib": 189.84375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer k=48 @ 8k": {
+   "median_s": 13.937713099992834,
+   "min_s": 12.818070699984673,
+   "max_s": 15.35719579999568,
+   "n": 6,
+   "cold_s": 14.320312900003046,
+   "rss_mib": 907.59375,
+   "rss_spread_mib": [
+    907.58984375,
+    908.91015625
+   ],
+   "traced_mib": 1086.7600984573364,
+   "input_mib": 759.375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer spatial=1 @ 1080p": {
+   "median_s": 1.1701408000080846,
+   "min_s": 0.826861799985636,
+   "max_s": 1.2674973999965005,
+   "n": 6,
+   "cold_s": 1.288017500017304,
+   "rss_mib": 110.5703125,
+   "rss_spread_mib": [
+    110.48828125,
+    110.7265625
+   ],
+   "traced_mib": 158.21056652069092,
+   "input_mib": 47.4609375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer spatial=1 @ 4k": {
+   "median_s": 3.90124769997783,
+   "min_s": 3.5137616000138223,
+   "max_s": 4.036905199987814,
+   "n": 6,
+   "cold_s": 3.9113192999502644,
+   "rss_mib": 261.7109375,
+   "rss_spread_mib": [
+    260.8125,
+    262.1484375
+   ],
+   "traced_mib": 300.5935230255127,
+   "input_mib": 189.84375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer spatial=1 @ 8k": {
+   "median_s": 14.280892250011675,
+   "min_s": 13.437050600012299,
+   "max_s": 14.971339700045064,
+   "n": 6,
+   "cold_s": 13.590231400041375,
+   "rss_mib": 865.83203125,
+   "rss_spread_mib": [
+    865.82421875,
+    867.66015625
+   ],
+   "traced_mib": 932.8138198852539,
+   "input_mib": 759.375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer gamut=p3 @ 1080p": {
+   "median_s": 1.348989799967967,
+   "min_s": 1.193233500001952,
+   "max_s": 1.4707573999767192,
+   "n": 6,
+   "cold_s": 1.3209573999629356,
+   "rss_mib": 155.47265625,
+   "rss_spread_mib": [
+    155.0859375,
+    155.75
+   ],
+   "traced_mib": 131.84060668945312,
+   "input_mib": 47.4609375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer gamut=p3 @ 4k": {
+   "median_s": 4.2028136999870185,
+   "min_s": 3.867648500017822,
+   "max_s": 4.51038290001452,
+   "n": 6,
+   "cold_s": 3.9915631000185385,
+   "rss_mib": 405.859375,
+   "rss_spread_mib": [
+    405.8046875,
+    405.8828125
+   ],
+   "traced_mib": 286.10033226013184,
+   "input_mib": 189.84375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer gamut=p3 @ 8k": {
+   "median_s": 15.361567499989178,
+   "min_s": 15.220242300012615,
+   "max_s": 17.477344200015068,
+   "n": 6,
+   "cold_s": 15.475151500024367,
+   "rss_mib": 1608.65625,
+   "rss_spread_mib": [
+    1608.49609375,
+    1608.75
+   ],
+   "traced_mib": 928.3116044998169,
+   "input_mib": 759.375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "plan.apply (plan cached) @ 1080p": {
+   "median_s": 1.092429650016129,
+   "min_s": 0.7875109000015073,
+   "max_s": 1.156979399966076,
+   "n": 6,
+   "cold_s": 1.070168400008697,
+   "rss_mib": 100.37890625,
+   "rss_spread_mib": [
+    99.67578125,
+    100.8046875
+   ],
+   "traced_mib": 101.09204864501953,
+   "input_mib": 47.4609375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "plan.apply (plan cached) @ 4k": {
+   "median_s": 3.6838511000096332,
+   "min_s": 3.1708253000397235,
+   "max_s": 3.7643641000031494,
+   "n": 6,
+   "cold_s": 3.6713041000184603,
+   "rss_mib": 253.3359375,
+   "rss_spread_mib": [
+    252.90625,
+    253.5390625
+   ],
+   "traced_mib": 275.9814519882202,
+   "input_mib": 189.84375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "plan.apply (plan cached) @ 8k": {
+   "median_s": 13.128704450005898,
+   "min_s": 12.426964000042062,
+   "max_s": 14.06493400002364,
+   "n": 6,
+   "cold_s": 13.082102699961979,
+   "rss_mib": 854.97265625,
+   "rss_spread_mib": [
+    854.87109375,
+    855.16015625
+   ],
+   "traced_mib": 928.3083658218384,
+   "input_mib": 759.375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "posterise k=6 @ 1080p": {
+   "median_s": 0.3763967999839224,
+   "min_s": 0.36449619999621063,
+   "max_s": 0.43347530002938583,
+   "n": 6,
+   "cold_s": 0.3951801999937743,
+   "rss_mib": 72.0234375,
+   "rss_spread_mib": [
+    71.3984375,
+    72.0859375
+   ],
+   "traced_mib": 63.28547668457031,
+   "input_mib": 47.4609375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "posterise k=6 @ 4k": {
+   "median_s": 1.5382323000230826,
+   "min_s": 1.4774318999843672,
+   "max_s": 1.7814282000181265,
+   "n": 6,
+   "cold_s": 1.55736330000218,
+   "rss_mib": 262.203125,
+   "rss_spread_mib": [
+    261.24609375,
+    262.5234375
+   ],
+   "traced_mib": 253.1292266845703,
+   "input_mib": 189.84375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "posterise k=6 @ 8k": {
+   "median_s": 6.171124549990054,
+   "min_s": 5.97846319997916,
+   "max_s": 6.424435100052506,
+   "n": 6,
+   "cold_s": 6.277799399977084,
+   "rss_mib": 1021.46484375,
+   "rss_spread_mib": [
+    1020.6328125,
+    1021.7421875
+   ],
+   "traced_mib": 1012.5042266845703,
+   "input_mib": 759.375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "posterise k=48 @ 1080p": {
+   "median_s": 0.5769396499963477,
+   "min_s": 0.5506069999537431,
+   "max_s": 0.6300701000145636,
+   "n": 6,
+   "cold_s": 0.5426936000003479,
+   "rss_mib": 115.38671875,
+   "rss_spread_mib": [
+    114.85546875,
+    115.48828125
+   ],
+   "traced_mib": 111.85489654541016,
+   "input_mib": 47.4609375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "posterise k=48 @ 4k": {
+   "median_s": 2.2368958499864675,
+   "min_s": 2.1839127999846824,
+   "max_s": 2.273616000020411,
+   "n": 6,
+   "cold_s": 2.2397334999986924,
+   "rss_mib": 262.69921875,
+   "rss_spread_mib": [
+    262.65234375,
+    263.140625
+   ],
+   "traced_mib": 253.1303482055664,
+   "input_mib": 189.84375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "posterise k=48 @ 8k": {
+   "median_s": 8.936252550047357,
+   "min_s": 8.905650500033516,
+   "max_s": 9.12994879996404,
+   "n": 6,
+   "cold_s": 8.990062199998647,
+   "rss_mib": 1020.40625,
+   "rss_spread_mib": [
+    1020.1953125,
+    1021.51171875
+   ],
+   "traced_mib": 1012.5053482055664,
+   "input_mib": 759.375,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "palette RGBA @ 1080p": {
+   "median_s": 0.1436126000189688,
+   "min_s": 0.0937559999874793,
+   "max_s": 0.16084750002482906,
+   "n": 6,
+   "cold_s": 0.14348339999560267,
+   "rss_mib": 64.30859375,
+   "rss_spread_mib": [
+    63.99609375,
+    64.5234375
+   ],
+   "traced_mib": 58.90753173828125,
+   "input_mib": 63.28125,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "palette RGBA @ 4k": {
+   "median_s": 0.22097814999870025,
+   "min_s": 0.21721470000920817,
+   "max_s": 0.32500339997932315,
+   "n": 6,
+   "cold_s": 0.2570467999903485,
+   "rss_mib": 241.0859375,
+   "rss_spread_mib": [
+    240.69921875,
+    241.46875
+   ],
+   "traced_mib": 235.61419677734375,
+   "input_mib": 253.125,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "palette RGBA @ 8k": {
+   "median_s": 1.0521980999910738,
+   "min_s": 0.7732614999986254,
+   "max_s": 1.201344800007064,
+   "n": 6,
+   "cold_s": 1.1004667000379413,
+   "rss_mib": 948.27734375,
+   "rss_spread_mib": [
+    948.20703125,
+    948.2890625
+   ],
+   "traced_mib": 942.4447631835938,
+   "input_mib": 1012.5,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer RGBA @ 1080p": {
+   "median_s": 1.296310400008224,
+   "min_s": 1.06897459999891,
+   "max_s": 1.3417918999912217,
+   "n": 6,
+   "cold_s": 1.3418056999798864,
+   "rss_mib": 152.5859375,
+   "rss_spread_mib": [
+    152.39453125,
+    152.78515625
+   ],
+   "traced_mib": 145.73901557922363,
+   "input_mib": 63.28125,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer RGBA @ 4k": {
+   "median_s": 3.9117003999999724,
+   "min_s": 3.443509600008838,
+   "max_s": 4.1958458999870345,
+   "n": 6,
+   "cold_s": 3.922251299954951,
+   "rss_mib": 495.1171875,
+   "rss_spread_mib": [
+    494.92578125,
+    495.48828125
+   ],
+   "traced_mib": 487.72112560272217,
+   "input_mib": 253.125,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "transfer RGBA @ 8k": {
+   "median_s": 14.95554804999847,
+   "min_s": 14.268180200015195,
+   "max_s": 15.43429439997999,
+   "n": 6,
+   "cold_s": 14.32198150001932,
+   "rss_mib": 1846.2734375,
+   "rss_spread_mib": [
+    1844.74609375,
+    1846.39453125
+   ],
+   "traced_mib": 1836.7192296981812,
+   "input_mib": 1012.5,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "posterise RGBA @ 1080p": {
+   "median_s": 0.43125230001169257,
+   "min_s": 0.4139460999867879,
+   "max_s": 0.47513989999424666,
+   "n": 6,
+   "cold_s": 0.43485610000789165,
+   "rss_mib": 135.30859375,
+   "rss_spread_mib": [
+    134.8359375,
+    136.84765625
+   ],
+   "traced_mib": 126.56438446044922,
+   "input_mib": 63.28125,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "posterise RGBA @ 4k": {
+   "median_s": 1.720601799985161,
+   "min_s": 1.5691322999773547,
+   "max_s": 1.7912738000159152,
+   "n": 6,
+   "cold_s": 1.8110262000118382,
+   "rss_mib": 516.25,
+   "rss_spread_mib": [
+    515.765625,
+    516.25
+   ],
+   "traced_mib": 506.2518844604492,
+   "input_mib": 253.125,
+   "rss_method": "GetProcessMemoryInfo"
+  },
+  "posterise RGBA @ 8k": {
+   "median_s": 7.059956200013403,
+   "min_s": 6.633822100004181,
+   "max_s": 7.127199000038672,
+   "n": 6,
+   "cold_s": 6.916605299978983,
+   "rss_mib": 2034.6640625,
+   "rss_spread_mib": [
+    2034.0,
+    2034.671875
+   ],
+   "traced_mib": 2025.0018844604492,
+   "input_mib": 1012.5,
+   "rss_method": "GetProcessMemoryInfo"
+  }
+ },
+ "raw": {
+  "palette k=6 @ 1080p": [
+   {
+    "cold": 0.048043099988717586,
+    "times": [
+     0.04936969996197149,
+     0.0535389999859035
+    ],
+    "rss_mib": 19.4765625,
+    "base_rss_mib": 90.2578125,
+    "traced_mib": 2.244180679321289,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.038346099958289415,
+    "times": [
+     0.03796879999572411,
+     0.03817700000945479
+    ],
+    "rss_mib": 19.4609375,
+    "base_rss_mib": 90.19921875,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.0650683999992907,
+    "times": [
+     0.0633081000414677,
+     0.06336869997903705
+    ],
+    "rss_mib": 19.48046875,
+    "base_rss_mib": 90.13671875,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "palette k=6 @ 4k": [
+   {
+    "cold": 0.07145870005479082,
+    "times": [
+     0.07014959998195991,
+     0.06717230001231655
+    ],
+    "rss_mib": 19.296875,
+    "base_rss_mib": 232.62890625,
+    "traced_mib": 2.290922164916992,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.06790279998676851,
+    "times": [
+     0.0678246000315994,
+     0.06767970003420487
+    ],
+    "rss_mib": 19.51171875,
+    "base_rss_mib": 232.984375,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.04886459995759651,
+    "times": [
+     0.0486677999724634,
+     0.04808889998821542
+    ],
+    "rss_mib": 19.0390625,
+    "base_rss_mib": 232.6484375,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "palette k=6 @ 8k": [
+   {
+    "cold": 0.16885620000539348,
+    "times": [
+     0.17194670002209023,
+     0.18622430000687018
+    ],
+    "rss_mib": 19.296875,
+    "base_rss_mib": 802.328125,
+    "traced_mib": 2.2906179428100586,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.14613680000184104,
+    "times": [
+     0.14741119998507202,
+     0.14745379996020347
+    ],
+    "rss_mib": 19.46484375,
+    "base_rss_mib": 802.265625,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.1446334999636747,
+    "times": [
+     0.10893769998801872,
+     0.10891160002211109
+    ],
+    "rss_mib": 19.38671875,
+    "base_rss_mib": 802.59375,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "palette k=auto @ 1080p": [
+   {
+    "cold": 0.3891315000364557,
+    "times": [
+     0.4526890000561252,
+     0.2764257999951951
+    ],
+    "rss_mib": 19.5078125,
+    "base_rss_mib": 90.0,
+    "traced_mib": 3.939080238342285,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.36661730002379045,
+    "times": [
+     0.3583100999821909,
+     0.28732190001755953
+    ],
+    "rss_mib": 19.51953125,
+    "base_rss_mib": 90.359375,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.25574270001379773,
+    "times": [
+     0.24849110003560781,
+     0.3036100000026636
+    ],
+    "rss_mib": 18.98828125,
+    "base_rss_mib": 90.3359375,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "palette k=auto @ 4k": [
+   {
+    "cold": 0.3609415999962948,
+    "times": [
+     0.365644599951338,
+     0.36567000002833083
+    ],
+    "rss_mib": 18.9765625,
+    "base_rss_mib": 233.12890625,
+    "traced_mib": 3.939486503601074,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.48717839998425916,
+    "times": [
+     0.43616630003089085,
+     0.42624529998283833
+    ],
+    "rss_mib": 19.15234375,
+    "base_rss_mib": 233.015625,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.3252038000500761,
+    "times": [
+     0.30196980002801865,
+     0.3236647000303492
+    ],
+    "rss_mib": 19.109375,
+    "base_rss_mib": 232.94140625,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "palette k=auto @ 8k": [
+   {
+    "cold": 0.4984002999844961,
+    "times": [
+     0.4673827000078745,
+     0.44986059999791905
+    ],
+    "rss_mib": 18.9296875,
+    "base_rss_mib": 802.1328125,
+    "traced_mib": 3.939058303833008,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.5329621999990195,
+    "times": [
+     0.4888173000072129,
+     0.37265259999549016
+    ],
+    "rss_mib": 19.31640625,
+    "base_rss_mib": 802.43359375,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.5168152999831364,
+    "times": [
+     0.5492681000032462,
+     0.5032820999622345
+    ],
+    "rss_mib": 19.30078125,
+    "base_rss_mib": 802.3671875,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "palette k=24 @ 1080p": [
+   {
+    "cold": 0.3447526000090875,
+    "times": [
+     0.31682619999628514,
+     0.26088900002650917
+    ],
+    "rss_mib": 19.25,
+    "base_rss_mib": 90.48828125,
+    "traced_mib": 7.236086845397949,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.28482820000499487,
+    "times": [
+     0.2686667999951169,
+     0.27027859998634085
+    ],
+    "rss_mib": 18.5546875,
+    "base_rss_mib": 91.0703125,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.1851662999833934,
+    "times": [
+     0.17128390003927052,
+     0.18529979995219037
+    ],
+    "rss_mib": 19.5703125,
+    "base_rss_mib": 90.23828125,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "palette k=24 @ 4k": [
+   {
+    "cold": 0.4175184000050649,
+    "times": [
+     0.393351899983827,
+     0.3946462000021711
+    ],
+    "rss_mib": 19.13671875,
+    "base_rss_mib": 232.9296875,
+    "traced_mib": 7.236579895019531,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.44173269998282194,
+    "times": [
+     0.3009763999725692,
+     0.30752179998671636
+    ],
+    "rss_mib": 19.48046875,
+    "base_rss_mib": 232.60546875,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.3742558999801986,
+    "times": [
+     0.4964035000302829,
+     0.4899233999894932
+    ],
+    "rss_mib": 18.6640625,
+    "base_rss_mib": 233.015625,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "palette k=24 @ 8k": [
+   {
+    "cold": 0.4499482999672182,
+    "times": [
+     0.45390110003063455,
+     0.4112101999926381
+    ],
+    "rss_mib": 19.203125,
+    "base_rss_mib": 802.41796875,
+    "traced_mib": 7.236401557922363,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.35673970001516864,
+    "times": [
+     0.4610751000000164,
+     0.4583901999867521
+    ],
+    "rss_mib": 19.515625,
+    "base_rss_mib": 802.2109375,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.447339300008025,
+    "times": [
+     0.39084500004537404,
+     0.3173157999990508
+    ],
+    "rss_mib": 18.9453125,
+    "base_rss_mib": 802.1796875,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "palette k=48 @ 1080p": [
+   {
+    "cold": 0.4701704999897629,
+    "times": [
+     0.4427663999958895,
+     0.4561323000234552
+    ],
+    "rss_mib": 19.28125,
+    "base_rss_mib": 90.46875,
+    "traced_mib": 13.830312728881836,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.42289079999318346,
+    "times": [
+     0.4480013999855146,
+     0.4398873999598436
+    ],
+    "rss_mib": 18.875,
+    "base_rss_mib": 90.98828125,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.4167763000004925,
+    "times": [
+     0.42234809999354184,
+     0.35421670001232997
+    ],
+    "rss_mib": 19.265625,
+    "base_rss_mib": 90.73046875,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "palette k=48 @ 4k": [
+   {
+    "cold": 0.43014900002162904,
+    "times": [
+     0.4320860000443645,
+     0.38551229995209724
+    ],
+    "rss_mib": 18.97265625,
+    "base_rss_mib": 233.15625,
+    "traced_mib": 13.830703735351562,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.4364402000210248,
+    "times": [
+     0.37844820000464097,
+     0.47276289999717847
+    ],
+    "rss_mib": 19.0703125,
+    "base_rss_mib": 232.7734375,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.402642700006254,
+    "times": [
+     0.44336390000535175,
+     0.4284165000426583
+    ],
+    "rss_mib": 19.2890625,
+    "base_rss_mib": 232.96875,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "palette k=48 @ 8k": [
+   {
+    "cold": 0.6415599000174552,
+    "times": [
+     0.6345830999780446,
+     0.6241378000122495
+    ],
+    "rss_mib": 19.5234375,
+    "base_rss_mib": 801.97265625,
+    "traced_mib": 13.83061408996582,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.6911403000121936,
+    "times": [
+     0.5831390999956056,
+     0.4752550999983214
+    ],
+    "rss_mib": 19.3125,
+    "base_rss_mib": 802.359375,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.6435319000156596,
+    "times": [
+     0.5530806999886408,
+     0.7085606000036933
+    ],
+    "rss_mib": 19.32421875,
+    "base_rss_mib": 802.23046875,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer @ 1080p": [
+   {
+    "cold": 0.9508859000052325,
+    "times": [
+     0.9558143999893218,
+     0.9697517000022344
+    ],
+    "rss_mib": 99.9140625,
+    "base_rss_mib": 90.57421875,
+    "traced_mib": 101.09381198883057,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.1912934999563731,
+    "times": [
+     1.169136399985291,
+     0.9875936000025831
+    ],
+    "rss_mib": 100.4140625,
+    "base_rss_mib": 90.58984375,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.903424600022845,
+    "times": [
+     0.9597787000238895,
+     1.0684636000078171
+    ],
+    "rss_mib": 100.01171875,
+    "base_rss_mib": 90.4296875,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer @ 4k": [
+   {
+    "cold": 2.9881001000176184,
+    "times": [
+     2.896141599980183,
+     2.8623143999720924
+    ],
+    "rss_mib": 253.00390625,
+    "base_rss_mib": 232.875,
+    "traced_mib": 275.9843349456787,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 2.9915935000171885,
+    "times": [
+     3.772171599965077,
+     3.5020672000246122
+    ],
+    "rss_mib": 253.390625,
+    "base_rss_mib": 232.6015625,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 3.5490780000109226,
+    "times": [
+     3.766661200032104,
+     3.3042046999908052
+    ],
+    "rss_mib": 253.3671875,
+    "base_rss_mib": 232.6171875,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer @ 8k": [
+   {
+    "cold": 10.975887000036892,
+    "times": [
+     10.751534199982416,
+     11.005409299978055
+    ],
+    "rss_mib": 854.5703125,
+    "base_rss_mib": 802.30078125,
+    "traced_mib": 928.3123912811279,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 13.470983100007288,
+    "times": [
+     12.596180699998513,
+     13.141039600013755
+    ],
+    "rss_mib": 856.6171875,
+    "base_rss_mib": 802.20703125,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 12.79683790000854,
+    "times": [
+     13.893662599963136,
+     12.54572440002812
+    ],
+    "rss_mib": 855.140625,
+    "base_rss_mib": 802.40625,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer smooth=False @ 1080p": [
+   {
+    "cold": 1.914818799996283,
+    "times": [
+     1.9428160000243224,
+     2.002610999974422
+    ],
+    "rss_mib": 139.5859375,
+    "base_rss_mib": 90.390625,
+    "traced_mib": 131.4690113067627,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.9861642000032589,
+    "times": [
+     1.848446599964518,
+     1.812412699975539
+    ],
+    "rss_mib": 140.1484375,
+    "base_rss_mib": 90.23828125,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.827133499959018,
+    "times": [
+     1.8389345000032336,
+     1.7916359000373632
+    ],
+    "rss_mib": 139.90234375,
+    "base_rss_mib": 90.3046875,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer smooth=False @ 4k": [
+   {
+    "cold": 8.091660999984015,
+    "times": [
+     8.192500300006941,
+     8.200765900022816
+    ],
+    "rss_mib": 281.4765625,
+    "base_rss_mib": 233.0078125,
+    "traced_mib": 273.85829162597656,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 7.141272699984256,
+    "times": [
+     7.133414099982474,
+     7.434063300024718
+    ],
+    "rss_mib": 282.7578125,
+    "base_rss_mib": 232.734375,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 7.123265600006562,
+    "times": [
+     7.2013628000277095,
+     7.22348750004312
+    ],
+    "rss_mib": 282.078125,
+    "base_rss_mib": 232.6640625,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer smooth=False @ 8k": [
+   {
+    "cold": 34.39401639997959,
+    "times": [
+     32.32137409999268,
+     31.75839170004474
+    ],
+    "rss_mib": 853.390625,
+    "base_rss_mib": 802.1640625,
+    "traced_mib": 843.3897123336792,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 28.542958099977113,
+    "times": [
+     28.815294500032905,
+     28.97757139999885
+    ],
+    "rss_mib": 853.3203125,
+    "base_rss_mib": 802.26953125,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 28.449383099970873,
+    "times": [
+     28.450830900052097,
+     28.55759629997192
+    ],
+    "rss_mib": 852.6171875,
+    "base_rss_mib": 802.32421875,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer k=24 @ 1080p": [
+   {
+    "cold": 1.3623467000434175,
+    "times": [
+     1.4062476999824867,
+     1.585131799976807
+    ],
+    "rss_mib": 144.94140625,
+    "base_rss_mib": 90.59375,
+    "traced_mib": 192.81764602661133,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.45959009998478,
+    "times": [
+     1.198605299985502,
+     1.4792910999967717
+    ],
+    "rss_mib": 145.03125,
+    "base_rss_mib": 90.49609375,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.0373736000037752,
+    "times": [
+     1.319979699968826,
+     1.5532042999984697
+    ],
+    "rss_mib": 144.86328125,
+    "base_rss_mib": 90.59375,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer k=24 @ 4k": [
+   {
+    "cold": 4.2875447000260465,
+    "times": [
+     3.8643829000066034,
+     4.322235000028741
+    ],
+    "rss_mib": 271.21875,
+    "base_rss_mib": 233.12890625,
+    "traced_mib": 335.1999578475952,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 3.792724500002805,
+    "times": [
+     3.93788520002272,
+     3.3215157999657094
+    ],
+    "rss_mib": 270.33984375,
+    "base_rss_mib": 233.16015625,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 3.6185003999853507,
+    "times": [
+     3.849317800020799,
+     3.950799599988386
+    ],
+    "rss_mib": 271.0859375,
+    "base_rss_mib": 233.0703125,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer k=24 @ 8k": [
+   {
+    "cold": 14.097284200019203,
+    "times": [
+     14.246468700002879,
+     13.785413499979768
+    ],
+    "rss_mib": 880.71875,
+    "base_rss_mib": 802.37109375,
+    "traced_mib": 928.3141002655029,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 12.99399980000453,
+    "times": [
+     11.473374799999874,
+     13.641799099976197
+    ],
+    "rss_mib": 882.59375,
+    "base_rss_mib": 802.0859375,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 12.748224499984644,
+    "times": [
+     13.357627300021704,
+     13.023646900022868
+    ],
+    "rss_mib": 880.73046875,
+    "base_rss_mib": 802.3125,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer k=48 @ 1080p": [
+   {
+    "cold": 2.1333989999839105,
+    "times": [
+     2.0466940000187606,
+     2.106696999981068
+    ],
+    "rss_mib": 287.59765625,
+    "base_rss_mib": 90.15234375,
+    "traced_mib": 335.2034978866577,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.7707147999899462,
+    "times": [
+     1.7916966000339016,
+     1.7349735000170767
+    ],
+    "rss_mib": 287.60546875,
+    "base_rss_mib": 90.2421875,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.5006592000136152,
+    "times": [
+     1.6452599999611266,
+     1.8786720000207424
+    ],
+    "rss_mib": 287.44140625,
+    "base_rss_mib": 90.4609375,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer k=48 @ 4k": [
+   {
+    "cold": 4.538000500004273,
+    "times": [
+     4.606299999984913,
+     4.674211899982765
+    ],
+    "rss_mib": 298.39453125,
+    "base_rss_mib": 232.8359375,
+    "traced_mib": 477.585880279541,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 4.059529200021643,
+    "times": [
+     4.111451500037219,
+     4.168468599964399
+    ],
+    "rss_mib": 298.91015625,
+    "base_rss_mib": 232.9609375,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 4.368592099985108,
+    "times": [
+     3.6880220000166446,
+     4.255634300003294
+    ],
+    "rss_mib": 299.37890625,
+    "base_rss_mib": 232.66796875,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer k=48 @ 8k": [
+   {
+    "cold": 14.497519199969247,
+    "times": [
+     14.477062500023749,
+     15.35719579999568
+    ],
+    "rss_mib": 907.58984375,
+    "base_rss_mib": 802.2890625,
+    "traced_mib": 1086.7600984573364,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 14.147304199985228,
+    "times": [
+     13.043705200019758,
+     13.593864099995699
+    ],
+    "rss_mib": 908.91015625,
+    "base_rss_mib": 802.57421875,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 14.320312900003046,
+    "times": [
+     14.28156209998997,
+     12.818070699984673
+    ],
+    "rss_mib": 907.59375,
+    "base_rss_mib": 802.46484375,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer spatial=1 @ 1080p": [
+   {
+    "cold": 1.3178181000403129,
+    "times": [
+     1.2674973999965005,
+     1.1741373999975622
+    ],
+    "rss_mib": 110.48828125,
+    "base_rss_mib": 90.3515625,
+    "traced_mib": 158.21056652069092,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.0606887000030838,
+    "times": [
+     0.826861799985636,
+     1.1300485999672674
+    ],
+    "rss_mib": 110.5703125,
+    "base_rss_mib": 90.5,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.288017500017304,
+    "times": [
+     1.166144200018607,
+     1.2519866999937221
+    ],
+    "rss_mib": 110.7265625,
+    "base_rss_mib": 90.16015625,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer spatial=1 @ 4k": [
+   {
+    "cold": 4.031568399979733,
+    "times": [
+     4.0205852999933995,
+     4.036905199987814
+    ],
+    "rss_mib": 262.1484375,
+    "base_rss_mib": 232.703125,
+    "traced_mib": 300.5935230255127,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 3.3047314999857917,
+    "times": [
+     3.8628886999795213,
+     3.517966700019315
+    ],
+    "rss_mib": 260.8125,
+    "base_rss_mib": 232.34765625,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 3.9113192999502644,
+    "times": [
+     3.5137616000138223,
+     3.9396066999761388
+    ],
+    "rss_mib": 261.7109375,
+    "base_rss_mib": 233.03125,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer spatial=1 @ 8k": [
+   {
+    "cold": 15.15152809995925,
+    "times": [
+     14.971339700045064,
+     14.908085700008087
+    ],
+    "rss_mib": 865.82421875,
+    "base_rss_mib": 802.2890625,
+    "traced_mib": 932.8138198852539,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 13.590231400041375,
+    "times": [
+     13.437050600012299,
+     14.172494700003881
+    ],
+    "rss_mib": 867.66015625,
+    "base_rss_mib": 802.30859375,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 13.4274415000109,
+    "times": [
+     14.38928980001947,
+     14.027271299972199
+    ],
+    "rss_mib": 865.83203125,
+    "base_rss_mib": 802.23828125,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer gamut=p3 @ 1080p": [
+   {
+    "cold": 1.3817466999753378,
+    "times": [
+     1.4009695999557152,
+     1.4707573999767192
+    ],
+    "rss_mib": 155.0859375,
+    "base_rss_mib": 90.9921875,
+    "traced_mib": 131.84060668945312,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.2690414999960922,
+    "times": [
+     1.3464900000253692,
+     1.3498059999546967
+    ],
+    "rss_mib": 155.47265625,
+    "base_rss_mib": 90.37109375,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.3209573999629356,
+    "times": [
+     1.3481735999812372,
+     1.193233500001952
+    ],
+    "rss_mib": 155.75,
+    "base_rss_mib": 90.12109375,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer gamut=p3 @ 4k": [
+   {
+    "cold": 4.462445599958301,
+    "times": [
+     4.51038290001452,
+     4.440634700004011
+    ],
+    "rss_mib": 405.8828125,
+    "base_rss_mib": 232.68359375,
+    "traced_mib": 286.10033226013184,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 3.9782792999758385,
+    "times": [
+     3.867648500017822,
+     4.096804999979213
+    ],
+    "rss_mib": 405.8046875,
+    "base_rss_mib": 232.671875,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 3.9915631000185385,
+    "times": [
+     3.9917965999920852,
+     4.308822399994824
+    ],
+    "rss_mib": 405.859375,
+    "base_rss_mib": 232.78515625,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer gamut=p3 @ 8k": [
+   {
+    "cold": 17.568931800022256,
+    "times": [
+     17.38673889997881,
+     17.477344200015068
+    ],
+    "rss_mib": 1608.75,
+    "base_rss_mib": 802.29296875,
+    "traced_mib": 928.3116044998169,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 15.409992000029888,
+    "times": [
+     15.418733099999372,
+     15.304401899978984
+    ],
+    "rss_mib": 1608.65625,
+    "base_rss_mib": 802.4296875,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 15.475151500024367,
+    "times": [
+     15.277297699998599,
+     15.220242300012615
+    ],
+    "rss_mib": 1608.49609375,
+    "base_rss_mib": 802.546875,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "plan.apply (plan cached) @ 1080p": [
+   {
+    "cold": 1.0974213000154123,
+    "times": [
+     1.1170032999943942,
+     1.156979399966076
+    ],
+    "rss_mib": 100.8046875,
+    "base_rss_mib": 90.921875,
+    "traced_mib": 101.09204864501953,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.924556499987375,
+    "times": [
+     1.0739125999971293,
+     0.7875109000015073
+    ],
+    "rss_mib": 99.67578125,
+    "base_rss_mib": 90.8046875,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.070168400008697,
+    "times": [
+     1.0675851999549195,
+     1.1109467000351287
+    ],
+    "rss_mib": 100.37890625,
+    "base_rss_mib": 90.90234375,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "plan.apply (plan cached) @ 4k": [
+   {
+    "cold": 3.7834041999885812,
+    "times": [
+     3.7408358000102453,
+     3.7643641000031494
+    ],
+    "rss_mib": 253.5390625,
+    "base_rss_mib": 232.79296875,
+    "traced_mib": 275.9814519882202,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 2.999247599975206,
+    "times": [
+     3.729910399997607,
+     3.374911400023848
+    ],
+    "rss_mib": 252.90625,
+    "base_rss_mib": 233.09375,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 3.6713041000184603,
+    "times": [
+     3.1708253000397235,
+     3.6377918000216596
+    ],
+    "rss_mib": 253.3359375,
+    "base_rss_mib": 232.73046875,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "plan.apply (plan cached) @ 8k": [
+   {
+    "cold": 14.223326899984386,
+    "times": [
+     13.532259900006466,
+     14.06493400002364
+    ],
+    "rss_mib": 854.87109375,
+    "base_rss_mib": 802.59765625,
+    "traced_mib": 928.3083658218384,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 13.082102699961979,
+    "times": [
+     12.426964000042062,
+     13.371431500010658
+    ],
+    "rss_mib": 854.97265625,
+    "base_rss_mib": 802.2734375,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 12.221492199983913,
+    "times": [
+     12.885977400001138,
+     12.434456299990416
+    ],
+    "rss_mib": 855.16015625,
+    "base_rss_mib": 802.09375,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "posterise k=6 @ 1080p": [
+   {
+    "cold": 0.3951801999937743,
+    "times": [
+     0.43347530002938583,
+     0.36449619999621063
+    ],
+    "rss_mib": 72.0859375,
+    "base_rss_mib": 90.21875,
+    "traced_mib": 63.28547668457031,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.4012263999902643,
+    "times": [
+     0.38654249999672174,
+     0.37406279996503145
+    ],
+    "rss_mib": 72.0234375,
+    "base_rss_mib": 90.453125,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.37162730004638433,
+    "times": [
+     0.37873080000281334,
+     0.36490730004152283
+    ],
+    "rss_mib": 71.3984375,
+    "base_rss_mib": 90.5625,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "posterise k=6 @ 4k": [
+   {
+    "cold": 1.68025790003594,
+    "times": [
+     1.6044403999694623,
+     1.7814282000181265
+    ],
+    "rss_mib": 262.5234375,
+    "base_rss_mib": 232.5546875,
+    "traced_mib": 253.1292266845703,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.5497887000092305,
+    "times": [
+     1.5468718000338413,
+     1.5111621000105515
+    ],
+    "rss_mib": 262.203125,
+    "base_rss_mib": 232.953125,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.55736330000218,
+    "times": [
+     1.4774318999843672,
+     1.529592800012324
+    ],
+    "rss_mib": 261.24609375,
+    "base_rss_mib": 232.5859375,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "posterise k=6 @ 8k": [
+   {
+    "cold": 6.289416900021024,
+    "times": [
+     6.424435100052506,
+     6.345373699965421
+    ],
+    "rss_mib": 1020.6328125,
+    "base_rss_mib": 802.2734375,
+    "traced_mib": 1012.5042266845703,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 5.96673440001905,
+    "times": [
+     5.996809899981599,
+     5.97846319997916
+    ],
+    "rss_mib": 1021.7421875,
+    "base_rss_mib": 802.13671875,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 6.277799399977084,
+    "times": [
+     6.271671099995729,
+     6.07057799998438
+    ],
+    "rss_mib": 1021.46484375,
+    "base_rss_mib": 802.45703125,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "posterise k=48 @ 1080p": [
+   {
+    "cold": 0.5301491999998689,
+    "times": [
+     0.5948263999889605,
+     0.559052900003735
+    ],
+    "rss_mib": 115.38671875,
+    "base_rss_mib": 90.4609375,
+    "traced_mib": 111.85489654541016,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.5426936000003479,
+    "times": [
+     0.5590052999905311,
+     0.6300701000145636
+    ],
+    "rss_mib": 114.85546875,
+    "base_rss_mib": 90.29296875,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.5665923999622464,
+    "times": [
+     0.5506069999537431,
+     0.5955400000093505
+    ],
+    "rss_mib": 115.48828125,
+    "base_rss_mib": 90.25,
+    "traced_mib": null,
+    "input_mib": 47.4609375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "posterise k=48 @ 4k": [
+   {
+    "cold": 2.2786382000194862,
+    "times": [
+     2.1839127999846824,
+     2.2283039999892935
+    ],
+    "rss_mib": 263.140625,
+    "base_rss_mib": 232.75,
+    "traced_mib": 253.1303482055664,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 2.2397334999986924,
+    "times": [
+     2.273616000020411,
+     2.255703100003302
+    ],
+    "rss_mib": 262.69921875,
+    "base_rss_mib": 232.76171875,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 2.2181585999787785,
+    "times": [
+     2.225395599962212,
+     2.2454876999836415
+    ],
+    "rss_mib": 262.65234375,
+    "base_rss_mib": 232.82421875,
+    "traced_mib": null,
+    "input_mib": 189.84375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "posterise k=48 @ 8k": [
+   {
+    "cold": 9.03206019999925,
+    "times": [
+     8.905650500033516,
+     9.12994879996404
+    ],
+    "rss_mib": 1021.51171875,
+    "base_rss_mib": 802.25390625,
+    "traced_mib": 1012.5053482055664,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 8.990062199998647,
+    "times": [
+     9.019782899995334,
+     8.927859400049783
+    ],
+    "rss_mib": 1020.40625,
+    "base_rss_mib": 802.078125,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 8.948024299985263,
+    "times": [
+     8.915620899992064,
+     8.94464570004493
+    ],
+    "rss_mib": 1020.1953125,
+    "base_rss_mib": 802.421875,
+    "traced_mib": null,
+    "input_mib": 759.375,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "palette RGBA @ 1080p": [
+   {
+    "cold": 0.16146260005189106,
+    "times": [
+     0.16084750002482906,
+     0.16071379999630153
+    ],
+    "rss_mib": 63.99609375,
+    "base_rss_mib": 106.1796875,
+    "traced_mib": 58.90753173828125,
+    "input_mib": 63.28125,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.14348339999560267,
+    "times": [
+     0.1269173999899067,
+     0.1603078000480309
+    ],
+    "rss_mib": 64.5234375,
+    "base_rss_mib": 106.3359375,
+    "traced_mib": null,
+    "input_mib": 63.28125,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.09501990000717342,
+    "times": [
+     0.09760650002863258,
+     0.0937559999874793
+    ],
+    "rss_mib": 64.30859375,
+    "base_rss_mib": 106.4609375,
+    "traced_mib": null,
+    "input_mib": 63.28125,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "palette RGBA @ 4k": [
+   {
+    "cold": 0.3564357000286691,
+    "times": [
+     0.2181097000138834,
+     0.21721470000920817
+    ],
+    "rss_mib": 241.0859375,
+    "base_rss_mib": 296.390625,
+    "traced_mib": 235.61419677734375,
+    "input_mib": 253.125,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.21869100001640618,
+    "times": [
+     0.21839619998354465,
+     0.22356010001385584
+    ],
+    "rss_mib": 240.69921875,
+    "base_rss_mib": 295.82421875,
+    "traced_mib": null,
+    "input_mib": 253.125,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.2570467999903485,
+    "times": [
+     0.32500339997932315,
+     0.32300640002358705
+    ],
+    "rss_mib": 241.46875,
+    "base_rss_mib": 295.91015625,
+    "traced_mib": null,
+    "input_mib": 253.125,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "palette RGBA @ 8k": [
+   {
+    "cold": 1.185939299990423,
+    "times": [
+     0.7732614999986254,
+     1.201344800007064
+    ],
+    "rss_mib": 948.27734375,
+    "base_rss_mib": 1055.4375,
+    "traced_mib": 942.4447631835938,
+    "input_mib": 1012.5,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.1004667000379413,
+    "times": [
+     1.0532496999949217,
+     0.9077643000055104
+    ],
+    "rss_mib": 948.2890625,
+    "base_rss_mib": 1055.19140625,
+    "traced_mib": null,
+    "input_mib": 1012.5,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.0530066000064835,
+    "times": [
+     1.065621999965515,
+     1.051146499987226
+    ],
+    "rss_mib": 948.20703125,
+    "base_rss_mib": 1055.30078125,
+    "traced_mib": null,
+    "input_mib": 1012.5,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer RGBA @ 1080p": [
+   {
+    "cold": 1.3649079999886453,
+    "times": [
+     1.1679232000024058,
+     1.3256907000322826
+    ],
+    "rss_mib": 152.39453125,
+    "base_rss_mib": 106.16015625,
+    "traced_mib": 145.73901557922363,
+    "input_mib": 63.28125,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.3408482000231743,
+    "times": [
+     1.06897459999891,
+     1.2669300999841653
+    ],
+    "rss_mib": 152.78515625,
+    "base_rss_mib": 106.58984375,
+    "traced_mib": null,
+    "input_mib": 63.28125,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.3418056999798864,
+    "times": [
+     1.3379329000017606,
+     1.3417918999912217
+    ],
+    "rss_mib": 152.5859375,
+    "base_rss_mib": 106.04296875,
+    "traced_mib": null,
+    "input_mib": 63.28125,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer RGBA @ 4k": [
+   {
+    "cold": 3.8324424999882467,
+    "times": [
+     3.443509600008838,
+     4.1958458999870345
+    ],
+    "rss_mib": 494.92578125,
+    "base_rss_mib": 296.37890625,
+    "traced_mib": 487.72112560272217,
+    "input_mib": 253.125,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 4.0645635999972,
+    "times": [
+     3.9423210999812,
+     3.797238599974662
+    ],
+    "rss_mib": 495.1171875,
+    "base_rss_mib": 296.8046875,
+    "traced_mib": null,
+    "input_mib": 253.125,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 3.922251299954951,
+    "times": [
+     3.881079700018745,
+     4.035467899986543
+    ],
+    "rss_mib": 495.48828125,
+    "base_rss_mib": 295.984375,
+    "traced_mib": null,
+    "input_mib": 253.125,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "transfer RGBA @ 8k": [
+   {
+    "cold": 14.287864499958232,
+    "times": [
+     14.983910700015258,
+     14.927185399981681
+    ],
+    "rss_mib": 1846.2734375,
+    "base_rss_mib": 1055.39453125,
+    "traced_mib": 1836.7192296981812,
+    "input_mib": 1012.5,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 15.154714500007685,
+    "times": [
+     15.068454099993687,
+     14.268180200015195
+    ],
+    "rss_mib": 1846.39453125,
+    "base_rss_mib": 1055.3828125,
+    "traced_mib": null,
+    "input_mib": 1012.5,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 14.32198150001932,
+    "times": [
+     14.644836299994495,
+     15.43429439997999
+    ],
+    "rss_mib": 1844.74609375,
+    "base_rss_mib": 1055.4375,
+    "traced_mib": null,
+    "input_mib": 1012.5,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "posterise RGBA @ 1080p": [
+   {
+    "cold": 0.43485610000789165,
+    "times": [
+     0.4139460999867879,
+     0.42661690001841635
+    ],
+    "rss_mib": 135.30859375,
+    "base_rss_mib": 106.34765625,
+    "traced_mib": 126.56438446044922,
+    "input_mib": 63.28125,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.3977352000074461,
+    "times": [
+     0.4358877000049688,
+     0.41868020000401884
+    ],
+    "rss_mib": 134.8359375,
+    "base_rss_mib": 106.44921875,
+    "traced_mib": null,
+    "input_mib": 63.28125,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 0.45556889998260885,
+    "times": [
+     0.47513989999424666,
+     0.4692048000288196
+    ],
+    "rss_mib": 136.84765625,
+    "base_rss_mib": 106.36328125,
+    "traced_mib": null,
+    "input_mib": 63.28125,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "posterise RGBA @ 4k": [
+   {
+    "cold": 1.8337636000360362,
+    "times": [
+     1.7116523999720812,
+     1.7912738000159152
+    ],
+    "rss_mib": 515.765625,
+    "base_rss_mib": 295.78125,
+    "traced_mib": 506.2518844604492,
+    "input_mib": 253.125,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.8110262000118382,
+    "times": [
+     1.7534412000095472,
+     1.6817326999735087
+    ],
+    "rss_mib": 516.25,
+    "base_rss_mib": 295.9765625,
+    "traced_mib": null,
+    "input_mib": 253.125,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 1.798768199980259,
+    "times": [
+     1.5691322999773547,
+     1.729551199998241
+    ],
+    "rss_mib": 516.25,
+    "base_rss_mib": 296.0,
+    "traced_mib": null,
+    "input_mib": 253.125,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ],
+  "posterise RGBA @ 8k": [
+   {
+    "cold": 6.916605299978983,
+    "times": [
+     7.127199000038672,
+     7.112307699979283
+    ],
+    "rss_mib": 2034.6640625,
+    "base_rss_mib": 1055.59375,
+    "traced_mib": 2025.0018844604492,
+    "input_mib": 1012.5,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 7.114567800017539,
+    "times": [
+     7.041932900028769,
+     6.633822100004181
+    ],
+    "rss_mib": 2034.671875,
+    "base_rss_mib": 1055.296875,
+    "traced_mib": null,
+    "input_mib": 1012.5,
+    "rss_method": "GetProcessMemoryInfo"
+   },
+   {
+    "cold": 6.837789300014265,
+    "times": [
+     7.077979499998037,
+     6.649330499989446
+    ],
+    "rss_mib": 2034.0,
+    "base_rss_mib": 1055.328125,
+    "traced_mib": null,
+    "input_mib": 1012.5,
+    "rss_method": "GetProcessMemoryInfo"
+   }
+  ]
+ },
+ "accuracy": {
+  "1080p": {
+   "transfer": {
+    "max": 0.00012538231385406107,
+    "p99.9": 6.829802458378435e-05,
+    "p99": 4.9441175688116354e-05,
+    "mean": 1.4144007764116395e-05,
+    "over_0.01": 0,
+    "over_0.5": 0,
+    "pixels": 2073600
+   },
+   "transfer k=48": {
+    "max": 0.00014287911471910775,
+    "p99.9": 6.969002941332448e-05,
+    "p99": 4.949963116814616e-05,
+    "mean": 1.4076164916332345e-05,
+    "over_0.01": 0,
+    "over_0.5": 0,
+    "pixels": 2073600
+   },
+   "posterise k=6": {
+    "pixels_changed": 1,
+    "share_changed": 4.822530864197531e-07,
+    "worst_extra_distance": 3.4605838763468455e-06
+   },
+   "posterise k=48": {
+    "pixels_changed": 4,
+    "share_changed": 1.9290123456790124e-06,
+    "worst_extra_distance": 1.1175347815139958e-05
+   }
+  },
+  "4k": {
+   "transfer": {
+    "max": 1.3329946994781494,
+    "p99.9": 6.840421513334223e-05,
+    "p99": 4.9657552990538515e-05,
+    "mean": 1.4331317288451828e-05,
+    "over_0.01": 1,
+    "over_0.5": 1,
+    "pixels": 8294400
+   },
+   "transfer k=48": {
+    "max": 0.00016050376871135086,
+    "p99.9": 6.989770152722563e-05,
+    "p99": 4.964868156093866e-05,
+    "mean": 1.4112195458437782e-05,
+    "over_0.01": 0,
+    "over_0.5": 0,
+    "pixels": 8294400
+   },
+   "posterise k=6": {
+    "pixels_changed": 6,
+    "share_changed": 7.233796296296296e-07,
+    "worst_extra_distance": 1.0649255536065994e-05
+   },
+   "posterise k=48": {
+    "pixels_changed": 31,
+    "share_changed": 3.7374614197530865e-06,
+    "worst_extra_distance": 6.639453578127785e-05
+   }
+  },
+  "8k": {
+   "transfer": {
+    "max": 0.00012432671792339534,
+    "p99.9": 6.421421159757425e-05,
+    "p99": 4.782500414876264e-05,
+    "mean": 1.4095478945819195e-05,
+    "over_0.01": 0,
+    "over_0.5": 0,
+    "pixels": 33177600
+   },
+   "transfer k=48": {
+    "max": 0.00015687143604736775,
+    "p99.9": 6.886092030617942e-05,
+    "p99": 4.941321101796346e-05,
+    "mean": 1.4158204066916369e-05,
+    "over_0.01": 0,
+    "over_0.5": 0,
+    "pixels": 33177600
+   },
+   "posterise k=6": {
+    "pixels_changed": 12,
+    "share_changed": 3.616898148148148e-07,
+    "worst_extra_distance": 2.6113820396744813e-05
+   },
+   "posterise k=48": {
+    "pixels_changed": 94,
+    "share_changed": 2.8332368827160495e-06,
+    "worst_extra_distance": 6.613764901786112e-05
+   }
+  }
+ },
+ "animations": {
+  "small x 100": {
+   "seconds": 14.046482499979902,
+   "per_frame_ms": [
+    140.55964999715798,
+    99.44803000544198,
+    153.59200001694262
+   ],
+   "rss_mib": 51.82421875,
+   "traced_mib": 25.4902400970459,
+   "rss_method": "GetProcessMemoryInfo",
+   "tracemalloc_on": false,
+   "streaming_equals_in_memory": true
+  },
+  "small x 500": {
+   "seconds": 66.49909120000666,
+   "per_frame_ms": [
+    135.95364996581338,
+    95.2460899774451,
+    149.9303499585949
+   ],
+   "rss_mib": 75.69921875,
+   "traced_mib": 26.15404510498047,
+   "rss_method": "GetProcessMemoryInfo",
+   "tracemalloc_on": false
+  },
+  "small x 1000": {
+   "seconds": 130.09403759997804,
+   "per_frame_ms": [
+    130.71249998756684,
+    94.36097999569029,
+    149.0545800072141
+   ],
+   "rss_mib": 108.421875,
+   "traced_mib": 26.96995449066162,
+   "rss_method": "GetProcessMemoryInfo",
+   "tracemalloc_on": false
+  },
+  "720p x 100": {
+   "seconds": 73.66290850000223,
+   "per_frame_ms": [
+    710.5782500002533,
+    616.1224199575372,
+    765.9336600103416
+   ],
+   "rss_mib": 119.2578125,
+   "traced_mib": 111.77900123596191,
+   "rss_method": "GetProcessMemoryInfo",
+   "tracemalloc_on": false,
+   "streaming_equals_in_memory": true
+  },
+  "720p x 500": {
+   "seconds": 363.05568759999005,
+   "per_frame_ms": [
+    701.5364999824669,
+    596.5572500252165,
+    752.3842899827287
+   ],
+   "rss_mib": 122.625,
+   "traced_mib": 112.34888362884521,
+   "rss_method": "GetProcessMemoryInfo",
+   "tracemalloc_on": false
+  },
+  "720p x 1000": {
+   "seconds": 827.6505811000243,
+   "per_frame_ms": [
+    786.7949999927077,
+    644.5363800274208,
+    888.4406099678017
+   ],
+   "rss_mib": 123.23046875,
+   "traced_mib": 112.98543453216553,
+   "rss_method": "GetProcessMemoryInfo",
+   "tracemalloc_on": false
+  }
+ }
+}
