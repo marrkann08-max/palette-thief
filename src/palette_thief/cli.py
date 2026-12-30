@@ -12,7 +12,7 @@ from . import __version__
 from .core import _match_names, colour_mask, palette, posterise, rgb_to_oklab, transfer
 from .design import AA, AA_LARGE, AAA, best_contrast, best_text_colour, contrast_table, readable
 from .export import EXTENSIONS, FORMATS, export, to_ase, to_hex
-from .imageio import load_image, save_image
+from .imageio import _atomic, load_image, save_image
 from .scenes import SCENES
 
 # File extension for each format when -d/--out-dir names the files.
@@ -123,10 +123,13 @@ def _note_fewer(image, colours, k) -> None:
 
 
 def _write_palette(path, colours, shares, fmt, name) -> None:
-    if fmt == "ase":
-        Path(path).write_bytes(to_ase(colours, name))
-    else:
-        Path(path).write_text(export(colours, shares, fmt, name=name), encoding="utf-8")
+    """Write the palette all at once, like pictures: a crash or an error never leaves half a file behind."""
+    data = to_ase(colours, name) if fmt == "ase" else export(colours, shares, fmt, name=name)
+    with _atomic(path) as tmp:
+        if isinstance(data, bytes):
+            Path(tmp).write_bytes(data)
+        else:
+            Path(tmp).write_text(data, encoding="utf-8")
 
 
 def _batch(items, work, label) -> int:
@@ -383,7 +386,8 @@ def cmd_gamut(args) -> int:
     draw = hue_wheel_svg if args.wheel else gamut_svg
     svg = draw(colours, shares, image=img if args.samples else None, samples=args.samples, seed=args.seed)
     _check_output(args.output, args, [args.image])
-    Path(args.output).write_text(svg, encoding="utf-8")
+    with _atomic(args.output) as tmp:
+        Path(tmp).write_text(svg, encoding="utf-8")
     print(f"Saved {args.output}", file=sys.stderr)
     return 0
 
