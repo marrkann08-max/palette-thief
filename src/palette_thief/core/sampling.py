@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..errors import InvalidImageError
+from ..errors import InvalidImageError, InvalidOptionError
 from .colourspace import rgb_to_lab
 from .filtering import _shrink
 from .validation import _as_image
@@ -17,8 +17,10 @@ def _positions(idx: np.ndarray, h: int, w: int) -> np.ndarray:
     return np.stack([(idx % w + 0.5) * scale, (idx // w + 0.5) * scale], -1)
 
 
-def sample_pixels(img: np.ndarray, n: int = 6000, seed: int = 0) -> np.ndarray:
-    """Up to ``n`` random pixels of an image, as (n, 3). Mostly transparent pixels (alpha < 0.5) are skipped."""
+def sample_pixels(img: np.ndarray, n: int = 6000, seed: int = 0, allow_empty: bool = False) -> np.ndarray:
+    """Up to ``n`` random pixels of an image, as (n, 3). Mostly transparent pixels (alpha < 0.5) are skipped.
+
+    A picture with no opaque pixel is an error, unless ``allow_empty``: then no pixels, shape (0, 3), come back."""
     rgb, alpha = _as_image(img)
     px = rgb.reshape(-1, 3)
     rng = np.random.default_rng(seed)
@@ -31,6 +33,8 @@ def sample_pixels(img: np.ndarray, n: int = 6000, seed: int = 0) -> np.ndarray:
     ends = np.cumsum(per_row)
     total = int(ends[-1])
     if total == 0:
+        if allow_empty:
+            return np.empty((0, 3))
         raise InvalidImageError("the image has no opaque pixels to take colours from")
     pick = rng.choice(total, min(n, total), replace=False)
     rows = np.searchsorted(ends, pick, side="right")
@@ -56,6 +60,10 @@ def _distinct(px: np.ndarray):
 def _pooled_sample(images, n: int, seed: int, count: int | None = None, thumbs: list | None = None) -> np.ndarray:
     """Up to ``n`` pixels drawn equally from each picture of a sequence (or from one picture).
 
+    The ``n`` are shared out evenly, ``n // count`` or one more to each picture (the extra ones spread through
+    the sequence, not bunched at its start), so no more than ``n`` are drawn in all. A fully transparent picture
+    in a sequence adds nothing; only a sequence with no opaque pixel anywhere is an error.
+
     A sequence can be a one-pass iterator (frames read one at a time) if ``count`` says how many pictures it
     holds; only each picture's sample is kept, so memory doesn't grow with the length of a video. A list
     passed as ``thumbs`` also collects a small copy of each picture (see ``_thumbnail``).
@@ -65,21 +73,30 @@ def _pooled_sample(images, n: int, seed: int, count: int | None = None, thumbs: 
     if count is None:
         images = list(images)
         count = len(images)
+    if not isinstance(n, (int, np.integer)) or isinstance(n, bool) or n < 1:
+        raise InvalidOptionError("sample must be a whole number of pixels, at least 1")
     if count < 1:
         raise InvalidImageError("expected at least one picture")
-    each = max(1, -(-n // count))
     rng = np.random.default_rng(seed)
-    parts = []
+    parts, seen = [], 0
     for i, img in enumerate(images):
-        px = sample_pixels(img, n if count == 1 else each, seed if count == 1 else seed + i)
-        if count > 1 and len(px) < each:   # a small picture is drawn from again, so every picture counts equally
-            px = px[rng.integers(0, len(px), each)]
+        seen += 1
+        if count == 1:
+            px = sample_pixels(img, n, seed)
+        else:
+            each = (i + 1) * n // count - i * n // count
+            px = sample_pixels(img, each, seed + i, allow_empty=True)
+            if 0 < len(px) < each:   # a small picture is drawn from again, so every picture counts equally
+                px = px[rng.integers(0, len(px), each)]
         parts.append(px)
         if thumbs is not None:
             thumbs.append(_thumbnail(img))
-    if not parts:
+    if not seen:
         raise InvalidImageError("expected at least one picture")
-    return np.concatenate(parts)
+    px = np.concatenate(parts)
+    if not len(px):
+        raise InvalidImageError("the pictures have no opaque pixels to take colours from")
+    return px
 
 
 def _thumbnail(img) -> tuple[np.ndarray, np.ndarray]:
