@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TypeVar
 
 import numpy as np
-from PIL import Image, ImageCms, ImageOps
+from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 
 from .errors import InvalidImageError, InvalidOptionError, MissingFileError, UnreadableFileError, UnsupportedFormatError
 from .icc import _adaptation_name, display_p3_profile, matrix_profile
@@ -56,6 +56,25 @@ def _missing(e: FileNotFoundError) -> MissingFileError:
     if isinstance(e, MissingFileError):
         return e
     return MissingFileError(e.errno, e.strerror, e.filename) if e.errno is not None else MissingFileError(*e.args)
+
+# The formats the library reads through Pillow (a JPEG holding several pictures, as phones write, comes back as
+# Pillow's MPO through the JPEG reader). Pillow would otherwise try every format it knows, some of which (a GIMP
+# brush, for one) allocate what a few bytes of header claim before any size check.
+READ_FORMATS = ("PNG", "JPEG", "GIF", "WEBP", "TIFF", "BMP")
+
+
+def _open(source, name=None) -> Image.Image:
+    """``Image.open`` limited to ``READ_FORMATS``; a file in any other format, or one Pillow refuses with a
+    ``ValueError`` as it reads the header (such as a colour profile that inflates past its limit), raises
+    ``UnreadableFileError`` naming the file."""
+    name = source if name is None else name
+    try:
+        return Image.open(source, formats=READ_FORMATS)
+    except UnidentifiedImageError as e:
+        raise UnreadableFileError(f"could not read {name}: not a picture in a supported format ({', '.join(READ_FORMATS)})") from e
+    except ValueError as e:
+        raise UnreadableFileError(f"could not read {name}: the file is damaged or not a picture ({e})") from e
+
 
 _SRGB = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB"))
 
@@ -151,7 +170,7 @@ def load_image(source: str | Path, max_side: int | None = None, alpha: bool = Fa
     if precise is not None:
         return precise
     grey16 = None
-    with Image.open(source) as opened:
+    with _open(source) as opened:
         if _decoded_in_8_bits(opened):
             fallback(f"{source}: a 16-bit picture that can only be decoded in 8 bits here, so its precision is lost", strict, 4)
         img = ImageOps.exif_transpose(opened)
@@ -278,7 +297,7 @@ def _load_precise(source, max_side, alpha: bool, wide: bool, adaptation: str = "
             if info["interlaced"]:
                 return None   # Pillow reads it, in 8 bits
             px, icc = read_png(data)
-            with Image.open(io.BytesIO(data)) as opened:
+            with _open(io.BytesIO(data), source) as opened:
                 orientation = opened.getexif().get(0x0112, 1)
             ch = px.shape[2]
             rgb = np.repeat(px[..., :1], 3, -1) if ch in (1, 2) else px[..., :3]
@@ -399,7 +418,7 @@ def _frames(source: str | Path, max_side: int | None, pixels: bool = True,
                 frame = np.concatenate([frame, np.ones(frame.shape[:2] + (1,))], -1)
             yield frame, 100
         return
-    with Image.open(path) as img:
+    with _open(path) as img:
         for i in range(getattr(img, "n_frames", 1)):
             img.seek(i)
             if img.format == "WEBP":   # Pillow before 12 gives a WebP frame's duration only once it is decoded
@@ -430,7 +449,7 @@ def _transparent(path: Path) -> bool:
     opaque, so the alpha values themselves are checked (frame by frame; one frame in memory)."""
     if path.is_dir():
         return False
-    with Image.open(path) as img:
+    with _open(path) as img:
         if not (img.mode in ("RGBA", "LA", "PA", "P") or "transparency" in img.info):
             return False
         for i in range(getattr(img, "n_frames", 1)):
@@ -450,7 +469,7 @@ def frame_info(source: str | Path) -> dict:
     durations = [d for _, d in _frames(path, None, pixels=False)]
     loop: int | None = 0
     if not path.is_dir():
-        with Image.open(path) as img:
+        with _open(path) as img:
             loop = _loop(img)
     return {"count": len(durations), "duration": durations, "loop": loop, "transparent": _transparent(path)}
 
@@ -491,7 +510,7 @@ def load_frames(source: str | Path, max_side: int | None = None, alpha: bool = F
         durations.append(duration)
     loop: int | None = 0
     if not path.is_dir():
-        with Image.open(path) as img:
+        with _open(path) as img:
             loop = _loop(img)
     return frames, {"duration": durations, "loop": loop}
 

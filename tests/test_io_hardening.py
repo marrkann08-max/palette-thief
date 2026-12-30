@@ -1,0 +1,55 @@
+"""Reading files: only the supported formats are opened, and every refusal is the documented error naming the file."""
+from __future__ import annotations
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from palette_thief import frame_info, iter_frames, load_frames, load_image
+from palette_thief.errors import UnreadableFileError
+from palette_thief.imageio import READ_FORMATS
+
+
+def _picture() -> Image.Image:
+    return Image.fromarray((np.random.default_rng(0).random((8, 6, 3)) * 255).astype(np.uint8))
+
+
+@pytest.mark.parametrize("fmt, suffix", [("PNG", ".png"), ("JPEG", ".jpg"), ("GIF", ".gif"), ("WEBP", ".webp"),
+                                         ("TIFF", ".tif"), ("BMP", ".bmp")])
+def test_every_supported_format_is_read(tmp_path, fmt, suffix):
+    assert fmt in READ_FORMATS
+    path = tmp_path / f"p{suffix}"
+    _picture().save(path, fmt)
+    assert load_image(path).shape == (8, 6, 3)
+
+
+def test_a_multi_picture_jpeg_is_read(tmp_path):
+    path = tmp_path / "phone.jpg"
+    _picture().save(path, "MPO", save_all=True, append_images=[_picture()])
+    with Image.open(path) as img:
+        assert img.format == "MPO"
+    assert load_image(path).shape == (8, 6, 3)
+
+
+@pytest.mark.parametrize("fmt", ["TGA", "PPM", "ICO", "PCX", "QOI"])
+def test_a_valid_picture_in_another_format_is_refused_naming_the_file(tmp_path, fmt):
+    path = tmp_path / f"picture.{fmt.lower()}"
+    _picture().save(path, fmt)
+    for fn in (lambda: load_image(path), lambda: frame_info(path), lambda: load_frames(path), lambda: list(iter_frames(path))):
+        with pytest.raises(UnreadableFileError, match="supported format") as info:
+            fn()
+        assert str(path) in str(info.value)
+
+
+def test_an_8bit_png_profile_bomb_is_an_unreadable_file_naming_it(tmp_path):
+    import zlib
+
+    from palette_thief.rawio import _PNG_SIGNATURE, _chunk
+
+    ihdr = _chunk(b"IHDR", (4).to_bytes(4, "big") + (1).to_bytes(4, "big") + bytes([8, 2, 0, 0, 0]))
+    iccp = _chunk(b"iCCP", b"ICC profile\0\0" + zlib.compress(b"\0" * (8 << 20), 9))
+    path = tmp_path / "bomb.png"
+    path.write_bytes(_PNG_SIGNATURE + ihdr + iccp + _chunk(b"IDAT", zlib.compress(b"\0" * 13)) + _chunk(b"IEND", b""))
+    with pytest.raises(UnreadableFileError) as info:
+        load_image(path)
+    assert str(path) in str(info.value)

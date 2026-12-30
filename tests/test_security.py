@@ -312,9 +312,6 @@ def test_load_frames_refuses_an_animation_too_big_in_total(tmp_path, small_pixel
     refused(lambda: load_frames(path), seconds=20)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: load_image/frame_info/iter_frames let Pillow try every format it knows; "
-                                       "its GIMP-brush reader allocates the ~1.2 GB a 29-byte header claims before "
-                                       "any size check")
 @pytest.mark.parametrize("entry", ["load_image", "frame_info", "iter_frames"])
 def test_a_tiny_file_in_an_exotic_format_cannot_allocate_a_gigabyte(tmp_path, entry):
     path = _write(tmp_path, "brush.png", gimp_brush())
