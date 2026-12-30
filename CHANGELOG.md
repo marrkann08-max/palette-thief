@@ -4,6 +4,17 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Changed
+
+- The blind preference study is now a pilot (protocol amendment 1, made before any answers were collected): 12 comparisons and 2 attention checks, about 2 minutes; the page sends a finished run's answers to an answers form, with downloading kept as a fallback; one primary test, Palette Thief against the three rivals together; 40 participants, sized by simulation for a 65/35 preference. `benchmarks/study.py` reads the form's CSV export.
+
+### Fixed
+
+- Security: a PNG of a few hundred bytes whose data chunk claims a huge length no longer makes reading it allocate that much memory (about 1.4 GB in the test; Pillow skips the rest of the chunk with one read of the claimed length). Files are now opened through a reader that never reads past their end. Found by the mutated-corpus fuzz test; 0.1.0 and 0.2.0 are affected.
+- The release workflow's npm step is skipped when no `NPM_TOKEN` secret is set, as intended (setup-node fills the token with a placeholder, so the old check always passed).
+- The published-package check runs each command only on versions that have it, so checking 0.1.0 no longer fails on `contrast`.
+- More tests for behaviour the mutation run found unchecked: the exact solver's optimality, the alpha threshold in `picture_difference`, PNG colour profiles and transparency, and malformed HDR runs.
+
 ## [0.2.0] - 2026-12-30
 
 Everything since 0.1.0. Breaking changes are listed under *Changed*, each with the way to get 0.1's behaviour back.
