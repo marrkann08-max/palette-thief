@@ -24,6 +24,7 @@ from html import escape
 import numpy as np
 
 from .core import _M, _as_image, oklab_to_rgb, rgb_to_oklab, sample_pixels
+from .errors import InvalidPaletteError
 from .wide import _P3_PRIMARIES, WideImage, decode_srgb
 
 __all__ = ["WAVELENGTHS", "CMFS_1931", "spectral_locus", "chromaticity", "oklch", "gamut_svg", "hue_wheel_svg"]
@@ -82,15 +83,15 @@ def _colours(colours, shares):
     wide = isinstance(colours, WideImage)
     colours = np.asarray(colours, dtype=float)
     if colours.ndim != 2 or colours.shape[1] != 3 or not len(colours) or not np.isfinite(colours).all():
-        raise ValueError(f"expected palette colours of shape (n, 3), got {colours.shape}")
+        raise InvalidPaletteError(f"expected palette colours of shape (n, 3), got {colours.shape}")
     lo, hi = (-1.0, 2.0) if wide else (0.0, 1.0)
     if colours.min() < lo - 1e-9 or colours.max() > hi + 1e-9:
-        raise ValueError("palette colours must be RGB floats in [0, 1] (or a WideImage)")
+        raise InvalidPaletteError("palette colours must be RGB floats in [0, 1] (or a WideImage)")
     if shares is None:
         shares = np.full(len(colours), 1 / len(colours))
     shares = np.asarray(shares, dtype=float)
     if shares.shape != (len(colours),) or not np.isfinite(shares).all() or shares.min() < 0:
-        raise ValueError("shares must be one non-negative number per colour")
+        raise InvalidPaletteError("shares must be one non-negative number per colour")
     return colours, shares
 
 

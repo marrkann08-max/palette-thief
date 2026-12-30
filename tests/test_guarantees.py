@@ -140,8 +140,6 @@ def test_pixels_outside_the_mask_are_left_alone(img, cols, match, smooth, gamut,
     np.testing.assert_allclose(out[..., :3][mask == 0], rgb[mask == 0], atol=EIGHT_BIT)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: strength=0 and mask=0 round-trip pixels through float32 Lab instead of "
-                                       "returning them untouched (off by up to ~1e-5, a 16-bit code value)")
 def test_untouched_pixels_are_returned_exactly():
     """The docs say "leaves the picture/pixel as it is"; 16-bit output (``save_image(..., depth=16)``) shows the difference."""
     img = np.random.default_rng(1).random((32, 32, 3))
@@ -263,8 +261,6 @@ def test_exact_plans_cost_no_more_than_any_feasible_plan(a, b, data):
         assert best <= _cost(other, cost) + 1e-9 * (1 + np.abs(cost).max())
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: transport_plan(method='sinkhorn') maximises the cost when the costs' mean "
-                                       "is negative (eps takes the sign of the mean cost)")
 def test_sinkhorn_with_negative_costs_finds_the_cheap_plan():
     """Adding a constant to every cost changes no plan's ranking; the exact solver allows negative costs."""
     cost = np.array([[0.0, 1.0], [1.0, 0.0]])
@@ -312,8 +308,6 @@ def test_wide_palettes_fit_display_p3(img, k, space):
     assert in_srgb(srgb, tol=1e-5).all()   # exactly within [0, 1]: test_srgb_palette_of_a_wide_picture_is_usable
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: palette(WideImage, gamut='srgb') can return colours slightly outside "
-                                       "[0, 1] (by up to ~1e-6), which transfer() and export() then refuse")
 @pytest.mark.parametrize("img, k, space", [
     (WideImage(np.array([[[1.25, 0.0, 0.0], [0.0, 0.0, 0.0]]])), 1, "rgb"),   # 1.5e-16 below 0
     (WideImage(np.array([[[-1e-6, 0.0, 0.0]]])), 1, "lab"),                     # 1e-6 below 0: not gamut-mapped at all
@@ -419,8 +413,6 @@ def test_json_tokens_and_ase_keep_any_name_and_every_hex(cols, name):
         assert max(abs(x - int(h[i:i + 2], 16)) for x, i in zip(back, (1, 3, 5))) <= 1
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: export() writes the palette name into CSS, SCSS and GPL unescaped, "
-                                       "so a name with a space, ';' or a newline gives a broken file")
 @pytest.mark.parametrize("fmt", ["css", "scss", "gpl"])
 def test_names_cannot_break_the_text_formats(fmt):
     cols = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])

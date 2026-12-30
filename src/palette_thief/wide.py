@@ -142,7 +142,8 @@ def lab_to_wide(lab: np.ndarray, gamut: str = "p3") -> np.ndarray:
     """CIELAB (..., 3) -> extended sRGB, gamut-mapped into Display P3 (``"p3"``) or sRGB (``"srgb"``).
 
     With ``"srgb"`` this equals ``lab_to_rgb(lab, gamut="map")``; with ``"p3"`` colours that sRGB can't
-    show but Display P3 can are kept, so the result may run outside [0, 1]."""
+    show but Display P3 can are kept, so the result may run outside [0, 1]. With ``"srgb"`` the result is clipped
+    to [0, 1], so rounding and colours within the mapping's tolerance never leave it."""
     into = {"p3": SRGB_TO_P3, "srgb": np.eye(3)}.get(gamut)
     if into is None:
         raise InvalidOptionError("gamut must be 'p3' or 'srgb'")
@@ -152,5 +153,6 @@ def lab_to_wide(lab: np.ndarray, gamut: str = "p3") -> np.ndarray:
     outside = np.flatnonzero(np.any((t < -1e-7) | (t > 1 + 1e-7), 1))
     if len(outside):
         lin[outside] = _map_into(lin[outside], into)
-    return encode_srgb(lin).reshape(lab.shape)
+    out = encode_srgb(lin).reshape(lab.shape)
+    return np.clip(out, 0.0, 1.0) if gamut == "srgb" else out
 

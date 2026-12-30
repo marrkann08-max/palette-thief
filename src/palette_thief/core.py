@@ -701,7 +701,12 @@ def _sinkhorn(a: np.ndarray, b: np.ndarray, cost: np.ndarray, reg: float, tol: f
     Working with log potentials (not the kernel exp(-C / eps)) keeps small eps from underflowing; starting with a
     large eps and halving it towards the target, warm-starting each stage, converges in far fewer iterations.
     Iterations stop once the row sums are within ``tol``; the final rounding then makes both sums exact.
+    Negative costs are first shifted by their minimum (a constant shift changes no plan's ranking), so eps, and
+    the mean cost it is measured in, are never negative: a negative eps would maximise the cost instead.
     """
+    low = float(cost.min(initial=0.0))
+    if low < 0:
+        cost = cost - low
     scale = float(cost.mean()) or 1.0
     eps_final = max(reg * scale, 1e-9 * scale)
     with np.errstate(divide="ignore"):
@@ -1063,6 +1068,9 @@ class TransferPlan:
         target, alpha = _as_image(img)
         h, w = target.shape[:2]
         m = None if mask is None else _check_mask(mask, h, w)
+        if not np.any(self.shifts) and _fits(target, gamut):
+            # Nothing moves (strength 0): the picture as it is, not through a Lab round trip.
+            return _result(target.copy(), alpha, gamut)
         out = np.empty_like(target)
 
         if not smooth or min(h, w) < 8:
@@ -1101,6 +1109,15 @@ class TransferPlan:
             lab += off
             out[y:y1] = _from_lab(lab, gamut)
         return _result(_keep_unmasked(out, target, m), alpha, gamut)
+
+
+def _fits(rgb: np.ndarray, gamut: str) -> bool:
+    """Whether every colour is already inside ``gamut``, so a zero shift leaves it exactly as it is."""
+    if gamut == "p3":
+        from .wide import in_display_p3
+
+        return bool(in_display_p3(rgb, tol=1e-7).all())
+    return bool(rgb.min() >= 0 and rgb.max() <= 1)
 
 
 def _keep_unmasked(out: np.ndarray, target: np.ndarray, m: np.ndarray | None) -> np.ndarray:
@@ -1527,12 +1544,18 @@ def ciede2000(lab1: np.ndarray, lab2: np.ndarray) -> np.ndarray:
 def delta_e(a: np.ndarray, b: np.ndarray, formula: str = "cie76") -> float:
     """Mean perceptual difference between two RGB images.
 
-    ``formula`` is ``"cie76"`` (straight-line distance in Lab, the default) or
-    ``"ciede2000"`` (closer to human judgement, about ten times slower).
+    ``formula`` is ``"cie76"`` (straight-line distance in Lab, the default),
+    ``"ciede2000"`` (closer to human judgement, about ten times slower) or any
+    other of ``metrics.FORMULAS`` (``"cie94"``, ``"cie94-textiles"``, ``"cmc"``,
+    ``"cmc-1:1"``, ``"cam16-ucs"``; for CIE94 and CMC, ``a`` is the reference).
     """
-    if formula not in ("cie76", "ciede2000"):
-        raise InvalidOptionError("formula must be 'cie76' or 'ciede2000'")
+    from .metrics import FORMULAS, colour_difference
+
+    if formula not in FORMULAS:
+        raise InvalidOptionError(f"formula must be one of {', '.join(FORMULAS)}")
     la, lb = rgb_to_lab(a), rgb_to_lab(b)
     if formula == "cie76":
         return float(np.linalg.norm(la - lb, axis=-1).mean())
-    return float(ciede2000(la, lb).mean())
+    if formula == "ciede2000":
+        return float(ciede2000(la, lb).mean())
+    return float(colour_difference(la, lb, formula).mean())

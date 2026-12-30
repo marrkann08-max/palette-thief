@@ -49,6 +49,7 @@ from __future__ import annotations
 import numpy as np
 
 from .core import _M, _WHITE, _as_image, _check_colours, _lab_to_linear, ciede2000, posterise, rgb_to_lab, sample_pixels
+from .errors import InvalidImageError, InvalidOptionError, InvalidPaletteError
 from .wide import SRGB_TO_P3
 
 __all__ = ["FORMULAS", "colour_difference", "lab_to_cam16_ucs", "sliced_wasserstein", "picture_difference", "gamut_clipping",
@@ -60,7 +61,7 @@ FORMULAS = ("cie76", "cie94", "cie94-textiles", "ciede2000", "cmc", "cmc-1:1", "
 def _split(lab) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     lab = np.asarray(lab, dtype=float)
     if lab.shape[-1:] != (3,):
-        raise ValueError(f"expected CIELAB colours of shape (..., 3), got {lab.shape}")
+        raise InvalidPaletteError(f"expected CIELAB colours of shape (..., 3), got {lab.shape}")
     return lab[..., 0], lab[..., 1], lab[..., 2]
 
 
@@ -182,7 +183,7 @@ def colour_difference(lab1, lab2, formula: str = "ciede2000") -> np.ndarray:
         return _cmc(lab1, lab2, 1.0 if formula == "cmc-1:1" else 2.0, 1.0)
     if formula == "cam16-ucs":
         return np.linalg.norm(lab_to_cam16_ucs(lab1) - lab_to_cam16_ucs(lab2), axis=-1)
-    raise ValueError(f"unknown colour-difference formula {formula!r}: choose from {', '.join(FORMULAS)}")
+    raise InvalidOptionError(f"unknown colour-difference formula {formula!r}: choose from {', '.join(FORMULAS)}")
 
 
 # --- pictures ------------------------------------------------------------------------------------------
@@ -225,15 +226,15 @@ def sliced_wasserstein(a, b, projections: int | np.ndarray = 64, sample: int = 2
     pb = rgb_to_lab(sample_pixels(b, sample, seed))
     if isinstance(projections, (int, np.integer)):
         if projections < 1:
-            raise ValueError("projections must be at least 1")
+            raise InvalidOptionError("projections must be at least 1")
         theta = np.random.default_rng(seed).standard_normal((int(projections), 3))
     else:
         theta = np.asarray(projections, dtype=float)
         if theta.ndim != 2 or theta.shape[1] != 3 or len(theta) == 0:
-            raise ValueError("projections must be a count or directions of shape (k, 3)")
+            raise InvalidOptionError("projections must be a count or directions of shape (k, 3)")
     norms = np.linalg.norm(theta, axis=1, keepdims=True)
     if np.any(norms == 0):
-        raise ValueError("a projection direction is zero")
+        raise InvalidOptionError("a projection direction is zero")
     theta = theta / norms
     return float(np.sqrt(_w2_1d(pa @ theta.T, pb @ theta.T).mean()))
 
@@ -246,11 +247,11 @@ def picture_difference(a, b, formula: str = "ciede2000") -> dict[str, float]:
     ra, aa = _as_image(a)
     rb, ab = _as_image(b)
     if ra.shape != rb.shape:
-        raise ValueError(f"the pictures differ in size: {ra.shape[:2]} and {rb.shape[:2]}")
+        raise InvalidImageError(f"the pictures differ in size: {ra.shape[:2]} and {rb.shape[:2]}")
     opaque = np.ones(ra.shape[:2], bool)
     keep = (opaque if aa is None else aa >= 0.5) | (opaque if ab is None else ab >= 0.5)
     if not keep.any():
-        raise ValueError("the pictures have no opaque pixels to compare")
+        raise InvalidImageError("the pictures have no opaque pixels to compare")
     d = colour_difference(rgb_to_lab(ra[keep]), rgb_to_lab(rb[keep]), formula)
     return {"mean": float(d.mean()), "p95": float(np.percentile(d, 95)), "max": float(d.max())}
 
@@ -260,10 +261,10 @@ def gamut_clipping(lab, gamut: str = "srgb", tol: float = 1e-6) -> float:
     P3) can't show: converted to linear RGB, a channel falls below 0 or above 1 by more than ``tol``."""
     into = {"srgb": np.eye(3), "p3": SRGB_TO_P3}.get(gamut)
     if into is None:
-        raise ValueError("gamut must be 'srgb' or 'p3'")
+        raise InvalidOptionError("gamut must be 'srgb' or 'p3'")
     lab = np.asarray(lab, dtype=float)
     if lab.shape[-1:] != (3,) or lab.size == 0:
-        raise ValueError(f"expected CIELAB colours of shape (..., 3), got {lab.shape}")
+        raise InvalidPaletteError(f"expected CIELAB colours of shape (..., 3), got {lab.shape}")
     lin = _lab_to_linear(lab.reshape(-1, 3)) @ into.T
     return float(np.any((lin < -tol) | (lin > 1 + tol), 1).mean() * 100)
 
@@ -276,5 +277,5 @@ def quantisation_error(img, colours, formula: str = "ciede2000") -> float:
     out = posterise(rgb, colours)
     keep = np.ones(rgb.shape[:2], bool) if alpha is None else alpha >= 0.5
     if not keep.any():
-        raise ValueError("the image has no opaque pixels")
+        raise InvalidImageError("the image has no opaque pixels")
     return float(colour_difference(rgb_to_lab(rgb[keep]), rgb_to_lab(out[keep]), formula).mean())
