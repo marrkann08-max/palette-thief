@@ -406,6 +406,8 @@ def _read_pictures(source, wide: bool, max_side: int | None) -> tuple[Any, str]:
         if isinstance(s, (str, Path)):
             try:
                 return load_image(s, max_side=max_side, alpha=True, wide=wide), str(s)
+            except UnreadableFileError:
+                raise
             except OSError as e:
                 raise UnreadableFileError(str(e)) from e
             except ValueError as e:

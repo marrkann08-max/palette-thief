@@ -18,6 +18,11 @@
    "init": [],
    "methods": {}
   },
+  "MissingFileError": {
+   "type": "class",
+   "init": [],
+   "methods": {}
+  },
   "Palette": {
    "type": "class",
    "init": [

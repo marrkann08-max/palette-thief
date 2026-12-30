@@ -26,8 +26,8 @@ save_image(transfer(forest, colours, source_shares=shares), "forest-at-sunset.pn
 - **Plugins**: the module `palette_thief.plugins` holds the clustering and matching methods by name; add your own
   with a decorator or a package entry point (`Palette.from_image(..., method="name")`).
 - **Errors**: `PaletteThiefError` and its kinds `InvalidImageError`, `InvalidPaletteError`, `InvalidOptionError`,
-  `UnsupportedFormatError`, `PlanFormatError` (all also `ValueError`), `UnreadableFileError` (also `OSError`) and
-  `PluginError` (also `RuntimeError`).
+  `UnsupportedFormatError`, `PlanFormatError` (all also `ValueError`), `UnreadableFileError` (also `OSError`), its kind
+  `MissingFileError` (also `FileNotFoundError`) and `PluginError` (also `RuntimeError`).
 - **Palettes**: `palette` (k-means++ in CIELAB; `k="auto"`, `vivid`, several pictures at once),
   `choose_k`, `kmeans`.
 - **Recolouring**: `transfer` (optimal transport, guided-filter smoothing, gamut mapping, masks),
@@ -85,6 +85,7 @@ from .errors import (
     InvalidImageError,
     InvalidOptionError,
     InvalidPaletteError,
+    MissingFileError,
     PaletteThiefError,
     PlanFormatError,
     PluginError,
@@ -108,6 +109,7 @@ __all__ = [
     "InvalidImageError",
     "InvalidOptionError",
     "InvalidPaletteError",
+    "MissingFileError",
     "Palette",
     "PaletteThiefError",
     "PlanFile",
