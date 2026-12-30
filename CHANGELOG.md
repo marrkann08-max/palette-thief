@@ -24,6 +24,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - Security: a PNG of a few hundred bytes whose data chunk claims a huge length no longer makes reading it allocate that much memory (about 1.4 GB in the test; Pillow skips the rest of the chunk with one read of the claimed length). Files are now opened through a reader that never reads past their end. Found by the mutated-corpus fuzz test; 0.1.0 and 0.2.0 are affected.
 - The release workflow's npm step is skipped when no `NPM_TOKEN` secret is set, as intended (setup-node fills the token with a placeholder, so the old check always passed).
 - The published-package check runs each command only on versions that have it, so checking 0.1.0 no longer fails on `contrast`.
+- Tests of where the gamut and hue-wheel diagrams draw every grid line, label, ring and dot. The mutation score is 76% (it was 70.4%, under its 72% floor).
 - More tests for behaviour the mutation run found unchecked: the exact solver's optimality, the alpha threshold in `picture_difference`, PNG colour profiles and transparency, and malformed HDR runs.
 
 ## [0.2.0] - 2026-12-30

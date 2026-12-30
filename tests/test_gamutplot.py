@@ -115,3 +115,133 @@ def test_bad_inputs():
         hue_wheel_svg(PALETTE, shares=[1, 2])
     with pytest.raises(ValueError, match="shares"):
         gamut_svg(PALETTE, shares=[-1, 0, 0, 0, 0])
+
+
+def _svg(text):
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(text)
+    ns = "{http://www.w3.org/2000/svg}"
+    return root, ns
+
+
+def test_gamut_svg_grid_axes_and_legend_sit_where_the_plot_is():
+    from palette_thief.gamutplot import gamut_svg
+    size, pad = 560.0, 48.0
+    w, h = size, size * 0.9 / 0.8
+    root, ns = _svg(gamut_svg(np.array([[1, 0, 0], [0, 1, 0]]), size=int(size)))
+    assert float(root.get("width")) == w + 2 * pad and float(root.get("height")) == h + 2 * pad
+    grid = [g for g in root.iter(ns + "line") if g.get("class") == "grid"]
+    vertical = [g for g in grid if g.get("x1") == g.get("x2")]
+    horizontal = [g for g in grid if g.get("y1") == g.get("y2")]
+    assert len(vertical) == 9 and len(horizontal) == 10
+    for g in vertical:   # each runs the plot's full height, top to bottom
+        assert (float(g.get("y1")), float(g.get("y2"))) == pytest.approx((pad, pad + h))
+    for g in horizontal:   # and its full width
+        assert (float(g.get("x1")), float(g.get("x2"))) == pytest.approx((pad, pad + w))
+    assert sorted(float(g.get("x1")) for g in vertical) == pytest.approx([pad + t / 0.8 * w for t in np.arange(0, 0.81, 0.1)])
+    # The legend: each label starts 6 px past the end of its 24 px sample line.
+    legend = [g for g in root.iter(ns + "line") if g.get("class") is None]
+    labels = {t.text: t for t in root.iter(ns + "text") if t.text in ("sRGB", "Display P3")}
+    assert len(legend) == 2 and set(labels) == {"sRGB", "Display P3"}
+    for line, name in zip(sorted(legend, key=lambda g: float(g.get("y1"))), ("sRGB", "Display P3")):
+        assert float(line.get("x2")) - float(line.get("x1")) == pytest.approx(24)
+        assert float(labels[name].get("x")) == pytest.approx(float(line.get("x2")) + 6)
+        assert float(line.get("x1")) == pytest.approx(pad + w - 130)
+
+
+def test_hue_wheel_rings_and_band_are_drawn_to_scale():
+    from palette_thief.gamutplot import hue_wheel_svg
+    size, pad = 480, 30.0
+    radius = size / 2 - pad
+    root, ns = _svg(hue_wheel_svg(np.array([[1, 0, 0], [0, 0, 1]]), size=size))
+    rings = [c for c in root.iter(ns + "circle") if c.get("class") == "ring"]
+    assert [float(c.get("r")) for c in rings] == pytest.approx([c / 0.4 * radius for c in (0.1, 0.2, 0.3, 0.4)])
+    assert all((float(c.get("cx")), float(c.get("cy"))) == (size / 2, size / 2) for c in rings)
+    for poly in (p for p in root.iter(ns + "polygon") if p.get("class") == "hue-band"):
+        pts = np.array([[float(v) for v in xy.split(",")] for xy in poly.get("points").split()])
+        dist = np.hypot(pts[:, 0] - size / 2, pts[:, 1] - size / 2)
+        # coordinates are written to 2 decimals
+        assert dist.min() == pytest.approx(radius + 4, abs=0.01) and dist.max() == pytest.approx(radius + 14, abs=0.01)
+        assert (pts >= 0).all() and (pts <= size).all()
+
+
+def test_every_dot_is_placed_and_sized_by_its_own_colour_and_share():
+    from palette_thief.gamutplot import gamut_svg, hue_wheel_svg
+    rng = np.random.default_rng(3)
+    colours = np.array([[0.9, 0.1, 0.1], [0.1, 0.7, 0.2], [0.2, 0.3, 0.9], [0.95, 0.9, 0.85]])
+    shares = np.array([0.1, 0.4, 0.3, 0.2])
+    image = rng.random((20, 30, 3))
+    # The chromaticity diagram: x right, y up, 0.8 x 0.9 over the plot; swatch radius 4 + 8 sqrt(share / largest).
+    size, pad = 560.0, 48.0
+    w, h = size, size * 0.9 / 0.8
+    root, ns = _svg(gamut_svg(colours, shares, image=image, samples=50, size=int(size)))
+    dots = [c for c in root.iter(ns + "circle") if c.get("class") in ("swatch", "sample")]
+    assert sum(c.get("class") == "sample" for c in dots) == 50
+    for c in dots:
+        x, y = float(c.get("data-x")), float(c.get("data-y"))
+        assert float(c.get("cx")) == pytest.approx(pad + x / 0.8 * w, abs=0.01)
+        assert float(c.get("cy")) == pytest.approx(pad + (0.9 - y) / 0.9 * h, abs=0.01)
+    swatches = [c for c in dots if c.get("class") == "swatch"]
+    expected = [4 + 8 * np.sqrt(s / 0.4) for s in sorted(shares, reverse=True)]
+    assert [float(c.get("r")) for c in swatches] == pytest.approx(expected, abs=0.01)
+    # The wheel: hue counter-clockwise from +a, chroma out to 0.4 at the rim (dots stop just past it, at 0.42);
+    # swatch radius 5 + 9 sqrt(share / largest).
+    size, pad = 480, 30.0
+    radius = size / 2 - pad
+    from palette_thief.wide import WideImage
+    vivid = WideImage(np.vstack([colours, [[2.0, -1.0, 2.0]]]))   # extended range: chroma past the rim, drawn at 0.42
+    root, ns = _svg(hue_wheel_svg(vivid, np.append(shares, 0.05), image=image, samples=50, size=size))
+    dots = [c for c in root.iter(ns + "circle") if c.get("class") in ("swatch", "sample")]
+    for c in dots:
+        chroma, hue = min(float(c.get("data-c")), 0.42), np.radians(float(c.get("data-h")))
+        # data-c and data-h are rounded, so allow a few hundredths of a pixel
+        assert float(c.get("cx")) == pytest.approx(size / 2 + chroma / 0.4 * radius * np.cos(hue), abs=0.06)
+        assert float(c.get("cy")) == pytest.approx(size / 2 - chroma / 0.4 * radius * np.sin(hue), abs=0.06)
+    swatches = [c for c in dots if c.get("class") == "swatch"]
+    assert any(float(c.get("data-c")) > 0.42 for c in swatches)   # the clamp was used
+    order = sorted(np.append(shares, 0.05), reverse=True)
+    assert [float(c.get("r")) for c in swatches] == pytest.approx([5 + 9 * np.sqrt(s / 0.4) for s in order], abs=0.01)
+
+
+def test_all_zero_shares_still_draw_every_colour_at_the_smallest_size():
+    from palette_thief.gamutplot import gamut_svg, hue_wheel_svg
+    colours = np.array([[0.9, 0.1, 0.1], [0.1, 0.7, 0.2]])
+    for svg, smallest in ((gamut_svg, 4), (hue_wheel_svg, 5)):
+        root, ns = _svg(svg(colours, np.zeros(2)))
+        radii = [float(c.get("r")) for c in root.iter(ns + "circle") if c.get("class") == "swatch"]
+        assert radii == pytest.approx([smallest, smallest])
+
+
+def test_hue_wheel_spokes_and_ring_labels():
+    from palette_thief.gamutplot import hue_wheel_svg
+    size, pad = 480, 30.0
+    radius, c0 = size / 2 - pad, size / 2
+    root, ns = _svg(hue_wheel_svg(np.array([[1, 0, 0]]), size=size))
+    spokes = [g for g in root.iter(ns + "line") if g.get("class") == "spoke"]
+    assert len(spokes) == 12   # every 30 degrees, centre to rim
+    for k, g in enumerate(spokes):
+        a = np.radians(30 * k)
+        assert (float(g.get("x1")), float(g.get("y1"))) == (c0, c0)
+        assert float(g.get("x2")) == pytest.approx(c0 + radius * np.cos(a), abs=0.01)
+        assert float(g.get("y2")) == pytest.approx(c0 - radius * np.sin(a), abs=0.01)
+    labels = {t.text: t for t in root.iter(ns + "text") if t.text in ("0.1", "0.2", "0.3", "0.4")}
+    assert len(labels) == 4
+    for c, t in labels.items():   # just inside the top of its ring, a little right of the centre line
+        assert float(t.get("x")) == pytest.approx(c0 + 3)
+        assert float(t.get("y")) == pytest.approx(c0 - float(c) / 0.4 * radius + 11, abs=0.01)
+
+
+def test_gamut_svg_axis_labels_name_their_grid_lines():
+    from palette_thief.gamutplot import gamut_svg
+    size, pad = 560.0, 48.0
+    w, h = size, size * 0.9 / 0.8
+    root, ns = _svg(gamut_svg(np.array([[1, 0, 0]]), size=int(size)))
+    texts = list(root.iter(ns + "text"))
+    below = {t.text: t for t in texts if t.get("text-anchor") == "middle" and t.text not in ("x", "y")}
+    left = {t.text: t for t in texts if t.get("text-anchor") == "end"}
+    for v in np.round(np.arange(0, 0.81, 0.1), 1):   # x ticks: under the plot, centred on their line
+        t = below[f"{v:g}"]
+        assert (float(t.get("x")), float(t.get("y"))) == pytest.approx((pad + v / 0.8 * w, pad + h + 16), abs=0.01)
+    for v in np.round(np.arange(0, 0.91, 0.1), 1):   # y ticks: left of the plot, level with their line
+        t = left[f"{v:g}"]
+        assert (float(t.get("x")), float(t.get("y"))) == pytest.approx((pad - 8, pad + (0.9 - v) / 0.9 * h + 4), abs=0.01)
