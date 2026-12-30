@@ -322,15 +322,19 @@ def _plan_from_sample(sample: np.ndarray, thumbs: list | None, source_colours, k
                       fraction: float = 0.8) -> TransferPlan:
     """``plan_transfer`` from pixels already sampled (and, when spatial, the pictures' thumbnails)."""
     source_colours = _check_colours(source_colours)
-    k = k or len(source_colours)
+    if k is None:
+        k = len(source_colours)
+    if not isinstance(k, (int, np.integer)) or isinstance(k, bool) or k < 1:
+        raise InvalidOptionError("k must be a whole number, at least 1 (or None, for one cluster per source colour)")
     if k != len(source_colours):
         raise InvalidOptionError("k must match the number of source colours")
     if source_shares is None:
         shares = np.full(k, 1 / k)
     else:
         shares = np.asarray(source_shares, dtype=float).reshape(-1)
-        if len(shares) != k or not np.all(np.isfinite(shares)) or shares.min() < 0 or shares.sum() <= 0:
+        if len(shares) != k or not np.all(np.isfinite(shares)) or shares.min() < 0 or not shares.max() > 0:
             raise InvalidPaletteError("source_shares must be one non-negative number per source colour, not all zero")
+        shares = shares / shares.max()   # first, so shares near the float limit don't sum to infinity
         shares = shares / shares.sum()
     # A target with fewer distinct colours than the palette gets fewer clusters.
     kt = min(k, len(_distinct(sample)[1]))

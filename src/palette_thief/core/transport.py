@@ -161,6 +161,13 @@ def _partial(a: np.ndarray, b: np.ndarray, cost: np.ndarray, mass: float) -> np.
 _SOLVERS = ("exact", "sinkhorn", "unbalanced", "partial")
 
 
+def _normalised(w: np.ndarray) -> np.ndarray:
+    """Finite, non-negative weights scaled to sum to 1. Dividing by the largest first keeps the sum finite, so
+    weights near the float limit (whose plain sum would overflow to infinity) aren't all turned into 0."""
+    w = w / w.max()
+    return w / w.sum()
+
+
 def transport_plan(a: np.ndarray, b: np.ndarray, cost: np.ndarray, method: str = "exact", reg: float = 0.01,
                    reg_m: float = 1.0, mass: float = 1.0) -> np.ndarray:
     """Optimal transport between two small weighted sets: how much of ``a[i]`` goes to ``b[j]``.
@@ -202,11 +209,11 @@ def transport_plan(a: np.ndarray, b: np.ndarray, cost: np.ndarray, method: str =
     a = np.maximum(np.asarray(a, dtype=float).reshape(-1), 0)
     b = np.maximum(np.asarray(b, dtype=float).reshape(-1), 0)
     cost = np.asarray(cost, dtype=float)
-    if a.sum() <= 0 or b.sum() <= 0 or cost.shape != (len(a), len(b)):
+    if not (a.max(initial=0) > 0 and b.max(initial=0) > 0) or cost.shape != (len(a), len(b)):
         raise InvalidPaletteError("transport_plan needs two non-empty sets of masses and a cost of shape (len(a), len(b))")
     if not (np.isfinite(a).all() and np.isfinite(b).all() and np.isfinite(cost).all()):
         raise InvalidPaletteError("transport_plan needs finite masses and costs (found NaN or infinity)")
-    a, b = a / a.sum(), b / b.sum()
+    a, b = _normalised(a), _normalised(b)
     if method == "sinkhorn":
         return _sinkhorn(a, b, cost, reg)
     if method == "unbalanced":
