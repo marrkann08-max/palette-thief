@@ -340,8 +340,6 @@ def test_hdr_with_lying_or_broken_headers_fails_fast(tmp_path, data):
     refused(lambda: load_image(path), memory=4 * MB, seconds=2)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: an HDR header with EXPOSURE=0 (or a tiny one) makes load_image return "
-                                       "NaN/infinite pixels instead of refusing the file")
 @pytest.mark.parametrize("exposure", ["0", "1e-320"])
 def test_hdr_exposure_cannot_make_pixels_nan(tmp_path, exposure):
     body = bytes([128, 128, 128, 129] * 4)

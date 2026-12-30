@@ -13,6 +13,7 @@ files at all. Both formats are simple enough to read with zlib and numpy:
 """
 from __future__ import annotations
 
+import math
 import re
 import struct
 import zlib
@@ -183,7 +184,14 @@ def read_hdr(data: bytes) -> np.ndarray:
         raise ValueError("only RGBE HDR files are read (not XYZE)")
     exposure = 1.0
     for m in re.finditer(r"^EXPOSURE=\s*([0-9.eE+-]+)", header, re.M):
-        exposure *= float(m.group(1))
+        try:
+            value = float(m.group(1))
+        except ValueError:
+            continue
+        if math.isfinite(value) and value > 0:   # zero, negative or not a number would make every pixel NaN or infinite
+            exposure *= value
+    if not (math.isfinite(exposure) and exposure > 0):   # the product of several over- or underflowed
+        exposure = 1.0
     line_end = data.index(b"\n", end + 2)
     size = data[end + 2:line_end].decode("ascii", "replace").split()
     if len(size) != 4 or size[0] != "-Y" or size[2] != "+X":
@@ -228,7 +236,11 @@ def read_hdr(data: bytes) -> np.ndarray:
     scale = np.where(e == 0, 0.0, np.ldexp(1.0, e - 136))   # (mantissa + 0.5) / 256 * 2^(e - 128)
     rgb = (out[..., :3] + 0.5) * scale[..., None]
     rgb[e == 0] = 0
-    return rgb / exposure
+    with np.errstate(over="ignore"):   # checked just below
+        rgb /= exposure
+    if not np.isfinite(rgb).all():
+        raise ValueError("the HDR picture's exposure makes its pixels too bright to represent")
+    return rgb
 
 
 def write_hdr(img: np.ndarray) -> bytes:

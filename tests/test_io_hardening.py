@@ -62,3 +62,27 @@ def test_a_16bit_png_profile_over_1mb_is_refused(tmp_path):
     path.write_bytes(write_png16(np.zeros((2, 2, 3)), b"\0" * ((1 << 20) + 1)))
     with pytest.raises(UnreadableFileError, match="colour profile"):
         load_image(path)
+
+
+@pytest.mark.parametrize("exposure", ["0", "-2", "nan", "inf", "1e-320"])
+def test_a_broken_hdr_exposure_never_gives_nan(tmp_path, exposure):
+    from palette_thief.rawio import read_hdr
+
+    data = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\nEXPOSURE=" + exposure.encode() + b"\n\n-Y 2 +X 2\n" + bytes([128, 128, 128, 129] * 4)
+    try:
+        lin = read_hdr(data)
+    except ValueError:
+        return
+    assert np.isfinite(lin).all() and lin.max() > 0
+    path = tmp_path / "x.hdr"
+    path.write_bytes(data)
+    assert np.isfinite(load_image(path)).all()
+
+
+def test_hdr_exposures_that_are_ignored_leave_the_picture_as_without_them():
+    from palette_thief.rawio import read_hdr
+
+    body = b"\n\n-Y 2 +X 2\n" + bytes([128, 128, 128, 129] * 4)
+    plain = read_hdr(b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe" + body)
+    assert np.array_equal(read_hdr(b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\nEXPOSURE=0" + body), plain)
+    assert np.allclose(read_hdr(b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\nEXPOSURE=2\nEXPOSURE=0" + body), plain / 2)
