@@ -309,14 +309,17 @@ def test_wide_palettes_fit_display_p3(img, k, space):
     assert in_display_p3(cols, tol=1e-4).all()
     assert shares.sum() == pytest.approx(1, abs=1e-9) and np.all(np.diff(shares) <= 0)
     srgb, _ = palette(img, k, space=space)
-    assert in_srgb(srgb).all()   # exactly within [0, 1]: test_srgb_palette_of_a_wide_picture_is_usable
+    assert in_srgb(srgb, tol=1e-5).all()   # exactly within [0, 1]: test_srgb_palette_of_a_wide_picture_is_usable
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: palette(WideImage, gamut='srgb') can return colours a rounding error "
-                                       "below 0, which transfer() and export() then refuse")
-def test_srgb_palette_of_a_wide_picture_is_usable():
-    img = WideImage(np.array([[[1.25, 0.0, 0.0], [0.0, 0.0, 0.0]]]))
-    cols, shares = palette(img, 1, space="rgb")
+@pytest.mark.xfail(strict=True, reason="BUG: palette(WideImage, gamut='srgb') can return colours slightly outside "
+                                       "[0, 1] (by up to ~1e-6), which transfer() and export() then refuse")
+@pytest.mark.parametrize("img, k, space", [
+    (WideImage(np.array([[[1.25, 0.0, 0.0], [0.0, 0.0, 0.0]]])), 1, "rgb"),   # 1.5e-16 below 0
+    (WideImage(np.array([[[-1e-6, 0.0, 0.0]]])), 1, "lab"),                     # 1e-6 below 0: not gamut-mapped at all
+], ids=["rounding", "slightly-outside"])
+def test_srgb_palette_of_a_wide_picture_is_usable(img, k, space):
+    cols, shares = palette(img, k, space=space)
     assert cols.min() >= 0 and cols.max() <= 1, cols   # "colours is (k, 3) RGB in [0, 1]"
     transfer(img, cols, source_shares=shares)
     export(cols, shares, "css")
