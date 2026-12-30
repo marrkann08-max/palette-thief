@@ -220,8 +220,10 @@ jobs:
         run: |
           python - <<'PY'
           import glob, tarfile, zipfile
-          modules = ["__init__", "core", "cli", "dither", "temporal", "api", "plans", "plugins", "errors", "wide", "icc", "rawio",
-                     "vision", "metrics", "gamutplot", "warnings"]
+          modules = ["__init__", "cli", "dither", "temporal", "api", "plans", "plugins", "errors", "wide", "icc", "rawio",
+                     "vision", "metrics", "gamutplot", "warnings", "core/__init__", "core/colourspace", "core/difference",
+                     "core/validation", "core/bands", "core/filtering", "core/sampling", "core/clustering", "core/transport",
+                     "core/regions", "core/matching", "core/recolour"]
           wheel = zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist()
           sdist = tarfile.open(glob.glob("dist/*.tar.gz")[0]).getnames()
           missing = [m for m in modules if f"palette_thief/{m}.py" not in wheel]
