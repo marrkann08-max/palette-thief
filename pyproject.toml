@@ -56,6 +56,8 @@ include = ["src", "tests", "README.md", "BENCHMARKS.md", "LICENSE", "CHANGELOG.m
 testpaths = ["tests"]
 # Performance guards (-m perf) and browser tests (-m e2e) run in their own CI jobs.
 addopts = "-ra -m 'not perf and not e2e'"
+# A test still running after 5 minutes has every thread's stack printed, so a hang in CI shows where it is.
+faulthandler_timeout = 300
 markers = [
     "perf: performance regression guards (time and peak memory)",
     "e2e: the browser demo, driven in Chromium by Playwright",
