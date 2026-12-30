@@ -175,7 +175,9 @@ def _check_output(path, args, inputs) -> None:
         return
     resolved = path.resolve()
     for image in inputs:
-        if not image.startswith("scene:") and Path(image).exists() and Path(image).resolve() == resolved:
+        # samefile also catches names that differ only in case on file systems that ignore it (macOS, Windows)
+        if not image.startswith("scene:") and Path(image).exists() and (Path(image).resolve() == resolved
+                                                                         or os.path.samefile(image, path)):
             raise FileExistsError(f"{path} is one of the input pictures; choose another output name")
     if not args.force:
         raise FileExistsError(f"{path} already exists; use --force to overwrite it")
