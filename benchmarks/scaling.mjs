@@ -1,4 +1,4 @@
-// How the browser module (docs/palette.js) scales to 1080p and 4K, with its WebAssembly kernels and in plain
+// How the JavaScript library (js/src/palette.js) scales to 1080p and 4K, with its WebAssembly kernels and in plain
 // JavaScript: time and peak memory, in Node.
 //
 //   node benchmarks/scaling.mjs                      # 1080p and 4K, every case, 3 rounds
@@ -18,7 +18,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir, cpus, totalmem, freemem, platform, release } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import * as P from "../docs/palette.js";
+import * as P from "../js/src/palette.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SIZES = { "1080p": [1080, 1920], "4k": [2160, 3840] };

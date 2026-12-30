@@ -30,7 +30,7 @@ The browser demo's tests also need [Node.js](https://nodejs.org/) 18 or newer on
 ruff check .            # style and common bugs
 pyright                 # types
 pytest                  # all tests, including the browser port's (under Node)
-pytest --cov            # the same, failing under 90% coverage
+pytest --cov            # the same, failing under 91.5% coverage (branches included)
 pytest -m perf          # time and peak-memory guards at 1 megapixel
 ```
 
@@ -38,7 +38,7 @@ CI runs all of these, plus the tests against a built wheel, a dependency audit a
 
 Some ground rules that keep the project trustworthy:
 
-- **The browser demo must compute what the package computes.** A change to an algorithm in `src/palette_thief/core.py` needs the same change in `docs/palette.js`; `tests/test_web.py` checks the two against each other.
+- **The browser demo must compute what the package computes.** A change to an algorithm in `src/palette_thief/core.py` needs the same change in the JavaScript port in `js/src/lib/` (then `npm run build:docs` to refresh the website's copy); `tests/test_web.py` checks the two against each other.
 - **Claims need numbers.** If a change is meant to make results better, run `python benchmarks/photos.py` (about an hour; it downloads 100 photos once) and include the before and after. The scripts write the tables in BENCHMARKS.md, so never edit those by hand.
 - **Keep the default behaviour stable,** or say clearly in the pull request and in `CHANGELOG.md` under *Unreleased* what changes and how to get the old behaviour back.
 - **Add a test** for every bug fixed: the smallest input that showed it.

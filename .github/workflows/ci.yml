@@ -62,12 +62,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0    # the whole history, so the changed lines can be found against the base
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
-      - run: pip install -e ".[app]" pytest pytest-cov hypothesis
-      - name: Run the tests with coverage (fails under 90%, set in pyproject.toml)
-        run: pytest --cov --cov-report=term --cov-report=markdown-append:$GITHUB_STEP_SUMMARY
+      - run: pip install -e ".[app]" pytest pytest-cov hypothesis diff-cover
+      - name: Run the tests with line and branch coverage (the total floor is fail_under in pyproject.toml)
+        run: pytest --cov --cov-report=term --cov-report=xml:coverage.xml --cov-report=markdown-append:$GITHUB_STEP_SUMMARY
+      # A total floor alone lets new code go untested as long as the rest stays well covered; this checks the lines
+      # each change adds or edits. Base: a pull request's merge base with its target branch; a push, the commit
+      # before it (a branch's first push, or a force push whose old head is gone: its parent); otherwise origin/main.
+      - name: Changed lines are at least 90% covered (diff-cover)
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          zero=0000000000000000000000000000000000000000
+          if [ -n "$PR_BASE" ]; then
+            base=$(git merge-base "$PR_BASE" HEAD)
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != "$zero" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            base="$BEFORE"
+          elif [ -n "$BEFORE" ] && git rev-parse -q --verify HEAD^ >/dev/null; then
+            base=$(git rev-parse HEAD^)
+          else
+            base=$(git merge-base origin/main HEAD)
+          fi
+          echo "changed lines: $base..HEAD"
+          diff-cover coverage.xml --compare-branch="$base" --fail-under=90 --format markdown:/tmp/diff-cover.md
+      - if: always()
+        run: cat /tmp/diff-cover.md >> "$GITHUB_STEP_SUMMARY" || true
 
   performance:
     runs-on: ubuntu-latest
@@ -156,7 +180,7 @@ jobs:
           mkdir /tmp/use && cd /tmp/use && npm init -y >/dev/null && npm install --quiet "$GITHUB_WORKSPACE"/js/palette-thief-*.tgz
           node -e "import('palette-thief').then(P => { const c = P.palette(new Float64Array([1,0,0, 0,0,1]), 2); if (c.colours.length !== 2) process.exit(1); console.log('ok', c.colours.map(P.toHex)); })"
           # Every file the package lists is in the tarball, and the typings resolve next to the module.
-          for f in palette.js palette-wasm.js palette.wasm palette.d.ts README.md LICENSE; do test -s "node_modules/palette-thief/$f"; done
+          for f in palette.js lib/colour.js lib/transfer.js palette-wasm.js palette.wasm palette.d.ts README.md LICENSE; do test -s "node_modules/palette-thief/$f"; done
           node --input-type=module -e "import * as P from 'palette-thief'; for (const f of ['palette', 'transfer', 'toHex', 'exportPalette']) if (typeof P[f] !== 'function') { console.error('missing', f); process.exit(1); }"
           # require() of this ES module works from Node 20.19 / 22.12 on (require(esm)); older Nodes must use import().
           if node -e "process.exit(+process.versions.node.split('.')[0] >= 22 ? 0 : 1)"; then

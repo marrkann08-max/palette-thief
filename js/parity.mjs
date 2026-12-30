@@ -1,9 +1,9 @@
-// Checks docs/palette.js against tests/fixtures/parity.json: the Python package's answers to the same inputs
+// Checks the library (src/palette.js, as packaged) against tests/fixtures/parity.json: the Python package's answers to the same inputs
 // (written by tools/make_fixtures.py). Run from a source checkout: node js/parity.mjs (also part of `npm test`).
 // With --js (or PALETTE_THIEF_WASM=0) it checks the plain JavaScript path instead of the WebAssembly kernels.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import * as P from "./palette.js";   // copied from docs/ by copy.mjs (Node 18 needs the package's "type": "module")
+import * as P from "./palette.js";   // copied from src/ by copy.mjs (Node 18 needs the package's "type": "module")
 
 if (process.argv.includes("--js") || process.env.PALETTE_THIEF_WASM === "0") P.setAcceleration(false);
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
