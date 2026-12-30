@@ -33,6 +33,52 @@ In a user study, around 30 people tried it and said they liked it; most use it t
 - 🎞️ **Recolour GIFs and animations** without the colours flickering from frame to frame.
 - 🔒 **Keep it private.** Everything runs on your computer or in your browser tab. Nothing is uploaded.
 
+## How well it works
+
+![The same three photo pairs repainted by Palette Thief and five published methods, each labelled with its colour gap to the source and the share of detail it keeps. Methods with the smallest colour gap make the cat nearly black; Palette Thief keeps the most detail in every row.](https://raw.githubusercontent.com/marrkann08-max/palette-thief/main/assets/comparison.jpg)
+
+<sub>The README's three photo pairs, fixed in advance, every method at full strength. "Colour gap": how far the result's colours are from the source's (lower is closer). "Detail kept": structural similarity to the original. Matching colours exactly is easy if you're allowed to wreck the photo; the hard part is both at once. Drawn by [benchmarks/comparison.py](https://github.com/marrkann08-max/palette-thief/blob/main/benchmarks/comparison.py).</sub>
+
+![Colour distance against structure kept: the Palette Thief line lies above and to the left of the lines for Reinhard, histogram matching, Monge-Kantorovich, iterative distribution transfer and Chang et al. (2015) at every setting.](https://raw.githubusercontent.com/marrkann08-max/palette-thief/main/assets/tradeoff.svg)
+
+Tested on 900 pairs of real photos, against five well-known recolouring methods:
+
+- **More detail kept.** On all 900 pairs it keeps more of the photo's detail than histogram matching or iterative distribution transfer, and on 849 of 900 more than Reinhard.
+- **Closer colours.** Its repaints are **27–30% closer to the source's colours** than Reinhard's or Monge-Kantorovich's at 50% strength, while keeping about the same detail. No method tested beats it on colour and detail at once.
+- **Better palettes.** 11–27% less error than Pillow's built-in palettes and colorthief, and slightly ahead of scikit-learn's k-means.
+- **The right number of colours.** `k="auto"` finds it on 95% of test pictures, against 35% for the usual "elbow" method.
+- **Fast enough.** A palette takes about 0.1 seconds; repainting a 12-megapixel photo takes about 2 seconds on a laptop.
+
+These scores come from standard colour and detail formulas, not people's ratings. [BENCHMARKS.md](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#headline) has every table, and [where other methods win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win). You can also browse the [interactive benchmarks](https://marrkann08-max.github.io/palette-thief/benchmarks.html).
+
+## Under the hood
+
+One person built this, and almost all of it is written from scratch on NumPy: no machine-learning model and no colour library.
+
+- **Colour science:** sRGB, CIELAB, OKLab, CIEDE2000 and the CSS Color 4 gamut mapping; ICC profiles read in floating point with Bradford, CAT02 and CAT16 adaptation; Machado's colour-vision simulation.
+- **Clustering:** k-means++ with automatic restarts, and an automatic palette size.
+- **Optimal transport:** an exact solver (successive shortest paths), plus Sinkhorn, unbalanced and partial transport.
+- **Image processing:** an edge-aware guided filter, Floyd–Steinberg, Bayer and blue-noise dithering in CIELAB, and scene-cut detection for video.
+- **File readers:** 16-bit PNG and Radiance HDR decoders (Pillow reads neither at full precision), fuzzed with broken and hostile files.
+- **A second implementation in JavaScript,** with WebAssembly SIMD kernels, that gives the Python package's answers: the tests check the two against each other.
+
+Pillow decodes ordinary picture files, and LittleCMS (through Pillow) handles unusual colour profiles. scikit-learn, SciPy, POT, colour-science and scikit-image appear only in the tests and benchmarks, where every algorithm is checked against an established implementation.
+
+### What this project adds
+
+The building blocks above are known algorithms. What's new is how they're put together for photos, and every choice is measured on 900 held-out photo pairs ([ablation](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#real-photographs)):
+
+1. **Pair colours by how much of each picture they cover,** with optimal transport between the two palettes, instead of by brightness order. Pairing by brightness puts results 2.51 further from the source's colours.
+2. **Smooth the colour change, not the picture.** Each pixel's shift is filtered along the photo's own edges, so colours change only at real boundaries and grain isn't amplified. Without it, edges kept and structure kept both drop (by 0.025 and 0.018).
+3. **Move lightness only halfway,** and weight it three times as heavily when pairing, so the photo's shading survives. Following the palette's lightness fully lowers structure kept by 0.11.
+4. **Choose the number of colours the way people would:** cluster into 12, then merge colours closer than about three just-noticeable differences in OKLab. That gets the right count on 95% of test pictures, against 35% for the usual elbow method.
+5. **One plan per scene for video,** so colours stay steady: flicker drops from 4.42 to 3.22, about the input's own 3.24.
+6. **Reproducible to the bit.** A saved plan repaints exactly the same on any machine, and Python and JavaScript give the same answers.
+
+### Checked, not just tested
+
+More than 1,100 tests run on Windows, macOS and Linux, plus browser tests in Chrome, Firefox and Safari's engine. Every algorithm is checked against an established implementation, every file reader is fuzzed, and mutation testing checks that the tests catch planted bugs. [GUARANTEES.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/GUARANTEES.md) lists what the library promises and the test behind each promise; [SECURITY.md](https://github.com/marrkann08-max/palette-thief/blob/main/SECURITY.md) covers untrusted files.
+
 ## Try it
 
 **No install: [open the browser app](https://marrkann08-max.github.io/palette-thief/).** Drop in two pictures: the one whose colours you like, and the one to repaint. Then download the result. It works on phones too, and offline once you've visited it once.
@@ -100,19 +146,6 @@ Turn a brand image into design tokens on every push:
 
 More options are in the [guide](https://github.com/marrkann08-max/palette-thief/blob/main/docs/GUIDE.md#github-action).
 
-## How well it works
-
-![Colour distance against structure kept: the Palette Thief line lies above and to the left of the lines for Reinhard, histogram matching, Monge-Kantorovich, iterative distribution transfer and Chang et al. (2015) at every setting.](https://raw.githubusercontent.com/marrkann08-max/palette-thief/main/assets/tradeoff.svg)
-
-Tested on 900 pairs of real photos, against five well-known recolouring methods:
-
-- **Closer colours.** Its repaints are **27–30% closer to the source's colours** than Reinhard's or Monge-Kantorovich's at 50% strength, while keeping about the same detail. No method tested beats it on colour and detail at once.
-- **Better palettes.** 11–27% less error than Pillow's built-in palettes and colorthief, and slightly ahead of scikit-learn's k-means.
-- **The right number of colours.** `k="auto"` finds it on 95% of test pictures, against 35% for the usual "elbow" method.
-- **Fast enough.** A palette takes about 0.1 seconds; repainting a 12-megapixel photo takes about 2 seconds on a laptop.
-
-These scores come from standard colour and detail formulas, not people's ratings. [BENCHMARKS.md](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#headline) has every table, and [where other methods win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win). You can also browse the [interactive benchmarks](https://marrkann08-max.github.io/palette-thief/benchmarks.html).
-
 ## How it works
 
 1. **Find the colours.** Sample the picture and group similar pixels together, in a colour space where equal distances look equally different to people (CIELAB).
@@ -130,10 +163,6 @@ The [technical report](https://github.com/marrkann08-max/palette-thief/blob/main
 - Video files (MP4, MOV) aren't supported yet: GIFs, animated WebP/PNG and folders of frames are.
 
 The [technical report](https://github.com/marrkann08-max/palette-thief/blob/main/docs/REPORT.md#11-limitations) lists every known limitation in detail.
-
-## Built carefully
-
-More than 1,100 tests run on Windows, macOS and Linux, plus browser tests in Chrome, Firefox and Safari's engine. Every algorithm is checked against an established implementation, the Python and JavaScript versions are checked against each other, and every file reader is fuzzed with broken and hostile files. [GUARANTEES.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/GUARANTEES.md) lists what the library promises and the test behind each promise; [SECURITY.md](https://github.com/marrkann08-max/palette-thief/blob/main/SECURITY.md) covers untrusted files.
 
 ## Contributing
 

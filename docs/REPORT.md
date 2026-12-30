@@ -2,7 +2,7 @@
 
 This report describes the algorithms in Palette Thief, their cost, how they are checked, and how well
 they work. Every number in it is produced by a script in this repository, named next to the number,
-so anyone can run the experiment again. The library version this describes is 0.2.0 (unreleased).
+so anyone can run the experiment again. The library version this describes is 0.2.1.
 
 Contents: 1 Problem · 2 Colour spaces · 3 Palettes · 4 Matching · 5 Repainting · 6 Animation and video ·
 7 Wide gamut and high precision · 8 Complexity · 9 Verification · 10 Experiments · 11 Limitations.
