@@ -11,7 +11,7 @@
     "./async": { "types": "./palette-async.d.ts", "default": "./palette-async.js" },
     "./worker": "./palette-worker-api.js"
   },
-  "files": ["palette.js", "palette-wasm.js", "palette.wasm", "palette.d.ts", "palette-async.js", "palette-worker-api.js", "palette-async.d.ts", "README.md", "LICENSE"],
+  "files": ["palette.js", "lib/", "palette-wasm.js", "palette.wasm", "palette.d.ts", "palette-async.js", "palette-worker-api.js", "palette-async.d.ts", "README.md", "LICENSE"],
   "scripts": {
     "prepack": "node copy.mjs",
     "build:wasm": "node build-wasm.mjs",

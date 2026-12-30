@@ -4,6 +4,7 @@
 /palette.wasm
 /palette-async.js
 /palette-worker-api.js
+/lib/
 /LICENSE
 node_modules/
 *.tgz

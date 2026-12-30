@@ -4,12 +4,16 @@
 //   node sync-docs.mjs            write the copies
 //   node sync-docs.mjs --check    fail if a copy differs from its source (part of `npm test`)
 //
-// Only what the site imports is copied: palette.js and its WebAssembly kernels. The website depends on the library,
-// never the other way round. Line endings are compared as LF, so a Windows checkout passes the check as CI does.
-import { readFileSync, writeFileSync } from "node:fs";
+// Only what the site imports is copied: palette.js, the modules in lib/ and the WebAssembly kernels. The website
+// depends on the library, never the other way round. docs/sw.js must list these files for offline use (npm test
+// checks). Line endings are compared as LF, so a Windows checkout passes the check as CI does.
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const SITE_FILES = ["palette.js", "palette-wasm.js"];
+const modules = (dir) => readdirSync(dir).filter((f) => f.endsWith(".js")).sort().map((f) => `lib/${f}`);
+const libIn = (root) => { try { return modules(fileURLToPath(new URL(root, import.meta.url))); } catch { return []; } };
+export const SITE_FILES = ["palette.js", "palette-wasm.js", ...libIn("./src/lib/")];
 
 const src = (f) => fileURLToPath(new URL(`./src/${f}`, import.meta.url));
 const docs = (f) => fileURLToPath(new URL(`../docs/${f}`, import.meta.url));
@@ -32,8 +36,14 @@ export function syncDocs({ check = false } = {}) {
       try { have = readFileSync(docs(f), "utf8"); } catch { /* missing */ }
       if (have === null || lf(have) !== lf(want)) stale.push(f);
     } else {
+      mkdirSync(dirname(docs(f)), { recursive: true });
       writeFileSync(docs(f), want);
     }
+  }
+  // A module removed from js/src/lib must not linger in docs/lib.
+  for (const f of libIn("../docs/lib/")) {
+    if (SITE_FILES.includes(f)) continue;
+    if (check) stale.push(f); else rmSync(docs(f));
   }
   return stale;
 }
@@ -41,7 +51,7 @@ export function syncDocs({ check = false } = {}) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const check = process.argv.includes("--check");
   const stale = syncDocs({ check });
-  for (const f of stale) console.error(`docs/${f} differs from js/src/${f}: run npm run build:docs in js/ (edit js/src, not docs/)`);
+  for (const f of stale) console.error(`docs/${f} differs from js/src/${f} (or has no source): run npm run build:docs in js/ (edit js/src, not docs/)`);
   if (stale.length) process.exit(1);
-  console.log(`${check ? "up to date" : "copied"}: docs/${SITE_FILES.join(", docs/")} from js/src`);
+  console.log(`${check ? "up to date" : "copied"}: ${SITE_FILES.length} files from js/src to docs/ (${SITE_FILES.join(", ")})`);
 }

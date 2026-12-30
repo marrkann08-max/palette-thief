@@ -2,6 +2,7 @@
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,8 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 pytestmark = pytest.mark.skipif(shutil.which("node") is None or not (ROOT / "js").exists(),
                                 reason="needs Node.js and the js/ folder of a source checkout")
+sys.path.insert(0, str(ROOT / "tools"))
+api_snapshot = pytest.importorskip("api_snapshot")
 
 
 def _arity() -> dict[str, int]:
@@ -19,7 +22,7 @@ def _arity() -> dict[str, int]:
 
 
 def test_every_method_is_a_palette_js_function_with_types():
-    palette_js = (ROOT / "js" / "src" / "palette.js").read_text(encoding="utf-8")
+    palette_js = api_snapshot.js_source()   # palette.js and the lib/ modules it re-exports from
     exported = set(re.findall(r"^export (?:async )?(?:function|const) (\w+)", palette_js, re.M))
     types = (ROOT / "js" / "palette-async.d.ts").read_text(encoding="utf-8")
     declared = set(re.findall(r"^  (\w+): Async<typeof P\.(\w+)>;", types, re.M))
@@ -30,7 +33,7 @@ def test_every_method_is_a_palette_js_function_with_types():
 
 def test_arity_matches_the_functions_parameters():
     """The controls object comes after the function's own parameters, so ARITY must count them all."""
-    palette_js = (ROOT / "js" / "src" / "palette.js").read_text(encoding="utf-8")
+    palette_js = api_snapshot.js_source()   # palette.js and the lib/ modules it re-exports from
     for name, n in _arity().items():
         m = re.search(rf"^export function {name}\(([^)]*)\)|^export const {name} = \(([^)]*)\) =>", palette_js, re.M)
         assert m, name

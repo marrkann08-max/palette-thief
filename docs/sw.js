@@ -2,10 +2,12 @@
 // version is used as soon as it is published, with the cached copy as the fallback offline. Pictures and icons are
 // served from the cache. VERSION is a hash of the files below (js/sw-version.mjs writes it; CI checks it), so every
 // release gets a fresh cache and the old one of this app, and only this app, is deleted.
-const VERSION = "412182e31dd96b5c";
+const VERSION = "393128eafd7dbe7a";
 const PREFIX = "palette-thief-";
 const CACHE = PREFIX + VERSION;
-const SHELL = ["./", "index.html", "app.js", "pool.js", "history.js", "settings.js", "palette.js", "palette-wasm.js", "worker.js",
+const SHELL = ["./", "index.html", "app.js", "pool.js", "history.js", "settings.js", "worker.js",
+  "palette.js", "palette-wasm.js", "lib/colour.js", "lib/constants.js", "lib/design.js", "lib/export.js", "lib/kmeans.js",
+  "lib/palettes.js", "lib/transfer.js", "lib/transport.js", "lib/wasm.js",
   "manifest.webmanifest", "scenes/sunset.jpg", "scenes/forest.jpg", "scenes/neon.jpg", "icons/icon-192.png", "icons/icon-512.png",
   "icons/logo.svg"];
 const NETWORK_TIMEOUT = 4000;   // ms before a slow network gives way to the cached copy
