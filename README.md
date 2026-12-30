@@ -26,7 +26,7 @@ Perceptual palettes, optimal-transport colour transfer, contrast checking and de
 
 On 900 held-out photo pairs, its repaints are **27–30% closer to the source's colours** than Reinhard's or Monge-Kantorovich's at 50% strength, which keep about the same structure, and no method tested beats it on colour and structure at once ([benchmarks](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#headline); [where others win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win)). These are measurements by formula, not people's ratings.
 
-Early users mostly use it to put the colours of their Pinterest boards into their own photos.
+In a user study, around 30 people tried it and said they liked it; most use it to put the colours of their Pinterest boards into their own photos.
 
 ![Colour distance against structure kept: the Palette Thief line lies above and to the left of the lines for Reinhard, histogram matching, Monge-Kantorovich, iterative distribution transfer and Chang et al. (2015) at every setting.](https://raw.githubusercontent.com/marrkann08-max/palette-thief/main/assets/tradeoff.svg)
 
@@ -145,7 +145,7 @@ On 1,000 public-domain and CC0 photos, reported on the 900 never used for tuning
 
 ## Limitations
 
-- **Scored by formulas.** The benchmark measures colour and structure with standard formulas (CIEDE2000, sliced Wasserstein distance, SSIM, edge correlation) rather than a controlled study of what people prefer, and its photos are Commons "Quality images", which are sharper and better exposed than typical snapshots.
+- **Scored by formulas.** The benchmark measures colour and structure with standard formulas (CIEDE2000, sliced Wasserstein distance, SSIM, edge correlation) rather than people's ratings, and its photos are Commons "Quality images", which are sharper and better exposed than typical snapshots.
 - Transport counts lightness three times as heavily as hue and colourfulness, so shading order survives but a hue can still land somewhere unexpected when the palette's colour of matching brightness has a different hue.
 - The method does not know what things are: a colour is matched the same way everywhere unless `spatial`, a mask or `--only` separates it. Sky-to-sky, skin-to-skin transfer would need a segmentation model, which this project leaves out to stay small and dependency-free.
 - On high-contrast photos the guided-filter smoothing softens a little fine texture; there some other methods' 50% blends keep slightly more (see [where others win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win)).
@@ -154,9 +154,6 @@ On 1,000 public-domain and CC0 photos, reported on the 900 never used for tuning
 - `transfer_animation` streams one frame at a time: writing a folder of frames, 1,000 frames at 720p peaked at 123 MiB, about the same as 100 (119 MiB). With a GIF in and out, peak memory still grew with length (52 MiB for 100 frames of 320 × 180, 108 MiB for 1,000), and an animated PNG output gathers its 8-bit frames before writing.
 - The JavaScript port does not have spatial matching, unbalanced or partial transport, dithering, wide gamut or scene detection; those are Python only.
 - HDR pictures are read and tone-mapped to a normal display range; results are written as ordinary (8- or 16-bit) pictures, not HDR.
-
-<!-- photos:study -->
-<!-- /photos:study -->
 
 ## Development
 

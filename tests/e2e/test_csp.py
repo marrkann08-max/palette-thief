@@ -10,7 +10,7 @@ from conftest import DOCS
 
 pytestmark = pytest.mark.e2e
 
-PAGES = ["index.html", "benchmarks.html", "study/index.html"]
+PAGES = ["index.html", "benchmarks.html"]
 
 
 def _policy(page):

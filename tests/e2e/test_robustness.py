@@ -127,7 +127,7 @@ def test_a_new_version_is_used_on_the_next_visit(browser, tmp_path, request):
     known_difference(request, ["webkit"], "Playwright's WebKit on Linux doesn't bring a page controlled by its service worker back "
                      "after a reload", platforms=["linux"])
     copy = tmp_path / "site"
-    shutil.copytree(DOCS, copy, ignore=shutil.ignore_patterns("media", "study", "api", "benchmarks.html", "results.json"))
+    shutil.copytree(DOCS, copy, ignore=shutil.ignore_patterns("media", "api", "benchmarks.html", "results.json"))
     server, url = serve(copy)
     try:
         context = browser.new_context()

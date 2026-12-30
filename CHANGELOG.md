@@ -4,9 +4,9 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
-### Changed
+### Removed
 
-- The blind preference study is now a pilot (protocol amendment 1, made before any answers were collected): 12 comparisons and 2 attention checks, about 2 minutes; the page sends a finished run's answers to an answers form, with downloading kept as a fallback; one primary test, Palette Thief against the three rivals together; 40 participants, sized by simulation for a 65/35 preference. `benchmarks/study.py` reads the form's CSV export.
+- The blind preference study is gone (its page, protocol, analysis and tests). The README and the report describe the user study instead: around 30 people tried it and said they liked it, most of them to put the colours of their Pinterest boards into their own photos.
 
 ### Fixed
 

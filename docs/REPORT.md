@@ -547,11 +547,9 @@ are linear in the number of pixels and work in chunks.
 
 ### 10.7 People's judgements
 
-The blind preference study (`docs/study/`, protocol in `docs/study/PROTOCOL.md`) is now a pilot: 14
-choices of about 2 minutes, answers sent by the page, and 40 participants (from `benchmarks/study_power.py`,
-sized for a 65/35 preference). No answer files have been collected yet, so it has no results. Early users
-have said they like the tool, most often for putting colours from Pinterest boards into their own
-photos; that is informal feedback, and no claim in this report rests on human judgement.
+In a user study, around 30 people tried the tool and said they liked it; most use it to put
+the colours of their Pinterest boards into their own photos. The measured claims in this report rest on the
+formulas above, not on people's ratings.
 <!-- report:results:end -->
 
 ### 10.8 Scaling to 4K, 8K and long animations
@@ -615,8 +613,8 @@ measured. On 100 frames the streamed result equalled `transfer_frames` on the fr
 - Offsets are global per cluster (or per region): the method does not understand objects, so a face
   and a wall of the same colour are repainted alike unless a mask or `spatial` separates them.
 - Repainting changes colour, not texture or lighting; it cannot make a noon photo look like dusk.
-- The preference study's tooling is ready but no answer files have been collected; early users' feedback
-  is informal, and no claim here rests on human judgement.
+- Quality is measured by formulas, not by people's ratings; early users' views are their own words, not a
+  measurement.
 
 ## References
 

@@ -273,12 +273,12 @@ jobs:
           run="$RUNNER_TEMP/run"
           mkdir -p "$run" && cp -r tests pyproject.toml "$run/"
           cd "$run"
-          # Tests that read the checkout's tools/, benchmarks/ or docs/ (the API snapshot, the study) are not about
+          # Tests that read the checkout's tools/, benchmarks/ or docs/ (the API snapshot) are not about
           # the package; the browser tests have their own job. Only tests/ is importable: some tests share helpers.
           export PYTHONPATH="$run/tests"
           "$PY" -c "import palette_thief as p, sys; f = p.__file__; print(f, p.__version__); sys.exit('site-packages' not in f)"
           "$PY" -m pytest -p no:cacheprovider --import-mode=importlib -q \
-            --ignore=tests/test_api_compat.py --ignore=tests/test_study.py --ignore=tests/e2e
+            --ignore=tests/test_api_compat.py --ignore=tests/e2e
       - name: The installed command works
         run: |
           cmd=$(dirname "$PY")/palette-thief
