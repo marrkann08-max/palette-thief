@@ -310,8 +310,6 @@ def test_wide_palettes_fit_display_p3(img, k, space):
     assert in_srgb(srgb, tol=1e-5).all()   # exactly within [0, 1]: test_srgb_palette_of_a_wide_picture_is_usable
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: palette(WideImage, gamut='srgb') can return colours slightly outside "
-                                       "[0, 1] (by up to ~1e-6), which transfer() and export() then refuse")
 @pytest.mark.parametrize("img, k, space", [
     (WideImage(np.array([[[1.25, 0.0, 0.0], [0.0, 0.0, 0.0]]])), 1, "rgb"),   # 1.5e-16 below 0
     (WideImage(np.array([[[-1e-6, 0.0, 0.0]]])), 1, "lab"),                     # 1e-6 below 0: not gamut-mapped at all
