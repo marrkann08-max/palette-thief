@@ -25,7 +25,7 @@ def _pyproject(root: Path) -> str:
         section = re.search(r"^\[project\]\s*$(.*?)(?=^\[|\Z)", text, re.M | re.S)
         found = re.search(r'^version\s*=\s*"([^"]+)"', section.group(1) if section else "", re.M)
         if not found:
-            raise SystemExit("pyproject.toml: no [project] version")
+            raise SystemExit("pyproject.toml: no [project] version") from None
         return found.group(1)
     return tomllib.loads(text)["project"]["version"]
 

@@ -174,17 +174,19 @@ def mutants(module: str, functions: list[str]) -> list[Mutant]:
         if kind in ("neg", "not"):
             parent, field, index = parents[node]
             _put(parent, field, index, node.operand)
-            undo = lambda parent=parent, field=field, index=index, node=node: _put(parent, field, index, node)
         else:
             saved = {k: getattr(node, k) for k in ("op", "ops", "attr", "id", "value") if hasattr(node, k)}
             _apply(node, kind)
-            undo = lambda node=node, saved=saved: [setattr(node, k, v) for k, v in saved.items()]
         try:
             source = ast.unparse(ast.fix_missing_locations(tree))
         except Exception:   # an operator swap that makes no sense to unparse: skip it
             source = None
-        finally:
-            undo()
+        finally:            # undo the change
+            if kind in ("neg", "not"):
+                _put(parent, field, index, node)
+            else:
+                for k, v in saved.items():
+                    setattr(node, k, v)
         if source is not None:
             out.append(Mutant(module, fn, node.lineno, what, source))
     return out
