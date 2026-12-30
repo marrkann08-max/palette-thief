@@ -677,9 +677,13 @@ def _bilinear_rows(a: np.ndarray, h: int, w: int, y0: int, y1: int) -> np.ndarra
 
 
 def _blended_shift(lab: np.ndarray, centres: np.ndarray, shift: np.ndarray) -> np.ndarray:
-    # A soft blend between nearby clusters avoids hard edges.
-    d = _sq_dists(lab, centres)
-    w = np.exp(-(d - d.min(1, keepdims=True)) / 60.0)
+    # A soft blend between nearby clusters avoids hard edges. The weights only need each squared distance less the
+    # nearest one, so |x - c|^2 = |x|^2 - 2 x.c + |c|^2 drops |x|^2: one matrix product, no (n, k, d) array.
+    d = (centres * centres).sum(1) - 2 * (lab @ centres.T)
+    d -= d.min(1, keepdims=True)
+    np.negative(d, out=d)
+    d /= 60.0
+    w = np.exp(d, out=d)
     w /= w.sum(1, keepdims=True)
     return w @ shift
 
