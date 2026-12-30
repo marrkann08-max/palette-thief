@@ -89,6 +89,7 @@ from .recolour import (  # noqa: F401
     _CHUNK,
     _GUIDE_EPS,
     _GUIDE_SIDE,
+    _POSTERISE_CHUNK,
     _TRANSFER_GAMUTS,
     TransferPlan,
     _blended_shift,

@@ -20,6 +20,7 @@ from .validation import _as_image, _check_colours, _check_mask
 
 # Pixels processed at once in whole-image steps, so big photos don't need gigabytes of memory.
 _CHUNK = 1 << 18
+_POSTERISE_CHUNK = 1 << 16
 
 
 # Guided-filter edge threshold for transfer, in (lightness / 100) squared: a
@@ -73,10 +74,13 @@ def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None, t
     weights, bias = -2 * pal.T, (pal * pal).sum(1)
     full, res = _output(rgb.shape, alpha, colours.dtype)
 
-    def chunk(i: int) -> None:   # each chunk's colours go straight into the result: no full-size index
-        res[i:i + _CHUNK] = colours[(rgb_to_lab(_pixels(rgb, i, i + _CHUNK).astype(np.float32)) @ weights + bias).argmin(1)]
+    # Each chunk's colours go straight into the result, which exists from the start, so the chunks are smaller than
+    # elsewhere: their working arrays (about 60 bytes a pixel) sit on top of it.
+    def chunk(i: int) -> None:
+        nearest = (rgb_to_lab(_pixels(rgb, i, i + _POSTERISE_CHUNK).astype(np.float32)) @ weights + bias).argmin(1)
+        np.take(colours, nearest, axis=0, out=res[i:i + _POSTERISE_CHUNK], mode="clip")
 
-    _in_bands(chunk, range(0, len(res), _CHUNK), threads)
+    _in_bands(chunk, range(0, len(res), _POSTERISE_CHUNK), threads)
     return full
 
 
