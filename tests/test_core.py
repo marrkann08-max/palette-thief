@@ -107,3 +107,12 @@ def test_rgba_results_keep_alpha_exactly():
     plan = core.plan_transfer(img, colours)   # the same plan for both: one with alpha samples only opaque pixels
     for smooth in (True, False):
         np.testing.assert_array_equal(plan.apply(img, smooth=smooth)[..., :3], plan.apply(img[..., :3], smooth=smooth))
+
+
+def test_sampling_an_image_with_alpha_draws_the_same_pixels_as_its_opaque_ones():
+    rng = np.random.default_rng(4)
+    rgb = rng.random((90, 70, 3))
+    alpha = (rng.random((90, 70)) > 0.6).astype(float)
+    picked = core.sample_pixels(np.concatenate([rgb, alpha[..., None]], -1), 500, seed=7)
+    opaque = rgb.reshape(-1, 3)[alpha.reshape(-1) >= 0.5]
+    np.testing.assert_array_equal(picked, opaque[np.random.default_rng(7).choice(len(opaque), 500, replace=False)])

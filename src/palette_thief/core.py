@@ -374,12 +374,14 @@ def sample_pixels(img: np.ndarray, n: int = 6000, seed: int = 0) -> np.ndarray:
     """Up to ``n`` random pixels of an image, as (n, 3). Mostly transparent pixels (alpha < 0.5) are skipped."""
     rgb, alpha = _as_image(img)
     px = rgb.reshape(-1, 3)
-    if alpha is not None:
-        px = px[alpha.reshape(-1) >= 0.5]
-        if len(px) == 0:
-            raise InvalidImageError("the image has no opaque pixels to take colours from")
     rng = np.random.default_rng(seed)
-    return px[rng.choice(len(px), min(n, len(px)), replace=False)]
+    if alpha is None:
+        return px[rng.choice(len(px), min(n, len(px)), replace=False)]
+    # The opaque pixels' positions, not a copy of their colours: the same draws pick the same pixels.
+    opaque = np.flatnonzero(alpha.reshape(-1) >= 0.5)
+    if len(opaque) == 0:
+        raise InvalidImageError("the image has no opaque pixels to take colours from")
+    return px[opaque[rng.choice(len(opaque), min(n, len(opaque)), replace=False)]]
 
 
 def _distinct(px: np.ndarray):
