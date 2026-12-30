@@ -10,8 +10,27 @@ To reproduce: `pip install -e . --group bench`, then `python benchmarks/photos.p
 test split, which was never used to tune anything; the 100-photo development split, on which the defaults were tuned, is shown
 alongside.
 
-**Contents:** [Real photographs](#real-photographs) (palettes, vivid colours, recolouring, ablation, [where others win](#where-others-win),
+**Contents:** [Headline](#headline) · [Real photographs](#real-photographs) (palettes, vivid colours, recolouring, ablation, [where others win](#where-others-win),
 gamut mapping, automatic palette size, video, speed) · [Drawn scenes](#drawn-scenes)
+
+## Headline
+
+Paired comparisons on the 900-pair test split (r > 0 favours Palette Thief; bold where the Holm-corrected p < 0.05; "a–b" is wins–losses for Palette Thief). The README gives the short version.
+
+<!-- photos:headline -->
+| Test split, 900 pairs: Palette Thief against | Colour distance to the source | Structure kept (SSIM) | Edges kept | Grain change |
+| --- | --- | --- | --- | --- |
+| Reinhard colour transfer | **r = -0.42**, 313–564, p 3e-26 | **r = +0.99**, 849–34, p 9e-143 | **r = +0.26**, 414–398, p 4e-10 | **r = +0.91**, 785–88, p 5e-122 |
+| Reinhard at 50% | **r = +0.99**, 867–29, p 2e-143 | **r = -0.43**, 245–561, p 5e-27 | **r = -0.60**, 147–644, p 1e-52 | **r = +0.27**, 486–344, p 3e-11 |
+| Lab histogram matching | **r = -0.91**, 88–802, p 5e-122 | **r = +1.00**, 900–0, p 7e-147 | **r = +1.00**, 900–0, p 7e-147 | **r = +0.82**, 714–162, p 4e-99 |
+| Lab histogram matching at 50% | **r = +0.82**, 729–142, p 6e-98 | **r = +0.97**, 834–35, p 5e-137 | **r = +1.00**, 884–9, p 5e-146 | **r = +0.35**, 501–354, p 3e-18 |
+| Monge-Kantorovich linear (Pitié 2007) | **r = -0.84**, 135–741, p 4e-103 | **r = +0.99**, 883–12, p 2e-145 | **r = +0.76**, 663–171, p 1e-84 | **r = +0.89**, 761–111, p 9e-116 |
+| Monge-Kantorovich linear at 50% | **r = +0.97**, 853–45, p 2e-139 | r = -0.02, 383–434, p 0.531 | **r = -0.19**, 286–481, p 9e-6 | **r = +0.25**, 474–375, p 1e-9 |
+| Iterative distribution transfer (Pitié 2005) | **r = -0.97**, 16–884, p 1e-139 | **r = +1.00**, 900–0, p 7e-147 | **r = +1.00**, 900–0, p 7e-147 | **r = +0.82**, 709–180, p 4e-100 |
+| Iterative distribution transfer at 50% | **r = +0.56**, 603–268, p 7e-47 | **r = +1.00**, 898–2, p 3e-146 | **r = +1.00**, 899–0, p 7e-147 | **r = +0.41**, 508–354, p 2e-25 |
+| Palette-based recolouring (Chang 2015) | **r = +0.86**, 770–118, p 2e-109 | **r = +0.80**, 763–131, p 2e-95 | **r = +0.99**, 880–14, p 6e-145 | **r = +0.43**, 558–316, p 2e-27 |
+| Palette-based recolouring at 50% | **r = +1.00**, 896–4, p 7e-147 | **r = -0.46**, 306–560, p 6e-31 | **r = +0.64**, 651–179, p 6e-61 | **r = -0.27**, 325–527, p 2e-11 |
+<!-- /photos:headline -->
 
 ## Real photographs
 
