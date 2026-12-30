@@ -286,12 +286,18 @@ def cmd_video(args) -> int:
     Streams: the frames are read twice (once to plan, once to repaint) and written as they are done, so memory
     stays at about one frame however long the animation is.
     """
-    from .imageio import transfer_animation
+    from .imageio import frame_info, input_files, output_files, transfer_animation
 
     source = load_image(args.source, max_side=ANALYSIS_SIDE, alpha=True)
     colours, shares = palette(source, args.colours, seed=args.seed, vivid=args.vivid)
     print(_swatches(colours, shares))
     _check_output(args.output, args, [args.source, args.input])
+    # Every file the frames will be written to, checked before any is: none may be one of the input pictures
+    # (the palette's source, the animation, or a frame of the input folder), --force or not.
+    inputs = [str(p) for p in input_files(args.input)] + ([] if args.source.startswith("scene:") else [args.source])
+    for out in output_files(args.output, frame_info(args.input)["count"]):
+        if out.exists():
+            _check_output(out, argparse.Namespace(force=True), inputs)
     count = transfer_animation(args.input, args.output, colours, source_shares=shares, max_side=args.max_size,
                                smooth=not args.no_smooth, gamut=args.gamut, seed=args.seed, strength=args.strength,
                                match=args.match, lightness=args.lightness, spatial=args.spatial,

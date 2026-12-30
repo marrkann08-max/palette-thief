@@ -244,3 +244,23 @@ def test_video_from_an_animated_gif(tmp_path):
     folder = tmp_path / "frames"
     assert main(["video", "scene:neon", str(clip), "-o", str(folder), "-k", "4"]) == 0
     assert len(list(folder.glob("frame-*.png"))) == 4
+
+
+@pytest.mark.parametrize("where", ["source in the output folder", "output folder is the input folder"])
+def test_video_never_writes_a_frame_over_an_input_picture_even_with_force(tmp_path, where):
+    frames, out = tmp_path / "frames", tmp_path / "out"
+    frames.mkdir()
+    out.mkdir()
+    for i in range(3):
+        Image.new("RGB", (8, 8), (40 * i, 90, 200)).save(frames / f"{i}.png")
+    if where == "source in the output folder":
+        source = out / "frame-0001.png"   # the name the first repainted frame would get
+        Image.new("RGB", (8, 8), (250, 10, 10)).save(source)
+        target = out
+    else:
+        source = frames / "0.png"
+        target = frames
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*.png")}
+    with pytest.raises(SystemExit):
+        main(["video", str(source), str(frames), "-o", str(target), "--force", "-k", "2"])
+    assert {p: p.read_bytes() for p in tmp_path.rglob("*.png")} == before
