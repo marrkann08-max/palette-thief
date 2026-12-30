@@ -57,14 +57,14 @@ TESTS = {
                 "tests/test_plan.py", "tests/test_smoothing.py", "tests/test_vivid.py", "tests/test_edge_cases.py", "tests/test_float32.py",
                 "tests/test_properties.py", "tests/test_fixtures.py", "tests/test_reference.py", "tests/test_restarts_and_choose_k.py",
                 "tests/test_spatial.py", "tests/test_wide.py", "tests/test_transport_variants.py", "tests/test_mask_plan.py",
-                "tests/test_dither.py", "tests/test_temporal.py"],
+                "tests/test_dither.py", "tests/test_temporal.py", "tests/test_mutation_gaps.py"],
     "dither.py": ["tests/test_dither.py"],
     "temporal.py": ["tests/test_temporal.py", "tests/test_streaming.py"],
     "wide.py": ["tests/test_wide.py", "tests/test_wide_io.py"],
     "icc.py": ["tests/test_wide_io.py", "tests/test_icc.py"],
     "rawio.py": ["tests/test_wide_io.py"],
     "design.py": ["tests/test_design.py", "tests/test_fixtures.py"],
-    "export.py": ["tests/test_export.py", "tests/test_fixtures.py"],
+    "export.py": ["tests/test_export.py", "tests/test_fixtures.py", "tests/test_mutation_gaps.py"],
 }
 
 SWAP_BIN = {ast.Add: ast.Sub, ast.Sub: ast.Add, ast.Mult: ast.Div, ast.Div: ast.Mult, ast.Pow: ast.Mult, ast.FloorDiv: ast.Div,
