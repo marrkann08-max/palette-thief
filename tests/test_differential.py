@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-pytestmark = pytest.mark.skipif(shutil.which("node") is None or not (ROOT / "js").exists(),
-                                reason="needs Node.js and the js/ folder of a source checkout")
+if shutil.which("node") is None or not (ROOT / "js").exists() or not (ROOT / "tools" / "diff_test.py").exists():
+    pytest.skip("needs Node.js, and the js/ and tools/ folders of a source checkout", allow_module_level=True)
 
 _spec = importlib.util.spec_from_file_location("diff_test", ROOT / "tools" / "diff_test.py")
 diff_test = importlib.util.module_from_spec(_spec)
