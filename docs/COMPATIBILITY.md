@@ -3,8 +3,8 @@
 Palette Thief has two implementations:
 
 - the **Python package** (`pip install palette-thief`), whose public API is exactly `palette_thief.__all__`;
-- the **JavaScript module** (`npm install palette-thief`), `docs/palette.js` with types in `js/palette.d.ts`, and its
-  worker wrapper `palette-thief/async` (`docs/palette-async.js`, types in `js/palette-async.d.ts`).
+- the **JavaScript module** (`npm install palette-thief`), `js/src/palette.js` with types in `js/palette.d.ts`, and its
+  worker wrapper `palette-thief/async` (`js/src/palette-async.js`, types in `js/palette-async.d.ts`).
 
 The JavaScript module is a port of the core of the Python package: palettes, transfer, contrast and export. Everything
 else (files, video, wide gamut, metrics, colour-vision simulation, transfer plans) is Python only. This page lists every

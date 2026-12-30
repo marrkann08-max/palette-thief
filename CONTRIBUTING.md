@@ -30,7 +30,7 @@ The browser demo's tests also need [Node.js](https://nodejs.org/) 18 or newer on
 ruff check .            # style and common bugs
 pyright                 # types
 pytest                  # all tests, including the browser port's (under Node)
-pytest --cov            # the same, failing under 90% coverage
+pytest --cov            # the same, failing under 91.5% coverage (branches included)
 pytest -m perf          # time and peak-memory guards at 1 megapixel
 ```
 
