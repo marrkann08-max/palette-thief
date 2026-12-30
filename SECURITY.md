@@ -35,8 +35,9 @@ The browser demo is a static page with no server side and no cookies. The packag
 - **Outputs.** The command never overwrites an existing file without `--force` and never writes over one of its input pictures. Pictures, animation frames and `Palette.save` files are written to a temporary file and moved into place, so a failure doesn't leave a half-written file.
 - **The browser app** runs every page under a strict Content Security Policy: scripts only from the site itself, no inline scripts or event handlers, nothing loaded from other sites, no plugins (`object-src 'none'`), and WebAssembly through `wasm-unsafe-eval` only. Its network use is limited to its own files (the page, its code and the demo scenes); pictures are decoded and processed in the page's workers.
 - **Tests.** `tests/test_security.py` builds decompression bombs, lying headers and broken ICC profiles in PNG, GIF, WebP, animated PNG and HDR files, a few hundred bytes to a few kilobytes each, and requires each to be refused quickly and under a memory bound. The same files are kept in `tests/corpus/`, and a nightly job mutates them with Hypothesis. `tests/e2e/test_csp.py` loads every page with its policy enforced.
+- **Static analysis.** CodeQL scans the Python and JavaScript code on every push and weekly.
 - **Supply chain.** Dependencies are checked with pip-audit in CI and kept current by Dependabot; GitHub Actions are pinned to commit SHAs. Releases are built reproducibly, with a CycloneDX SBOM and signed build provenance (`gh attestation verify <file> -R marrkann08-max/palette-thief`), and published to PyPI by trusted publishing (no stored token) and to npm with provenance.
 
 ## Known gaps
 
-There is no CodeQL or other static security scanning yet, and no independent security review.
+There has been no independent security review.

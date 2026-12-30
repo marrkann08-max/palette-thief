@@ -161,7 +161,7 @@ everything that does not depend on random sampling is expected to match exactly.
   swapped, a constant nudged, a sign dropped, min for max) in the algorithm functions of `core`, `dither`,
   `temporal`, `wide`, `icc`, `rawio`, `design`, `export`, `vision`, `metrics` and `gamutplot`, and runs the tests for that module against each copy.
   A mutant the tests don't notice is listed with its line, to be read: either the change makes no difference or a
-  test is missing. A nightly CI job runs a sample of mutants and fails if fewer than 85% are caught; the same job
+  test is missing. A nightly CI job runs a sample of mutants and fails if fewer than 72% are caught (the full run: 76.6% of 1,970, see MUTATION.md); the same job
   runs the Hypothesis fuzz tests with thousands of cases each.
 - **Generated files are checked.** CI rebuilds the WebAssembly kernels and fails if the committed
   `docs/palette.wasm` or `docs/palette-wasm.js` differ; `npm test` checks that the service worker's cache

@@ -20,6 +20,8 @@ jobs:
           python-version: "3.13"
       - run: pip install ruff pyright pdoc -e ".[app]"
       - run: ruff check .
+      - name: pyproject.toml, js/package.json, its lock file and CITATION.cff name the same version
+        run: python tools/check_versions.py
       - name: Type-check with Pyright
         run: pyright
       - name: Build the API reference from the docstrings
@@ -190,6 +192,22 @@ jobs:
       - run: pip install build twine
       - run: python -m build
       - run: twine check --strict dist/*
+      - name: The wheel and the sdist hold every module
+        run: |
+          python - <<'PY'
+          import glob, tarfile, zipfile
+          modules = ["__init__", "core", "cli", "dither", "temporal", "api", "plans", "plugins", "errors", "wide", "icc", "rawio",
+                     "vision", "metrics", "gamutplot", "warnings"]
+          wheel = zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist()
+          sdist = tarfile.open(glob.glob("dist/*.tar.gz")[0]).getnames()
+          missing = [m for m in modules if f"palette_thief/{m}.py" not in wheel]
+          missing += [f"sdist: {m}" for m in modules if not any(n.endswith(f"src/palette_thief/{m}.py") for n in sdist)]
+          missing += [s for s in ("palette.schema.json", "plan.schema.json", "settings.schema.json")
+                      if f"palette_thief/schemas/{s}" not in wheel]
+          assert "palette_thief/py.typed" in wheel, "py.typed is missing from the wheel"
+          assert not missing, f"missing: {missing}"
+          print(len(wheel), "files in the wheel; every module is there")
+          PY
 
   installed:
     # The wheel and the sdist, each installed into a clean environment, with the tests run against the installed
@@ -240,6 +258,7 @@ jobs:
           cmd=$(dirname "$PY")/palette-thief
           cd "$RUNNER_TEMP"
           "$cmd" --version
+          "$cmd" --help
           "$cmd" extract scene:neon -k 3 -f hex
           "$cmd" transfer scene:sunset scene:forest -o out.png && test -s out.png
 
@@ -270,9 +289,18 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+      - name: Install axe-core for the accessibility check (js/package.json pins it)
+        working-directory: js
+        run: npm ci --quiet
       - run: pip install -e . pytest playwright
       - run: python -m playwright install --with-deps ${{ matrix.browser }}
-      - name: Drive the demo on desktop, tablet and phone sizes, online and offline; overlapping and abandoned jobs
-        run: pytest -m e2e -rxX
+      - name: Drive the demo on desktop, tablet and phone sizes, online and offline; overlapping and abandoned jobs; axe must run
+        run: |
+          set -o pipefail
+          pytest -m e2e -rsxX | tee "$RUNNER_TEMP/e2e.txt"
+          ! grep -E "SKIPPED.*axe" "$RUNNER_TEMP/e2e.txt"
         env:
           E2E_BROWSER: ${{ matrix.browser }}

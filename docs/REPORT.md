@@ -401,7 +401,7 @@ another feasible one, seeds repeat bit for bit, exports read back) and hostile f
 (`tests/test_security.py`: decompression bombs, lying headers and broken colour profiles must be refused
 quickly under a memory bound); a property that fails is kept as a strict expected failure until fixed;
 mutation testing (`tools/mutate.py`) breaks the code one change at a time and checks the tests notice
-(90.7 % of 821 mutants caught overall; 97.1 % in k-means and `choose_k` after the tests it prompted).
+(76.6 % of 1,970 mutants caught in the full run of 2026-12-29; most survivors are equivalent changes such as solver tolerances and chunk sizes, analysed in MUTATION.md).
 
 ## 10. Experiments
 

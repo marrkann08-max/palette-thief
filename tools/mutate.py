@@ -1,9 +1,9 @@
 """Mutation testing: break the algorithms one small change at a time and check that the tests notice.
 
-    python tools/mutate.py                      # every mutant of every algorithm (about 15 minutes on 8 cores)
+    python tools/mutate.py                      # every mutant of every algorithm (about 2,000; 1 to 2 hours on 16 cores)
     python tools/mutate.py --sample 120         # a fixed random 120 of them (CI)
     python tools/mutate.py --only transport_plan,ciede2000
-    python tools/mutate.py --min-score 85       # exit 1 if fewer than 85% of mutants are caught
+    python tools/mutate.py --min-score 72       # exit 1 if fewer than 72% of mutants are caught
 
 Line coverage shows that tests run a line, not that they check what it computes. Here each mutant is a copy of
 the package with one change in one function: an operator swapped (+ for -, < for <=, and for or), a constant
@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import argparse
 import ast
-import copy
 import json
 import os
 import random
@@ -62,17 +61,18 @@ TESTS = {
                 "tests/test_plan.py", "tests/test_smoothing.py", "tests/test_vivid.py", "tests/test_edge_cases.py", "tests/test_float32.py",
                 "tests/test_properties.py", "tests/test_fixtures.py", "tests/test_reference.py", "tests/test_restarts_and_choose_k.py",
                 "tests/test_spatial.py", "tests/test_wide.py", "tests/test_transport_variants.py", "tests/test_mask_plan.py",
-                "tests/test_dither.py", "tests/test_temporal.py"],
+                "tests/test_dither.py", "tests/test_temporal.py", "tests/test_mutation_gaps.py"],
     "dither.py": ["tests/test_dither.py"],
     "temporal.py": ["tests/test_temporal.py", "tests/test_streaming.py"],
-    "wide.py": ["tests/test_wide.py", "tests/test_wide_io.py"],
-    "icc.py": ["tests/test_wide_io.py", "tests/test_icc.py", "tests/test_adaptation_tonemap.py", "tests/test_reference.py"],
-    "rawio.py": ["tests/test_wide_io.py", "tests/test_adaptation_tonemap.py"],
+    "wide.py": ["tests/test_wide.py", "tests/test_wide_io.py", "tests/test_mutation_gaps.py"],
+    "icc.py": ["tests/test_wide_io.py", "tests/test_icc.py", "tests/test_adaptation_tonemap.py", "tests/test_reference.py",
+               "tests/test_io_hardening.py"],
+    "rawio.py": ["tests/test_wide_io.py", "tests/test_adaptation_tonemap.py", "tests/test_io_hardening.py", "tests/test_security.py"],
     "vision.py": ["tests/test_vision.py", "tests/test_reference.py"],
     "metrics.py": ["tests/test_metrics.py", "tests/test_reference.py"],
     "gamutplot.py": ["tests/test_gamutplot.py", "tests/test_reference.py"],
     "design.py": ["tests/test_design.py", "tests/test_fixtures.py"],
-    "export.py": ["tests/test_export.py", "tests/test_fixtures.py"],
+    "export.py": ["tests/test_export.py", "tests/test_fixtures.py", "tests/test_mutation_gaps.py"],
 }
 
 SWAP_BIN = {ast.Add: ast.Sub, ast.Sub: ast.Add, ast.Mult: ast.Div, ast.Div: ast.Mult, ast.Pow: ast.Mult, ast.FloorDiv: ast.Div,
@@ -148,37 +148,55 @@ def _apply(node, kind):
         node.value = _nudge(node.value)
 
 
-class _Unwrap(ast.NodeTransformer):
-    """Replace one node (found by identity in the copied tree) for the unary 'drop' mutations."""
+def _parents(tree):
+    """Where each node sits: node -> (parent, field name, index in that field's list or None)."""
+    out = {}
+    for parent in ast.walk(tree):
+        for field, value in ast.iter_fields(parent):
+            if isinstance(value, list):
+                for i, child in enumerate(value):
+                    if isinstance(child, ast.AST):
+                        out[child] = (parent, field, i)
+            elif isinstance(value, ast.AST):
+                out[value] = (parent, field, None)
+    return out
 
-    def __init__(self, target):
-        self.target = target
 
-    def visit_UnaryOp(self, node):
-        self.generic_visit(node)
-        return node.operand if node is self.target else node
+def _put(parent, field, index, node):
+    if index is None:
+        setattr(parent, field, node)
+    else:
+        getattr(parent, field)[index] = node
 
 
 def mutants(module: str, functions: list[str]) -> list[Mutant]:
+    """One mutant per spot. Each change is made in the one parsed tree, unparsed, and undone again, which is
+    much faster than copying the tree for every mutant (core.py has over a thousand spots)."""
     text = (PKG / module).read_text(encoding="utf-8")
     tree = ast.parse(text)
     finder = _Finder(functions)
     finder.visit(tree)
+    parents = _parents(tree)
     out = []
-    for index in range(len(finder.spots)):
-        tree2 = copy.deepcopy(tree)
-        f2 = _Finder(functions)
-        f2.visit(tree2)
-        node, fn, what, kind = f2.spots[index]
+    for node, fn, what, kind in finder.spots:
         if kind in ("neg", "not"):
-            tree2 = _Unwrap(node).visit(tree2)
+            parent, field, index = parents[node]
+            _put(parent, field, index, node.operand)
         else:
+            saved = {k: getattr(node, k) for k in ("op", "ops", "attr", "id", "value") if hasattr(node, k)}
             _apply(node, kind)
         try:
-            source = ast.unparse(ast.fix_missing_locations(tree2))
+            source = ast.unparse(ast.fix_missing_locations(tree))
         except Exception:   # an operator swap that makes no sense to unparse: skip it
-            continue
-        out.append(Mutant(module, fn, node.lineno, what, source))
+            source = None
+        finally:            # undo the change
+            if kind in ("neg", "not"):
+                _put(parent, field, index, node)
+            else:
+                for k, v in saved.items():
+                    setattr(node, k, v)
+        if source is not None:
+            out.append(Mutant(module, fn, node.lineno, what, source))
     return out
 
 

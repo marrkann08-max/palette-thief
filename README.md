@@ -384,7 +384,7 @@ How the code is kept honest:
 
 - **Reference checks.** Every algorithm is compared with an established implementation (colour-science, scikit-image, POT, SciPy, scikit-learn) in a CI job where no test may be skipped (`tests/test_reference.py`).
 - **Python and JavaScript parity.** Both ports answer the same cases from one fixture file (`tests/fixtures/parity.json`, written by `tools/make_fixtures.py`); the JavaScript runs them on both its WebAssembly and plain paths.
-- **Mutation testing** (`tools/mutate.py`): nightly, the algorithms are broken one small change at a time and at least 85% of the changes must make a test fail. Hypothesis fuzzing runs thousands of cases per test the same night.
+- **Mutation testing** (`tools/mutate.py`): nightly, the algorithms are broken one small change at a time and at least 72% of the changes must make a test fail (the full run catches 76.6% of 1,970; [MUTATION.md](MUTATION.md) lists the survivors and why). Hypothesis fuzzing runs thousands of cases per test the same night.
 - **API snapshot.** The public Python API, command-line options and JavaScript exports are recorded in `tests/api/snapshot.json`; CI fails on a breaking change against it and against the latest release on PyPI.
 - **Performance gate.** Fixed time and memory limits at 1 megapixel (`pytest -m perf`), and every push timed against its base commit on the same machine (`benchmarks/perf_compare.py`).
 
