@@ -116,3 +116,28 @@ def test_sampling_an_image_with_alpha_draws_the_same_pixels_as_its_opaque_ones()
     picked = core.sample_pixels(np.concatenate([rgb, alpha[..., None]], -1), 500, seed=7)
     opaque = rgb.reshape(-1, 3)[alpha.reshape(-1) >= 0.5]
     np.testing.assert_array_equal(picked, opaque[np.random.default_rng(7).choice(len(opaque), 500, replace=False)])
+
+
+@pytest.mark.parametrize("smooth", [True, False])
+@pytest.mark.parametrize("alpha", [False, True])
+def test_threads_give_the_same_result_bit_for_bit(monkeypatch, smooth, alpha):
+    monkeypatch.setattr(core, "_CHUNK", 4999)   # many bands, so threads really share the work
+    src, tgt = SCENES["sunset"](), SCENES["neon"]()
+    if alpha:
+        tgt = np.concatenate([tgt, np.random.default_rng(0).random(tgt.shape[:2] + (1,))], -1)
+    colours, shares = palette(src, 6)
+    mask = np.linspace(0, 1, tgt.shape[1])[None].repeat(tgt.shape[0], 0)
+    one = transfer(tgt, colours, source_shares=shares, smooth=smooth, mask=mask)
+    for threads in (2, 5, None):
+        np.testing.assert_array_equal(transfer(tgt, colours, source_shares=shares, smooth=smooth, mask=mask, threads=threads), one)
+    for dither in (None, "bayer"):
+        np.testing.assert_array_equal(posterise(tgt, colours, dither, threads=4), posterise(tgt, colours, dither))
+
+
+@pytest.mark.parametrize("threads", [0, -1, 1.5, True, "2"])
+def test_threads_must_be_a_positive_whole_number(threads):
+    img, colours = SCENES["neon"](), np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]])
+    with pytest.raises(core.InvalidOptionError):
+        transfer(img, colours, threads=threads)
+    with pytest.raises(core.InvalidOptionError):
+        posterise(img, colours, threads=threads)

@@ -9,7 +9,9 @@ Every image here is a float array of shape (height, width, 3) with values in [0,
 """
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -35,6 +37,8 @@ __all__ = [
 
 # Pixels processed at once in whole-image steps, so big photos don't need gigabytes of memory.
 _CHUNK = 1 << 18
+# threads=None: one thread per CPU, up to this many (more gain little: the bands then wait on memory).
+_THREADS_MAX = 8
 
 # Guided-filter edge threshold for transfer, in (lightness / 100) squared: a
 # lightness step of about 5 or more is treated as an edge, smaller wobbles as grain.
@@ -540,7 +544,7 @@ def palette(img, k: int | str = 6, space: str = "lab", seed: int = 0, sample: in
     return colours[order], share[order]
 
 
-def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None) -> np.ndarray:
+def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None, threads: int | None = 1) -> np.ndarray:
     """Repaint every pixel with its nearest palette colour (measured in Lab). Alpha, if any, is kept.
 
     ``dither`` mixes the palette colours in a fine pattern so each area keeps its average colour, instead of
@@ -548,9 +552,13 @@ def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None) -
     ``"blue-noise"`` (ordered, with a grain that has no visible pattern). The error is measured and spread in
     CIELAB, so it is spread as it is seen; see ``palette_thief.dither`` for the methods. The result uses only
     the palette's colours and is the same on every run. ``None`` (the default) does not dither.
+
+    ``threads`` works through the picture in bands on that many threads (``None``: one per CPU, up to 8), with
+    the same result, bit for bit, as on one; Floyd-Steinberg dithering always runs on one.
     """
     rgb, alpha = _as_image(img)
     colours = _check_colours(colours)
+    threads = _check_threads(threads)
     if dither is not None:
         from . import dither as _dither
 
@@ -563,8 +571,11 @@ def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None) -
         else:
             idx = np.empty((h, w), dtype=_index_type(len(colours)))
             band = max(1, _CHUNK // (4 * w))
-            for y in range(0, h, band):
+
+            def rows(y: int) -> None:
                 idx[y:y + band] = _dither.ordered(rgb_to_lab(rgb[y:y + band]), pal, dither, slice(y, min(h, y + band)))
+
+            _in_bands(rows, range(0, h, band), threads)
         full, res = _output(rgb.shape, alpha, colours.dtype)
         idx = idx.reshape(-1)
         for i in range(0, len(idx), _CHUNK):
@@ -577,8 +588,11 @@ def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None) -
     weights, bias = -2 * pal.T, (pal * pal).sum(1)
     flat = rgb.reshape(-1, 3)
     full, res = _output(rgb.shape, alpha, colours.dtype)
-    for i in range(0, len(flat), _CHUNK):   # each chunk's colours go straight into the result: no full-size index
+
+    def chunk(i: int) -> None:   # each chunk's colours go straight into the result: no full-size index
         res[i:i + _CHUNK] = colours[(rgb_to_lab(flat[i:i + _CHUNK].astype(np.float32)) @ weights + bias).argmin(1)]
+
+    _in_bands(chunk, range(0, len(flat), _CHUNK), threads)
     return full
 
 
@@ -1084,10 +1098,12 @@ class TransferPlan:
             lab = np.concatenate([lab, xy * self.spatial], -1)
         return _blended_shift(lab, self.centres, self.shifts)
 
-    def apply(self, img: np.ndarray, smooth: bool = True, gamut: str = "map", mask: np.ndarray | None = None) -> np.ndarray:
-        """Repaint ``img`` with this plan; see ``transfer`` for ``smooth``, ``gamut`` and ``mask``."""
+    def apply(self, img: np.ndarray, smooth: bool = True, gamut: str = "map", mask: np.ndarray | None = None,
+              threads: int | None = 1) -> np.ndarray:
+        """Repaint ``img`` with this plan; see ``transfer`` for ``smooth``, ``gamut``, ``mask`` and ``threads``."""
         if gamut not in _TRANSFER_GAMUTS:
             raise InvalidOptionError("gamut must be 'map', 'clip' or 'p3'")
+        threads = _check_threads(threads)
         target, alpha = _as_image(img)
         h, w = target.shape[:2]
         m = None if mask is None else _check_mask(mask, h, w)
@@ -1097,13 +1113,16 @@ class TransferPlan:
         if not smooth or min(h, w) < 8:
             flat = target.reshape(-1, 3)
             mflat = None if m is None else m.reshape(-1, 1)
-            for i in range(0, len(flat), _CHUNK):
+
+            def chunk(i: int) -> None:
                 lab = rgb_to_lab(flat[i:i + _CHUNK])
                 xy = _positions(np.arange(i, min(i + _CHUNK, len(flat))), h, w) if self.spatial else None
                 off = self.shift_of(lab, xy)
                 if mflat is not None:
                     off *= mflat[i:i + _CHUNK]
                 res[i:i + _CHUNK] = _from_lab(lab + off, gamut)
+
+            _in_bands(chunk, range(0, len(flat), _CHUNK), threads)
             _keep_unmasked(out, target, m)
             return _result(full, None, gamut)
 
@@ -1121,7 +1140,8 @@ class TransferPlan:
         # small coefficient maps across once, then each band only blends two rows of them.
         wide = _stretch_columns(np.concatenate([a, b], -1).astype(np.float32), w)
         band = max(1, _CHUNK // w)
-        for y in range(0, h, band):
+
+        def rows(y: int) -> None:
             y1 = min(h, y + band)
             lab = rgb_to_lab(target[y:y1].astype(np.float32))
             ab = _stretch_rows(wide, h, y, y1)
@@ -1130,8 +1150,33 @@ class TransferPlan:
                 off *= m[y:y1, :, None]
             lab += off
             out[y:y1] = _from_lab(lab, gamut)
+
+        _in_bands(rows, range(0, h, band), threads)
         _keep_unmasked(out, target, m)
         return _result(full, None, gamut)
+
+
+def _check_threads(threads) -> int:
+    if threads is None:
+        return min(_THREADS_MAX, os.cpu_count() or 1)
+    if isinstance(threads, bool) or not isinstance(threads, (int, np.integer)) or threads < 1:
+        raise InvalidOptionError("threads must be a whole number of at least 1, or None for one per CPU (up to 8)")
+    return int(threads)
+
+
+def _in_bands(work, starts: range, threads: int) -> None:
+    """``work(start)`` for every band, on up to ``threads`` threads (numpy lets go of the GIL for most of the work).
+
+    Each band reads only its own pixels and writes only its own part of the result, and a band is cut the same
+    way whatever the number of threads, so the result is the same, bit for bit, on one thread or many. Each thread
+    has its own band of work in memory at once."""
+    if threads == 1 or len(starts) < 2:
+        for start in starts:
+            work(start)
+        return
+    with ThreadPoolExecutor(min(threads, len(starts))) as pool:
+        for _ in pool.map(work, starts):   # re-raises the first error
+            pass
 
 
 def _keep_unmasked(out: np.ndarray, target: np.ndarray, m: np.ndarray | None) -> np.ndarray:
@@ -1373,7 +1418,7 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
              smooth: bool = True, strength: float = 1.0, source_shares: np.ndarray | None = None,
              match: str = "transport", lightness: float = 0.5, gamut: str = "map",
              mask: np.ndarray | None = None, spatial: float = 0.0, plan_on: str = "picture",
-             strictness: float = 1.0, fraction: float = 0.8) -> np.ndarray:
+             strictness: float = 1.0, fraction: float = 0.8, threads: int | None = 1) -> np.ndarray:
     """Repaint ``target`` with another picture's palette, keeping its shading.
 
     Cluster the target into the same number of colours, decide which palette
@@ -1462,6 +1507,11 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     Display P3 instead and returns a ``WideImage`` (extended sRGB), keeping the
     colours beyond sRGB that wide-gamut screens show; ``save_image`` writes it
     with a Display P3 profile.
+
+    ``threads`` repaints the full-size picture in bands on that many threads
+    (``None``: one per CPU, up to 8). The result is the same, bit for bit, as
+    on one thread; each thread holds one band of work (about 30 MB, more for
+    a large ``k`` with ``smooth=False``) in memory at once.
     """
     if gamut not in _TRANSFER_GAMUTS:
         raise InvalidOptionError("gamut must be 'map', 'clip' or 'p3'")
@@ -1472,7 +1522,7 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     plan = plan_transfer(target, source_colours, k=k, seed=seed, strength=strength, source_shares=source_shares,
                          match=match, lightness=lightness, spatial=spatial, mask=mask if plan_on == "mask" else None,
                          strictness=strictness, fraction=fraction)
-    return plan.apply(target, smooth=smooth, gamut=gamut, mask=mask)
+    return plan.apply(target, smooth=smooth, gamut=gamut, mask=mask, threads=threads)
 
 
 def transfer_frames(frames, source_colours: np.ndarray, source_shares: np.ndarray | None = None, smooth: bool = True,
