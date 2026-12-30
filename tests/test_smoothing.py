@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from palette_thief import core
-from palette_thief.core import guided_filter, palette, rgb_to_lab, transfer
+from palette_thief.core import guided_filter, palette, recolour, rgb_to_lab, transfer
 from palette_thief.scenes import SCENES
 
 
@@ -70,7 +70,7 @@ def test_downscaled_smoothing_matches_full_resolution(monkeypatch):
     img = SCENES["forest"]()
     colours = palette(SCENES["sunset"](), 5)[0]
     full = transfer(img, colours)
-    monkeypatch.setattr(core, "_GUIDE_SIDE", 160)
+    monkeypatch.setattr(recolour, "_GUIDE_SIDE", 160)
     fast = transfer(img, colours)
     assert core.delta_e(full, fast) < 3.0
 

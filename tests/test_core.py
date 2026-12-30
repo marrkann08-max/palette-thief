@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from palette_thief import core
-from palette_thief.core import delta_e, kmeans, lab_to_rgb, palette, posterise, rgb_to_lab, transfer
+from palette_thief.core import delta_e, kmeans, lab_to_rgb, palette, posterise, recolour, rgb_to_lab, transfer
 from palette_thief.scenes import SCENES
 
 
@@ -91,7 +91,7 @@ def test_chunked_processing_matches_one_pass(monkeypatch):
     src, tgt = SCENES["sunset"](), SCENES["neon"]()
     colours, _ = palette(src, 5)
     whole_t, whole_p = transfer(tgt, colours), posterise(tgt, colours)
-    monkeypatch.setattr(core, "_CHUNK", 997)
+    monkeypatch.setattr(recolour, "_CHUNK", 997)
     np.testing.assert_allclose(transfer(tgt, colours), whole_t)
     np.testing.assert_array_equal(posterise(tgt, colours), whole_p)
 
@@ -121,7 +121,7 @@ def test_sampling_an_image_with_alpha_draws_the_same_pixels_as_its_opaque_ones()
 @pytest.mark.parametrize("smooth", [True, False])
 @pytest.mark.parametrize("alpha", [False, True])
 def test_threads_give_the_same_result_bit_for_bit(monkeypatch, smooth, alpha):
-    monkeypatch.setattr(core, "_CHUNK", 4999)   # many bands, so threads really share the work
+    monkeypatch.setattr(recolour, "_CHUNK", 4999)   # many bands, so threads really share the work
     src, tgt = SCENES["sunset"](), SCENES["neon"]()
     if alpha:
         tgt = np.concatenate([tgt, np.random.default_rng(0).random(tgt.shape[:2] + (1,))], -1)

@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-import palette_thief.core as core
+import palette_thief.core.clustering as clustering
 from palette_thief import choose_k, kmeans, oklab_to_rgb
 
 
@@ -30,7 +30,7 @@ class _ScriptedLloyd:
 ])
 def test_auto_restarts_stopping_rule(monkeypatch, inertias, runs, best):
     fake = _ScriptedLloyd(inertias)
-    monkeypatch.setattr(core, "_lloyd", fake)
+    monkeypatch.setattr(clustering, "_lloyd", fake)
     centres, _, inertia = kmeans(np.zeros((20, 3)), 2, seed=4, restarts="auto")
     assert len(fake.calls) == runs
     assert inertia == pytest.approx(best)
@@ -39,21 +39,21 @@ def test_auto_restarts_stopping_rule(monkeypatch, inertias, runs, best):
 
 def test_restart_seeds_iters_and_init_are_passed_through(monkeypatch):
     fake = _ScriptedLloyd([10, 9, 8, 7])
-    monkeypatch.setattr(core, "_lloyd", fake)
+    monkeypatch.setattr(clustering, "_lloyd", fake)
     kmeans(np.zeros((20, 3)), 2, seed=4, restarts=4, init="random")
     assert len(fake.calls) == 4
     assert all(c["iters"] == 30 and c["init"] == "random" for c in fake.calls)
     want = [np.random.default_rng(4)] + [np.random.default_rng([4, r]) for r in range(1, 4)]
     assert [c["state"] for c in fake.calls] == [g.bit_generator.state["state"] for g in want]
     fake = _ScriptedLloyd([10])
-    monkeypatch.setattr(core, "_lloyd", fake)
+    monkeypatch.setattr(clustering, "_lloyd", fake)
     kmeans(np.zeros((20, 3)), 2, seed=4, iters=7)
     assert len(fake.calls) == 1 and fake.calls[0]["iters"] == 7
 
 
 def test_fixed_restarts_keep_the_best(monkeypatch):
     fake = _ScriptedLloyd([10, 12, 8, 9])
-    monkeypatch.setattr(core, "_lloyd", fake)
+    monkeypatch.setattr(clustering, "_lloyd", fake)
     _, _, inertia = kmeans(np.zeros((20, 3)), 2, restarts=4)
     assert inertia == 8 and len(fake.calls) == 4
 

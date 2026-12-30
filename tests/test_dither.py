@@ -44,11 +44,11 @@ def test_dithering_is_deterministic_and_none_is_plain_posterise(method):
 @pytest.mark.parametrize("method", ["bayer", "blue-noise"])
 def test_ordered_dithering_lines_up_across_bands(method, monkeypatch):
     # Big pictures are dithered in bands of rows; the threshold map must continue across them seamlessly.
-    import palette_thief.core as core
+    import palette_thief.core.recolour as recolour
 
     img = SCENES["sunset"]()[::2, ::2]
     whole = posterise(img, PAL, dither=method)
-    monkeypatch.setattr(core, "_CHUNK", 4 * img.shape[1] * 7)   # bands of 7 rows
+    monkeypatch.setattr(recolour, "_CHUNK", 4 * img.shape[1] * 7)   # bands of 7 rows
     np.testing.assert_array_equal(posterise(img, PAL, dither=method), whole)
 
 

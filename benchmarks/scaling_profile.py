@@ -54,6 +54,7 @@ from palette_thief.core import (
     _shrink,
     _stretch_columns,
     _stretch_rows,
+    recolour,
     rgb_to_lab,
 )
 
@@ -258,7 +259,7 @@ def section_profile(img, cols, shares) -> list[dict]:
 
 def section_stages(img, plan) -> dict:
     timer = Stages()
-    orig = core._from_lab
+    orig = recolour._from_lab
     outside = [0]
 
     def staged(lab, gamut):
@@ -268,14 +269,14 @@ def section_stages(img, plan) -> dict:
 
     apply_variant(plan, img)   # warm up
     gc.collect()
-    core._from_lab = staged
+    recolour._from_lab = staged
     try:
         globals()["_from_lab"] = staged
         t0 = time.perf_counter()
         apply_variant(plan, img, timer=timer)
         total = time.perf_counter() - t0
     finally:
-        core._from_lab = orig
+        recolour._from_lab = orig
         globals()["_from_lab"] = orig
     return {"total_s": total, "stages_s": timer.seconds, "calls": timer.calls,
             "out_of_gamut_share": outside[0] / (img.shape[0] * img.shape[1])}
@@ -338,8 +339,22 @@ PATCHES["all three"] = {k: v for p in PATCHES.values() for k, v in p.items()}
 def section_patches(source: str, runs: int) -> dict:
     """The library itself with pieces of core swapped for this file's versions: what each saves on whole calls,
     including small animation frames (where the guided filter and the blend are most of the work) and k=48."""
-    import palette_thief.core as c
+    from palette_thief.core import (
+        bands,
+        clustering,
+        colourspace,
+        difference,
+        filtering,
+        matching,
+        recolour,
+        regions,
+        sampling,
+        transport,
+        validation,
+    )
 
+    # Each piece is swapped in every module that uses it (and in palette_thief.core, which only gathers the names).
+    mods = [core, bands, clustering, colourspace, difference, filtering, matching, recolour, regions, sampling, transport, validation]
     src = scaling.picture(source, 360, 640, seed=7)[::-1, ::-1].copy()
     pals = {k: pt.palette(src, k) for k in (6, 48)}
     work = {}
@@ -350,7 +365,7 @@ def section_patches(source: str, runs: int) -> dict:
     img = scaling.picture(source, *scaling.SIZES["1080p"])
     work["transfer k=48 1080p"] = lambda: pt.transfer(img, pals[48][0], source_shares=pals[48][1])
     work["transfer k=48 smooth=False 1080p"] = lambda: pt.transfer(img, pals[48][0], source_shares=pals[48][1], smooth=False)
-    originals = {name: getattr(c, name) for p in PATCHES.values() for name in p}
+    originals = {(m, name): getattr(m, name) for p in PATCHES.values() for name in p for m in mods if hasattr(m, name)}
     variants = ["library", *PATCHES]
     out: dict = {}
     for wname, fn in work.items():
@@ -360,7 +375,9 @@ def section_patches(source: str, runs: int) -> dict:
         for r in range(reps):
             for v in (variants if r % 2 == 0 else variants[::-1]):
                 for name, f in PATCHES.get(v, {}).items():
-                    setattr(c, name, f)
+                    for m in mods:
+                        if hasattr(m, name):
+                            setattr(m, name, f)
                 try:
                     if r == 0:
                         fn()
@@ -369,8 +386,8 @@ def section_patches(source: str, runs: int) -> dict:
                     fn()
                     times[v].append(time.perf_counter() - t0)
                 finally:
-                    for name, f in originals.items():
-                        setattr(c, name, f)
+                    for (m, name), f in originals.items():
+                        setattr(m, name, f)
         base = statistics.median(times["library"])
         out[wname] = {v: {"median_s": statistics.median(times[v]), "min_s": min(times[v]), "max_s": max(times[v]),
                           "speedup": base / statistics.median(times[v]), "traced_mib": peaks[v]} for v in variants}
