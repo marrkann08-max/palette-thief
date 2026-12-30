@@ -68,9 +68,13 @@ def _one_line(name: str) -> str:
     return re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+", " ", str(name)).strip()
 
 
+# Characters XML 1.0 does not allow: most control characters, lone surrogates, U+FFFE and U+FFFF.
+_NOT_XML = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+
+
 def _xml_text(name: str) -> str:
-    """The name escaped for XML text, without the control characters XML 1.0 does not allow."""
-    return escape(re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(name)))
+    """The name escaped for XML text, without the characters XML 1.0 does not allow."""
+    return escape(_NOT_XML.sub("", str(name)))
 
 
 def _hex(colours, shares, name):
@@ -117,6 +121,10 @@ def _gpl(colours, shares, name):
 
 
 def _svg(colours, shares, name, width=600, height=120):
+    # Bars are widths of the strip, so shares that don't add to 1 are scaled to (equal widths if all are 0).
+    shares = np.asarray(shares, dtype=float)
+    top = shares.max()
+    shares = shares / top / (shares / top).sum() if top > 0 else np.full(len(shares), 1 / len(shares))
     rects, x = [], 0.0
     for c, s in zip(colours, shares):
         w = width * float(s)

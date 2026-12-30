@@ -60,3 +60,18 @@ test("ASE names are UTF-16 code units, so emoji and other scripts survive", () =
   };
   for (const name of ["🎨", "palette 🎨 日本語", "Ünïcödé", "𝒜𝒷𝒸"]) assert.equal(nameOf(P.toAse([[1, 0, 0]], name)), name);
 });
+
+test("SVG bars fill the strip whatever the shares add to", () => {
+  const widths = (svg) => [...svg.matchAll(/width="([\d.]+)" height="120" fill/g)].map((m) => Number(m[1]));
+  const cs = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (const sh of [[2, 2, 4], [0.1, 0.1, 0.2], [0.25, 0.25, 0.5]])
+    assert.deepEqual(widths(P.exportPalette(cs, sh, "svg")), [150, 150, 300]);
+  assert.deepEqual(widths(P.exportPalette(cs, [0, 0, 0], "svg")), [200, 200, 200]);
+});
+
+test("SVG names drop the characters XML does not allow, as in Python", () => {
+  const title = (name) => P.exportPalette([[1, 0, 0]], null, "svg", name).match(/<title>(.*)<\/title>/s)[1];
+  for (const bad of ["a\ufffeb", "a\uffffb", "a\ud800b", "a\udc00b", "a\x01\x0b\x1fb"]) assert.equal(title(bad), "ab");
+  assert.equal(title("a🎨b"), "a🎨b");
+  assert.equal(title("a<&>b"), "a&lt;&amp;&gt;b");
+});

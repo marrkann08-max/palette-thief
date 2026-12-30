@@ -2,7 +2,7 @@
 // version is used as soon as it is published, with the cached copy as the fallback offline. Pictures and icons are
 // served from the cache. VERSION is a hash of the files below (js/sw-version.mjs writes it; CI checks it), so every
 // release gets a fresh cache and the old one of this app, and only this app, is deleted.
-const VERSION = "1bfefb1df3892444";
+const VERSION = "e7a65fd9728f8d0f";
 const PREFIX = "palette-thief-";
 const CACHE = PREFIX + VERSION;
 const SHELL = ["./", "index.html", "app.js", "pool.js", "history.js", "settings.js", "worker.js",

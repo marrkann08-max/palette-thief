@@ -36,6 +36,9 @@ export const FORMATS = {
   gpl: (cs, sh, name) => ["GIMP Palette", `Name: ${oneLine(name)}`, "Columns: 0", "#",
     ...cs.map((c) => c.map((v) => String(to255(v)).padStart(3)).join(" ") + "\t" + toHex(c))].join("\n") + "\n",
   svg: (cs, sh, name, width = 600, height = 120) => {
+    // As export._svg: shares that don't add to 1 are scaled (equal widths if all are 0).
+    const top = Math.max(...sh), total = sh.reduce((s, v) => s + v / top, 0);
+    sh = top > 0 ? sh.map((v) => v / top / total) : sh.map(() => 1 / sh.length);
     let x = 0;
     const rects = cs.map((c, i) => {
       const w = width * sh[i];
@@ -59,8 +62,11 @@ const scssName = (name) => { const s = slug(name); return /^[0-9]/.test(s) ? "pa
 // eslint-disable-next-line no-control-regex
 const oneLine = (name) => String(name).replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, " ").trim();
 
-// As Python's html.escape: the five characters that can break out of XML text or attributes.
-const escapeXml = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
+// As export._xml_text: the characters XML 1.0 does not allow are dropped (most control characters, lone
+// surrogates, U+FFFE and U+FFFF), then, as Python's html.escape, the five that can break out of XML text or attributes.
+// eslint-disable-next-line no-control-regex
+const NOT_XML = /[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+const escapeXml = (t) => String(t).replace(NOT_XML, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
 
 export function exportPalette(colours, shares, fmt = "hex", name = "palette") {
   if (typeof fmt !== "string" || !Object.hasOwn(FORMATS, fmt)) throw new Error(`unknown format ${String(fmt)}; one of ${Object.keys(FORMATS).join(", ")}`);
