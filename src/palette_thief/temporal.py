@@ -37,6 +37,7 @@ from collections.abc import Callable, Iterable
 import numpy as np
 
 from .core import TransferPlan, _check_plan_options, _plan_from_sample, _thumbnail, plan_transfer, sample_pixels
+from .errors import InvalidImageError, InvalidOptionError
 
 _BINS = 8
 _LO = np.array([0.0, -80.0, -80.0])
@@ -75,9 +76,9 @@ class _CutDetector:
 
     def __init__(self, threshold: float | None = None, min_length: int = 1):
         if threshold is not None and not 0 < threshold <= 1:
-            raise ValueError("threshold must be between 0 and 1 (a chi-square histogram distance), or None to adapt")
+            raise InvalidOptionError("threshold must be between 0 and 1 (a chi-square histogram distance), or None to adapt")
         if min_length < 1:
-            raise ValueError("min_length must be at least 1 frame")
+            raise InvalidOptionError("min_length must be at least 1 frame")
         self.threshold, self.min_length = threshold, min_length
         self.prev: np.ndarray | None = None
         self.history: list[float] = []
@@ -184,7 +185,7 @@ def plan_scenes(frames: Iterable, source_colours, source_shares=None, threshold:
             scene = _SceneSample(i, opts["seed"], bool(opts["spatial"]))
         scene.add(i, frame)
     if scene is None:
-        raise ValueError("expected at least one picture")
+        raise InvalidImageError("expected at least one picture")
     finish(scene)
     return plans
 
@@ -225,7 +226,7 @@ def temporal_flicker(before: Iterable, after: Iterable, cuts: Iterable[int] = ()
     video temporal consistency"). Both arguments can be one-pass iterators.
     """
     if not still > 0:
-        raise ValueError("still must be a positive CIELAB distance")
+        raise InvalidOptionError("still must be a positive CIELAB distance")
     cut_set = set(cuts)
     scores = []
     prev_x = prev_y = None
@@ -233,7 +234,7 @@ def temporal_flicker(before: Iterable, after: Iterable, cuts: Iterable[int] = ()
         tx, ty = _thumbnail(x), _thumbnail(y)
         if prev_x is not None and prev_y is not None and t not in cut_set:
             if tx[0].shape != prev_x[0].shape or ty[0].shape != tx[0].shape:
-                raise ValueError("temporal_flicker needs frames of one size, before and after")
+                raise InvalidImageError("temporal_flicker needs frames of one size, before and after")
             ok = prev_x[1] & tx[1] & prev_y[1] & ty[1]
             moved_x = np.linalg.norm(tx[0].astype(float) - prev_x[0], axis=-1)
             calm = ok & (moved_x < still)

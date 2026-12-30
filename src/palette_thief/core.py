@@ -13,6 +13,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .errors import InvalidImageError, InvalidOptionError, InvalidPaletteError
+
 __all__ = [
     "rgb_to_lab",
     "lab_to_rgb",
@@ -118,7 +120,7 @@ def lab_to_rgb(lab: np.ndarray, gamut: str = "clip") -> np.ndarray:
     reduces only colourfulness until the colour fits (CSS Color 4's gamut mapping, in OKLCh).
     """
     if gamut not in ("clip", "map"):
-        raise ValueError("gamut must be 'clip' or 'map'")
+        raise InvalidOptionError("gamut must be 'clip' or 'map'")
     lab = _float(lab)
     lin = _lab_to_linear(lab)
     if gamut == "map":
@@ -273,13 +275,13 @@ def kmeans(x: np.ndarray, k: int, iters: int = 30, seed: int = 0, init: str = "+
     """
     x = np.asarray(x, dtype=float)
     if k < 1:
-        raise ValueError("k must be at least 1")
+        raise InvalidOptionError("k must be at least 1")
     if k > len(x):
-        raise ValueError(f"k={k} is more than the {len(x)} points to cluster")
+        raise InvalidOptionError(f"k={k} is more than the {len(x)} points to cluster")
     if init not in ("++", "random"):
-        raise ValueError("init must be '++' or 'random'")
+        raise InvalidOptionError("init must be '++' or 'random'")
     if restarts != "auto" and (isinstance(restarts, str) or int(restarts) < 1):
-        raise ValueError("restarts must be a positive number or 'auto'")
+        raise InvalidOptionError("restarts must be a positive number or 'auto'")
     best = _lloyd(x, k, iters, np.random.default_rng(seed), init)
     if restarts == "auto":
         quiet = 0
@@ -313,11 +315,11 @@ def _as_image(img) -> tuple[np.ndarray, np.ndarray | None]:
     lo_ok, hi_ok = _RANGE if isinstance(img, WideImage) else (0.0, 1.0)
     arr = np.asarray(img)
     if arr.size == 0:
-        raise ValueError("the image is empty")
+        raise InvalidImageError("the image is empty")
     if arr.ndim == 2:
         arr = arr[..., None]
     if arr.ndim != 3 or arr.shape[-1] not in (1, 2, 3, 4):
-        raise ValueError(f"expected an image of shape (height, width), (height, width, 3) or (height, width, 4), got {arr.shape}")
+        raise InvalidImageError(f"expected an image of shape (height, width), (height, width, 3) or (height, width, 4), got {arr.shape}")
     if arr.dtype == bool:
         arr = arr.astype(float)
     elif np.issubdtype(arr.dtype, np.integer):
@@ -326,9 +328,9 @@ def _as_image(img) -> tuple[np.ndarray, np.ndarray | None]:
         arr = arr.astype(float, copy=False)   # float64 input is used as it is, not copied
         lo, hi = arr.min(), arr.max()
         if not (np.isfinite(lo) and np.isfinite(hi)):
-            raise ValueError("the image contains NaN or infinite values")
+            raise InvalidImageError("the image contains NaN or infinite values")
         if lo < lo_ok - 1e-6 or hi > hi_ok + 1e-6:
-            raise ValueError("float images must have values in [0, 1]; pass 0-255 images as uint8 "
+            raise InvalidImageError("float images must have values in [0, 1]; pass 0-255 images as uint8 "
                              "(or a picture with colours beyond sRGB as a WideImage)")
         if lo < lo_ok or hi > hi_ok:
             arr = np.clip(arr, lo_ok, hi_ok)
@@ -360,7 +362,7 @@ def sample_pixels(img: np.ndarray, n: int = 6000, seed: int = 0) -> np.ndarray:
     if alpha is not None:
         px = px[alpha.reshape(-1) >= 0.5]
         if len(px) == 0:
-            raise ValueError("the image has no opaque pixels to take colours from")
+            raise InvalidImageError("the image has no opaque pixels to take colours from")
     rng = np.random.default_rng(seed)
     return px[rng.choice(len(px), min(n, len(px)), replace=False)]
 
@@ -396,7 +398,7 @@ def choose_k(img, k_max: int = _AUTO_K_MAX, distinct: float = _AUTO_DISTINCT, mi
     (benchmarks/auto_k.py).
     """
     if k_max < 1 or distinct < 0 or not 0 <= min_share < 1:
-        raise ValueError("need k_max >= 1, distinct >= 0 and 0 <= min_share < 1")
+        raise InvalidOptionError("need k_max >= 1, distinct >= 0 and 0 <= min_share < 1")
     px = _pooled_sample(img, sample, seed)
     means, counts = _distinct(px)
     if len(counts) <= k_max:
@@ -476,17 +478,17 @@ def palette(img, k: int | str = 6, space: str = "lab", seed: int = 0, sample: in
     brought into it keeping their lightness and hue (CSS Color 4's mapping).
     """
     if space not in _SPACES:
-        raise ValueError(f"space must be one of {', '.join(_SPACES)}")
+        raise InvalidOptionError(f"space must be one of {', '.join(_SPACES)}")
     if gamut not in ("srgb", "p3"):
-        raise ValueError("gamut must be 'srgb' or 'p3'")
+        raise InvalidOptionError("gamut must be 'srgb' or 'p3'")
     if k == "auto":
         k = choose_k(img, seed=seed, sample=sample)
     if not isinstance(k, (int, np.integer)) or isinstance(k, bool):
-        raise ValueError("k must be a whole number or 'auto'")
+        raise InvalidOptionError("k must be a whole number or 'auto'")
     if k < 1:
-        raise ValueError("k must be at least 1")
+        raise InvalidOptionError("k must be at least 1")
     if not 0 <= vivid <= 1:
-        raise ValueError("vivid must be between 0 (colours by area) and 1 (favour colourful pixels)")
+        raise InvalidOptionError("vivid must be between 0 (colours by area) and 1 (favour colourful pixels)")
     px = _pooled_sample(img, sample if vivid == 0 else 10 * sample, seed)
     means, counts = _distinct(px)
     if len(counts) <= k:
@@ -530,7 +532,7 @@ def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None) -
         from . import dither as _dither
 
         if dither not in _dither.METHODS:
-            raise ValueError(f"dither must be None or one of {', '.join(_dither.METHODS)}")
+            raise InvalidOptionError(f"dither must be None or one of {', '.join(_dither.METHODS)}")
         pal = rgb_to_lab(colours)
         h, w = rgb.shape[:2]
         if dither == "floyd-steinberg":
@@ -560,9 +562,9 @@ def _check_colours(colours) -> np.ndarray:
     lo, hi = _RANGE if isinstance(colours, WideImage) else (0.0, 1.0)
     colours = np.asarray(colours, dtype=float)
     if colours.ndim != 2 or colours.shape[1] != 3 or len(colours) == 0:
-        raise ValueError(f"expected palette colours of shape (n, 3), got {colours.shape}")
+        raise InvalidPaletteError(f"expected palette colours of shape (n, 3), got {colours.shape}")
     if not np.isfinite(colours).all() or colours.min() < lo or colours.max() > hi:
-        raise ValueError("palette colours must be RGB floats in [0, 1] (or a WideImage, from palette(..., gamut='p3'))")
+        raise InvalidPaletteError("palette colours must be RGB floats in [0, 1] (or a WideImage, from palette(..., gamut='p3'))")
     return colours
 
 
@@ -845,20 +847,20 @@ def transport_plan(a: np.ndarray, b: np.ndarray, cost: np.ndarray, method: str =
     through the dummy-point reduction of Chapel et al. 2020, see ``_partial``). ``mass=1`` is the exact plan.
     """
     if method not in _SOLVERS:
-        raise ValueError(f"method must be one of {', '.join(_SOLVERS)}")
+        raise InvalidOptionError(f"method must be one of {', '.join(_SOLVERS)}")
     if not reg > 0:
-        raise ValueError("reg must be greater than 0")
+        raise InvalidOptionError("reg must be greater than 0")
     if not reg_m > 0:
-        raise ValueError("reg_m must be greater than 0")
+        raise InvalidOptionError("reg_m must be greater than 0")
     if not 0 < mass <= 1:
-        raise ValueError("mass must be in (0, 1]: the fraction of the total to move")
+        raise InvalidOptionError("mass must be in (0, 1]: the fraction of the total to move")
     a = np.maximum(np.asarray(a, dtype=float).reshape(-1), 0)
     b = np.maximum(np.asarray(b, dtype=float).reshape(-1), 0)
     cost = np.asarray(cost, dtype=float)
     if a.sum() <= 0 or b.sum() <= 0 or cost.shape != (len(a), len(b)):
-        raise ValueError("transport_plan needs two non-empty sets of masses and a cost of shape (len(a), len(b))")
+        raise InvalidPaletteError("transport_plan needs two non-empty sets of masses and a cost of shape (len(a), len(b))")
     if not (np.isfinite(a).all() and np.isfinite(b).all() and np.isfinite(cost).all()):
-        raise ValueError("transport_plan needs finite masses and costs (found NaN or infinity)")
+        raise InvalidPaletteError("transport_plan needs finite masses and costs (found NaN or infinity)")
     a, b = a / a.sum(), b / b.sum()
     if method == "sinkhorn":
         return _sinkhorn(a, b, cost, reg)
@@ -989,14 +991,14 @@ class TransferPlan:
         For a spatial plan, ``xy`` is each pixel's place (``_positions``), and nearness counts place too."""
         if self.spatial:
             if xy is None:
-                raise ValueError("a spatial plan needs each pixel's position")
+                raise InvalidOptionError("a spatial plan needs each pixel's position")
             lab = np.concatenate([lab, xy * self.spatial], -1)
         return _blended_shift(lab, self.centres, self.shifts)
 
     def apply(self, img: np.ndarray, smooth: bool = True, gamut: str = "map", mask: np.ndarray | None = None) -> np.ndarray:
         """Repaint ``img`` with this plan; see ``transfer`` for ``smooth``, ``gamut`` and ``mask``."""
         if gamut not in _TRANSFER_GAMUTS:
-            raise ValueError("gamut must be 'map', 'clip' or 'p3'")
+            raise InvalidOptionError("gamut must be 'map', 'clip' or 'p3'")
         target, alpha = _as_image(img)
         h, w = target.shape[:2]
         m = None if mask is None else _check_mask(mask, h, w)
@@ -1050,9 +1052,9 @@ def _keep_unmasked(out: np.ndarray, target: np.ndarray, m: np.ndarray | None) ->
 def _check_mask(mask, h: int, w: int) -> np.ndarray:
     m = np.asarray(mask, dtype=np.float32)
     if m.shape != (h, w):
-        raise ValueError(f"mask must have the picture's height and width, {(h, w)}, got {m.shape}")
+        raise InvalidOptionError(f"mask must have the picture's height and width, {(h, w)}, got {m.shape}")
     if not np.isfinite(m).all() or m.min() < 0 or m.max() > 1:
-        raise ValueError("mask values must be between 0 (leave as it is) and 1 (repaint fully)")
+        raise InvalidOptionError("mask values must be between 0 (leave as it is) and 1 (repaint fully)")
     return m
 
 
@@ -1069,7 +1071,7 @@ def _pooled_sample(images, n: int, seed: int, count: int | None = None, thumbs: 
         images = list(images)
         count = len(images)
     if count < 1:
-        raise ValueError("expected at least one picture")
+        raise InvalidImageError("expected at least one picture")
     each = max(1, -(-n // count))
     rng = np.random.default_rng(seed)
     parts = []
@@ -1081,7 +1083,7 @@ def _pooled_sample(images, n: int, seed: int, count: int | None = None, thumbs: 
         if thumbs is not None:
             thumbs.append(_thumbnail(img))
     if not parts:
-        raise ValueError("expected at least one picture")
+        raise InvalidImageError("expected at least one picture")
     return np.concatenate(parts)
 
 
@@ -1199,28 +1201,28 @@ def plan_transfer(target, source_colours: np.ndarray, k: int | None = None, seed
 
 def _check_plan_options(strength: float, match: str, lightness: float, spatial: float, strictness: float, fraction: float):
     if not 0 <= strength <= 1:
-        raise ValueError("strength must be between 0 (unchanged) and 1 (full transfer)")
+        raise InvalidOptionError("strength must be between 0 (unchanged) and 1 (full transfer)")
     if match not in _MATCHES:
-        raise ValueError(f"match must be one of {', '.join(_MATCHES)}")
+        raise InvalidOptionError(f"match must be one of {', '.join(_MATCHES)}")
     if not 0 <= lightness <= 1:
-        raise ValueError("lightness must be between 0 (keep the target's) and 1 (follow the palette's)")
+        raise InvalidOptionError("lightness must be between 0 (keep the target's) and 1 (follow the palette's)")
     if not 0 <= spatial <= 2:
-        raise ValueError("spatial must be between 0 (colour only) and 2")
+        raise InvalidOptionError("spatial must be between 0 (colour only) and 2")
     if not (np.isfinite(strictness) and strictness > 0):
-        raise ValueError("strictness must be a positive number")
+        raise InvalidOptionError("strictness must be a positive number")
     if not 0 < fraction <= 1:
-        raise ValueError("fraction must be in (0, 1]: the share of the picture that moves")
+        raise InvalidOptionError("fraction must be in (0, 1]: the share of the picture that moves")
 
 
 def _masked(target, mask) -> np.ndarray:
     """``target`` with the pixels where ``mask`` is below 0.5 made transparent, so sampling skips them."""
     if not isinstance(target, np.ndarray) or target.ndim not in (2, 3):
-        raise ValueError("a mask plans from one picture, not a sequence of them")
+        raise InvalidOptionError("a mask plans from one picture, not a sequence of them")
     rgb, alpha = _as_image(target)
     m = _check_mask(mask, *rgb.shape[:2]) >= 0.5
     keep = m if alpha is None else m & (alpha >= 0.5)
     if not keep.any():
-        raise ValueError("the mask selects no (opaque) pixels to plan from: it is below 0.5 everywhere")
+        raise InvalidOptionError("the mask selects no (opaque) pixels to plan from: it is below 0.5 everywhere")
     out = np.concatenate([np.asarray(rgb), keep[..., None].astype(rgb.dtype)], -1)
     from .wide import WideImage
 
@@ -1234,13 +1236,13 @@ def _plan_from_sample(sample: np.ndarray, thumbs: list | None, source_colours, k
     source_colours = _check_colours(source_colours)
     k = k or len(source_colours)
     if k != len(source_colours):
-        raise ValueError("k must match the number of source colours")
+        raise InvalidOptionError("k must match the number of source colours")
     if source_shares is None:
         shares = np.full(k, 1 / k)
     else:
         shares = np.asarray(source_shares, dtype=float).reshape(-1)
         if len(shares) != k or not np.all(np.isfinite(shares)) or shares.min() < 0 or shares.sum() <= 0:
-            raise ValueError("source_shares must be one non-negative number per source colour, not all zero")
+            raise InvalidPaletteError("source_shares must be one non-negative number per source colour, not all zero")
         shares = shares / shares.sum()
     # A target with fewer distinct colours than the palette gets fewer clusters.
     kt = min(k, len(_distinct(sample)[1]))
@@ -1354,11 +1356,11 @@ def transfer(target: np.ndarray, source_colours: np.ndarray, k: int | None = Non
     with a Display P3 profile.
     """
     if gamut not in _TRANSFER_GAMUTS:
-        raise ValueError("gamut must be 'map', 'clip' or 'p3'")
+        raise InvalidOptionError("gamut must be 'map', 'clip' or 'p3'")
     if plan_on not in ("picture", "mask"):
-        raise ValueError("plan_on must be 'picture' or 'mask'")
+        raise InvalidOptionError("plan_on must be 'picture' or 'mask'")
     if plan_on == "mask" and mask is None:
-        raise ValueError("plan_on='mask' needs a mask")
+        raise InvalidOptionError("plan_on='mask' needs a mask")
     plan = plan_transfer(target, source_colours, k=k, seed=seed, strength=strength, source_shares=source_shares,
                          match=match, lightness=lightness, spatial=spatial, mask=mask if plan_on == "mask" else None,
                          strictness=strictness, fraction=fraction)
@@ -1394,7 +1396,7 @@ def colour_mask(img: np.ndarray, colour, tolerance: float = 15.0, softness: floa
     no hard edge. Returns floats of the picture's height and width.
     """
     if tolerance < 0 or softness < 0:
-        raise ValueError("tolerance and softness must not be negative")
+        raise InvalidOptionError("tolerance and softness must not be negative")
     rgb, _ = _as_image(img)
     target = rgb_to_lab(_check_colours(np.reshape(colour, (1, 3))))[0].astype(np.float32)
     h, w = rgb.shape[:2]
@@ -1452,7 +1454,7 @@ def delta_e(a: np.ndarray, b: np.ndarray, formula: str = "cie76") -> float:
     ``"ciede2000"`` (closer to human judgement, about ten times slower).
     """
     if formula not in ("cie76", "ciede2000"):
-        raise ValueError("formula must be 'cie76' or 'ciede2000'")
+        raise InvalidOptionError("formula must be 'cie76' or 'ciede2000'")
     la, lb = rgb_to_lab(a), rgb_to_lab(b)
     if formula == "cie76":
         return float(np.linalg.norm(la - lb, axis=-1).mean())

@@ -8,6 +8,8 @@ from html import escape
 
 import numpy as np
 
+from .errors import InvalidPaletteError, UnsupportedFormatError
+
 
 def _fit_srgb(colours) -> np.ndarray:
     """Colours (..., 3) as they are; a wide palette's colours beyond sRGB gamut-mapped into it (keeping
@@ -153,7 +155,7 @@ def to_ase(colours, name: str = "palette") -> bytes:
 def export(colours, shares=None, fmt: str = "hex", name: str = "palette") -> str:
     """Render a palette as text in ``fmt`` (one of :data:`FORMATS`). For Adobe's binary ASE, see ``to_ase``."""
     if fmt not in FORMATS:
-        raise ValueError(f"unknown format {fmt!r}; choose from {', '.join(FORMATS)}")
+        raise UnsupportedFormatError(f"unknown format {fmt!r}; choose from {', '.join(FORMATS)}")
     colours, shares = _check(colours, shares)
     return FORMATS[fmt](colours, shares, name)
 
@@ -170,7 +172,7 @@ def _check(colours, shares=None):
         return colours, np.full(len(colours), 1 / len(colours))
     shares = np.asarray(shares, dtype=float).reshape(-1)
     if len(shares) != len(colours):
-        raise ValueError(f"expected one share per colour: {len(colours)} colours but {len(shares)} shares")
+        raise InvalidPaletteError(f"expected one share per colour: {len(colours)} colours but {len(shares)} shares")
     if not np.all(np.isfinite(shares)) or shares.min() < 0:
-        raise ValueError("shares must be finite and not negative")
+        raise InvalidPaletteError("shares must be finite and not negative")
     return colours, shares
