@@ -1,5 +1,31 @@
 {
  "python": {
+  "CvdPair": {
+   "type": "class",
+   "init": [
+    {
+     "name": "i",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "j",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "normal",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "simulated",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ],
+   "methods": {}
+  },
   "FORMATS": {
    "type": "value"
   },
@@ -308,6 +334,11 @@
    "init": [],
    "methods": {}
   },
+  "PaletteThiefWarning": {
+   "type": "class",
+   "init": [],
+   "methods": {}
+  },
   "PlanFile": {
    "type": "class",
    "init": [
@@ -439,6 +470,11 @@
    "methods": {}
   },
   "PluginError": {
+   "type": "class",
+   "init": [],
+   "methods": {}
+  },
+  "StrictModeError": {
    "type": "class",
    "init": [],
    "methods": {}
@@ -665,6 +701,16 @@
     }
    ]
   },
+  "chromaticity": {
+   "type": "function",
+   "params": [
+    {
+     "name": "rgb",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
   "ciede2000": {
    "type": "function",
    "params": [
@@ -677,6 +723,28 @@
      "name": "lab2",
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": null
+    }
+   ]
+  },
+  "colour_difference": {
+   "type": "function",
+   "params": [
+    {
+     "name": "lab1",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "lab2",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "formula",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'ciede2000'"
+     }
     }
    ]
   },
@@ -731,6 +799,56 @@
      "name": "colours",
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": null
+    }
+   ]
+  },
+  "cvd_confusions": {
+   "type": "function",
+   "params": [
+    {
+     "name": "colours",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "kinds",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "('protan', 'deutan', 'tritan')"
+     }
+    },
+    {
+     "name": "severity",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1.0"
+     }
+    },
+    {
+     "name": "threshold",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "10.0"
+     }
+    }
+   ]
+  },
+  "cvd_matrix": {
+   "type": "function",
+   "params": [
+    {
+     "name": "kind",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'deutan'"
+     }
+    },
+    {
+     "name": "severity",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1.0"
+     }
     }
    ]
   },
@@ -827,6 +945,75 @@
     }
    ]
   },
+  "gamut_clipping": {
+   "type": "function",
+   "params": [
+    {
+     "name": "lab",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "gamut",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'srgb'"
+     }
+    },
+    {
+     "name": "tol",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1e-06"
+     }
+    }
+   ]
+  },
+  "gamut_svg": {
+   "type": "function",
+   "params": [
+    {
+     "name": "colours",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "shares",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "image",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "samples",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1500"
+     }
+    },
+    {
+     "name": "seed",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0"
+     }
+    },
+    {
+     "name": "size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "560"
+     }
+    }
+   ]
+  },
   "guided_filter": {
    "type": "function",
    "params": [
@@ -859,6 +1046,51 @@
      "name": "colour",
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": null
+    }
+   ]
+  },
+  "hue_wheel_svg": {
+   "type": "function",
+   "params": [
+    {
+     "name": "colours",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "shares",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "image",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "samples",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1500"
+     }
+    },
+    {
+     "name": "seed",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0"
+     }
+    },
+    {
+     "name": "size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "480"
+     }
     }
    ]
   },
@@ -929,6 +1161,16 @@
     }
    ]
   },
+  "lab_to_cam16_ucs": {
+   "type": "function",
+   "params": [
+    {
+     "name": "lab",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    }
+   ]
+  },
   "lab_to_rgb": {
    "type": "function",
    "params": [
@@ -995,6 +1237,41 @@
     {
      "name": "wide",
      "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "False"
+     }
+    },
+    {
+     "name": "adaptation",
+     "kind": "KEYWORD_ONLY",
+     "default": {
+      "value": "'bradford'"
+     }
+    },
+    {
+     "name": "tone_map",
+     "kind": "KEYWORD_ONLY",
+     "default": {
+      "value": "'reinhard'"
+     }
+    },
+    {
+     "name": "exposure",
+     "kind": "KEYWORD_ONLY",
+     "default": {
+      "value": "0.0"
+     }
+    },
+    {
+     "name": "white",
+     "kind": "KEYWORD_ONLY",
+     "default": {
+      "value": "None"
+     }
+    },
+    {
+     "name": "strict",
+     "kind": "KEYWORD_ONLY",
      "default": {
       "value": "False"
      }
@@ -1076,6 +1353,28 @@
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": {
       "value": "'kmeans'"
+     }
+    }
+   ]
+  },
+  "picture_difference": {
+   "type": "function",
+   "params": [
+    {
+     "name": "a",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "b",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "formula",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'ciede2000'"
      }
     }
    ]
@@ -1269,6 +1568,28 @@
     }
    ]
   },
+  "quantisation_error": {
+   "type": "function",
+   "params": [
+    {
+     "name": "img",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "colours",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "formula",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'ciede2000'"
+     }
+    }
+   ]
+  },
   "readable": {
    "type": "function",
    "params": [
@@ -1421,6 +1742,66 @@
      "kind": "POSITIONAL_OR_KEYWORD",
      "default": {
       "value": "1"
+     }
+    }
+   ]
+  },
+  "simulate_cvd": {
+   "type": "function",
+   "params": [
+    {
+     "name": "img",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "kind",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "'deutan'"
+     }
+    },
+    {
+     "name": "severity",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "1.0"
+     }
+    }
+   ]
+  },
+  "sliced_wasserstein": {
+   "type": "function",
+   "params": [
+    {
+     "name": "a",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "b",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null
+    },
+    {
+     "name": "projections",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "64"
+     }
+    },
+    {
+     "name": "sample",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "20000"
+     }
+    },
+    {
+     "name": "seed",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "0"
      }
     }
    ]
@@ -1799,6 +2180,25 @@
     "image"
    ]
   },
+  "cvd": {
+   "options": [
+    "--check",
+    "--colors",
+    "--colours",
+    "--force",
+    "--help",
+    "--max-size",
+    "--output",
+    "--seed",
+    "--severity",
+    "--threshold",
+    "--type",
+    "--vivid"
+   ],
+   "positional": [
+    "image"
+   ]
+  },
   "extract": {
    "options": [
     "--colors",
@@ -1813,6 +2213,23 @@
     "--space",
     "--together",
     "--vivid",
+    "--wide"
+   ],
+   "positional": [
+    "image"
+   ]
+  },
+  "gamut": {
+   "options": [
+    "--colors",
+    "--colours",
+    "--force",
+    "--help",
+    "--output",
+    "--samples",
+    "--seed",
+    "--vivid",
+    "--wheel",
     "--wide"
    ],
    "positional": [
@@ -2214,6 +2631,16 @@
      "default": {
       "value": "0"
      },
+     "options": null
+    }
+   ]
+  },
+  "round8": {
+   "type": "function",
+   "params": [
+    {
+     "name": "c",
+     "default": null,
      "options": null
     }
    ]

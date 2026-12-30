@@ -190,3 +190,121 @@ def test_partial_transport_matches_pot():
             # Optimal partial plans need not be unique (ties in the integer costs), but the optimal cost is.
             assert (mine * cost).sum() == pytest.approx((want * cost).sum(), abs=1e-9)
             assert mine.sum() == pytest.approx(mass, abs=1e-12)
+
+
+# ---------- colour-vision deficiency ----------
+
+_MACHADO_NAMES = {"protan": "Protanomaly", "deutan": "Deuteranomaly", "tritan": "Tritanomaly"}
+
+
+def test_cvd_matrices_match_colour_science():
+    colour = _colour()
+    from palette_thief.vision import cvd_matrix
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")   # colour-science warns that its tritanomaly model is an approximation
+        for kind, name in _MACHADO_NAMES.items():
+            for severity in np.round(np.arange(0, 1.01, 0.1), 1):
+                # The published severities: the same tabulated matrices (Machado et al. 2009), exactly.
+                np.testing.assert_allclose(cvd_matrix(kind, severity), colour.blindness.matrix_cvd_Machado2009(name, severity),
+                                           atol=1e-12)
+            for lo in np.round(np.arange(0, 0.91, 0.1), 1):
+                # Between them, linear interpolation of the two neighbours. colour-science's own matrix_cvd_Machado2009
+                # picks the segment above the severity (np.searchsorted gives the first sample >= it) and extrapolates
+                # it backwards, which differs by up to 0.02 mid-segment, so the neighbours are taken from it instead.
+                a = colour.blindness.matrix_cvd_Machado2009(name, lo)
+                b = colour.blindness.matrix_cvd_Machado2009(name, round(lo + 0.1, 1))
+                for t in (0.25, 0.5, 0.8):
+                    np.testing.assert_allclose(cvd_matrix(kind, lo + 0.1 * t), a + t * (b - a), atol=1e-12)
+
+
+def test_cvd_simulation_matches_colour_science():
+    colour = _colour()
+    from palette_thief import simulate_cvd
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for kind, name in _MACHADO_NAMES.items():
+            m = colour.blindness.matrix_cvd_Machado2009(name, 1.0)
+            lin = colour.cctf_decoding(RGB, function="sRGB") @ m.T
+            want = np.clip(colour.cctf_encoding(np.clip(lin, 0, None), function="sRGB"), 0, 1)
+            np.testing.assert_allclose(simulate_cvd(RGB, kind, 1.0), want, atol=1e-12)
+
+
+# ---------- colour differences ----------
+
+LAB_A, LAB_B = rgb_to_lab(RGB), rgb_to_lab(RGB[::-1])
+LAB_B[:300] = LAB_A[:300] + np.random.default_rng(7).normal(0, 0.7, (300, 3))   # small differences too
+
+
+def test_cie94_and_cmc_match_colour_science():
+    colour = _colour()
+    from palette_thief import colour_difference
+
+    d = colour.difference
+    for formula, want in [("cie94", d.delta_E_CIE1994(LAB_A, LAB_B)),
+                          ("cie94-textiles", d.delta_E_CIE1994(LAB_A, LAB_B, textiles=True)),
+                          ("cmc", d.delta_E_CMC(LAB_A, LAB_B, l=2, c=1)),
+                          ("cmc-1:1", d.delta_E_CMC(LAB_A, LAB_B, l=1, c=1)),
+                          ("ciede2000", d.delta_E_CIE2000(LAB_A, LAB_B)),
+                          ("cie76", d.delta_E_CIE1976(LAB_A, LAB_B))]:
+        np.testing.assert_allclose(colour_difference(LAB_A, LAB_B, formula), want, atol=1e-9, err_msg=formula)
+
+
+def test_cam16_ucs_matches_colour_science():
+    colour = _colour()
+    from palette_thief import colour_difference, lab_to_cam16_ucs
+    from palette_thief.core import _M, _WHITE, _lab_to_linear
+
+    # colour-science's default viewing conditions for sRGB (L_A = 64 / pi * 0.2, Y_b = 20, average surround), with
+    # the adopted white given as Palette Thief's sRGB white (colour-science's default is D65 from its chromaticity,
+    # which differs by 2e-4 in XYZ; see test_lab_matches_colour_science).
+    def ucs(lab):
+        return colour.XYZ_to_CAM16UCS(_lab_to_linear(lab) @ _M.T, XYZ_w=_WHITE)
+
+    np.testing.assert_allclose(lab_to_cam16_ucs(LAB_A), ucs(LAB_A), atol=1e-9)
+    want = colour.difference.delta_E_CAM16UCS(ucs(LAB_A), ucs(LAB_B))
+    np.testing.assert_allclose(colour_difference(LAB_A, LAB_B, "cam16-ucs"), want, atol=1e-9)
+    # with colour-science's own default white the space moves by only about 0.01
+    np.testing.assert_allclose(lab_to_cam16_ucs(LAB_A), colour.XYZ_to_CAM16UCS(_lab_to_linear(LAB_A) @ _M.T), atol=0.02)
+
+
+def test_sliced_wasserstein_matches_pot():
+    ot = pytest.importorskip("ot")
+    from palette_thief import sliced_wasserstein
+    from palette_thief.core import sample_pixels
+
+    g = np.random.default_rng(11)
+    a, b = g.random((40, 50, 3)), g.random((30, 20, 3)) ** 2   # different sizes and distributions
+    theta = g.standard_normal((32, 3))
+    theta /= np.linalg.norm(theta, axis=1, keepdims=True)
+    mine = sliced_wasserstein(a, b, projections=theta, sample=10 ** 6)
+    xa, xb = rgb_to_lab(sample_pixels(a, 10 ** 6)), rgb_to_lab(sample_pixels(b, 10 ** 6))
+    want = ot.sliced_wasserstein_distance(xa, xb, projections=theta.T, p=2)
+    assert mine == pytest.approx(float(want), rel=1e-9)
+
+
+# ---------- chromatic adaptation ----------
+
+def test_adaptation_matrices_match_colour_science():
+    colour = _colour()
+    from palette_thief.icc import _D50, _D65, adaptation_matrix
+
+    whites = [(_D50, _D65), (_D65, _D50), (np.array([1.0985, 1.0, 0.35585]), _D65), (np.array([1.0, 1.0, 1.0]), _D50)]   # A, E
+    for ours, theirs in [("bradford", "Bradford"), ("cat02", "CAT02"), ("cat16", "CAT16"), ("von kries", "Von Kries")]:
+        for src, dst in whites:
+            want = colour.adaptation.matrix_chromatic_adaptation_VonKries(src, dst, transform=theirs)
+            np.testing.assert_allclose(adaptation_matrix(src, dst, ours), want, atol=1e-12, err_msg=ours)
+
+
+# ---------- chromaticity diagram ----------
+
+def test_cmfs_table_matches_colour_science():
+    colour = _colour()
+    from palette_thief.gamutplot import CMFS_1931, WAVELENGTHS, spectral_locus
+
+    cmfs = colour.MSDS_CMFS["CIE 1931 2 Degree Standard Observer"]
+    want = np.array([cmfs[float(w)] for w in WAVELENGTHS])
+    # The table is CIE 015's, to its own significant digits (6 at most), so it agrees to within the rounding.
+    np.testing.assert_allclose(CMFS_1931, want, rtol=1e-5, atol=1e-9)
+    np.testing.assert_allclose(spectral_locus(), colour.XYZ_to_xy(want), atol=1e-6)

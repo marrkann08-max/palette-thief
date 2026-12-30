@@ -333,6 +333,61 @@ def _repaint(args, mode: str) -> int:
     return _batch(args.target, one, "pictures")
 
 
+def _severity(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number") from None
+    if not 0 <= value <= 1:
+        raise argparse.ArgumentTypeError("severity must be between 0 and 1")
+    return value
+
+
+def cmd_cvd(args) -> int:
+    """Show a picture as people with a colour-vision deficiency see it, and/or check its palette for colours
+    they would confuse. With --check, the exit status is 1 if any pair is found."""
+    from .vision import CVD_TYPES, cvd_confusions, simulate_cvd
+
+    if not args.output and not args.check:
+        raise ValueError("give -o FILE for the simulated picture, --check for the palette check, or both")
+    found = False
+    if args.check:
+        img = load_image(args.image, max_side=ANALYSIS_SIDE, alpha=True)
+        colours, shares = palette(img, args.colours, seed=args.seed, vivid=args.vivid)
+        print(_swatches(colours, shares))
+        kinds = [args.type] if args.type else list(CVD_TYPES)
+        pairs = cvd_confusions(colours, kinds, severity=args.severity, threshold=args.threshold)
+        names = {"protan": "protan (red-weak)", "deutan": "deutan (green-weak)", "tritan": "tritan (blue-weak)"}
+        print(f"\nPairs that become hard to tell apart (CIEDE2000 below {args.threshold:g}), severity {args.severity:g}:")
+        for kind, ps in pairs.items():
+            if not ps:
+                print(f"  {names[kind]}: none")
+            for pr in ps:
+                found = True
+                print(f"  {names[kind]}: {to_hex(colours[pr.i])} and {to_hex(colours[pr.j])} "
+                      f"(difference {pr.normal:.1f} -> {pr.simulated:.1f})")
+    if args.output:
+        _check_output(args.output, args, [args.image])
+        img = load_image(args.image, max_side=args.max_size, alpha=True)
+        save_image(simulate_cvd(img, args.type or "deutan", args.severity), args.output)
+        print(f"Saved {args.output}", file=sys.stderr)
+    return 1 if found else 0
+
+
+def cmd_gamut(args) -> int:
+    """Draw the palette (and a sample of the picture's colours) in the CIE 1931 xy diagram or on an OKLCh wheel."""
+    from .gamutplot import gamut_svg, hue_wheel_svg
+
+    img = load_image(args.image, max_side=ANALYSIS_SIDE, alpha=True, wide=args.wide)
+    colours, shares = palette(img, args.colours, seed=args.seed, vivid=args.vivid, gamut=_gamut(args))
+    draw = hue_wheel_svg if args.wheel else gamut_svg
+    svg = draw(colours, shares, image=img if args.samples else None, samples=args.samples, seed=args.seed)
+    _check_output(args.output, args, [args.image])
+    Path(args.output).write_text(svg, encoding="utf-8")
+    print(f"Saved {args.output}", file=sys.stderr)
+    return 0
+
+
 def cmd_app(args) -> int:
     from .app import main as app_main
 
@@ -455,6 +510,36 @@ def build_parser() -> argparse.ArgumentParser:
 
     app = sub.add_parser("app", help="open the drag-and-drop window (needs: pip install 'palette-thief[app]')")
     app.set_defaults(func=cmd_app)
+
+    cv = sub.add_parser("cvd", help="see a picture as people with colour-blindness do, or check its palette",
+                        description="Simulate a colour-vision deficiency (Machado et al. 2009) on IMAGE, and/or (--check) list "
+                                    "the pairs of its palette colours that become hard to tell apart. With --check the exit "
+                                    "status is 1 if any pair is found.")
+    cv.add_argument("image", metavar="IMAGE", help="picture to simulate or check")
+    cv.add_argument("--type", choices=["protan", "deutan", "tritan"], default=None,
+                    help="the deficiency: protan (red cones), deutan (green cones; the default for -o) or tritan (blue "
+                         "cones); --check checks all three unless this is given")
+    cv.add_argument("--severity", type=_severity, default=1.0, metavar="S",
+                    help="from 0 (normal vision) to 1 (dichromacy: protanopia, deuteranopia, tritanopia; the default)")
+    cv.add_argument("-o", "--output", metavar="FILE", help="save the simulated picture here")
+    cv.add_argument("--check", action="store_true", help="check the palette for colours that become hard to tell apart")
+    cv.add_argument("--threshold", type=float, default=10.0, metavar="D",
+                    help="with --check, the CIEDE2000 difference below which two colours count as hard to tell apart (default: 10)")
+    cv.add_argument("--max-size", type=int, default=None, metavar="PX", help="shrink the picture so its longest side is at most PX")
+    common(cv)
+    cv.set_defaults(func=cmd_cvd)
+
+    gm = sub.add_parser("gamut", help="draw the palette in the CIE 1931 chromaticity diagram (SVG)",
+                        description="Draw IMAGE's palette, and a sample of its pixels, in the CIE 1931 xy chromaticity diagram "
+                                    "with the sRGB and Display P3 gamuts, or (--wheel) on an OKLCh hue and chroma wheel.")
+    gm.add_argument("image", metavar="IMAGE", help="picture to take the palette from")
+    gm.add_argument("-o", "--output", default="gamut.svg", metavar="FILE", help="the SVG to write (default: gamut.svg)")
+    gm.add_argument("--wheel", action="store_true", help="draw an OKLCh hue/chroma wheel instead of the xy diagram")
+    gm.add_argument("--samples", type=int, default=1500, metavar="N",
+                    help="pixels of the picture to show behind the palette (default: 1500; 0 for none)")
+    gm.add_argument("--wide", action="store_true", help="keep colours beyond sRGB (Display P3 pictures, HDR)")
+    common(gm)
+    gm.set_defaults(func=cmd_gamut)
     return p
 
 

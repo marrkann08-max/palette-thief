@@ -24,23 +24,42 @@ Perceptual palettes, optimal-transport colour transfer, contrast checking and de
 
 <sub>Photos: coffee by Rachel Michetti (CC0); Eileen Collins, NASA (public domain); Chelsea the cat by Stefan van der Walt (CC0); Hubble eXtreme Deep Field, NASA (public domain); DSCOVR launch, SpaceX (public domain). All via scikit-image.</sub>
 
+## Quick start
+
+```sh
+pip install palette-thief          # Python 3.10+ on Windows, macOS or Linux; needs only NumPy and Pillow
+pip install "palette-thief[app]"   # adds the drag-and-drop window
+npm install palette-thief          # the JavaScript package
+```
+
+```python
+from palette_thief import load_image, palette, transfer, save_image
+
+colours, shares = palette(load_image("sunset.jpg"), k="auto")      # as many colours as a person would tell apart
+forest = load_image("forest.jpg")
+save_image(transfer(forest, colours, source_shares=shares), "forest-at-dusk.png")
+```
+
+Or on the command line: `palette-thief transfer sunset.jpg forest.jpg -o forest-at-dusk.png`. No photo to hand? Every image argument also accepts a built-in scene: `scene:sunset`, `scene:forest` or `scene:neon`.
+
+## Highlights
+
+- **Recolouring by exact optimal transport.** The target's colours are paired with the palette's by solving a transport problem, weighted by how much of each picture every colour covers, so a sky that fills half the picture can't all become a colour that covers 5% of the source. Exact, entropic (Sinkhorn), unbalanced and partial transport are all built in and checked against [POT](https://pythonot.github.io/).
+- **Tested on 900 held-out photo pairs.** On a 1,000-photo benchmark, with 900 photos never used for tuning, Palette Thief's default is 27–30% closer to the source's colours than Reinhard or Monge-Kantorovich at 50% strength, which keep about the same structure (6.0 against 8.6 and 8.2; Wilcoxon p < 1e-100, rank-biserial r ≥ +0.97). No published method was significantly better on colour distance and structure at once. Where other methods do win, that is [listed too](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win).
+- **Wide gamut and high precision.** Display P3 palettes and repaints, ICC matrix profiles read in floating point, 16-bit PNG in and out, Radiance HDR in, and CSS `color(display-p3 ...)` exports.
+- **Video.** One plan for a whole clip, so colours don't flicker; scene-cut detection with one plan per scene; long animations streamed one frame at a time.
+- **In the browser too.** An [installable offline app](https://marrkann08-max.github.io/palette-thief/) runs a JavaScript port of the same algorithms, with WebAssembly SIMD kernels, a worker pool and a promise-based worker API (`palette-thief/async`). Your pictures never leave the page.
+- **Checked, not just tested.** More than 500 Python tests; every algorithm compared with an established implementation (colour-science, scikit-image, POT, SciPy, scikit-learn); Python and JavaScript checked against one shared fixture file; nightly mutation testing and fuzzing; a recorded public API that CI keeps from breaking; and a performance gate that times every push against its base commit.
+
 ## What it does
 
 - **Palettes that look right.** k-means++ in CIELAB, where equal distances look equally different. `k="auto"` picks as many colours as a person would tell apart; `vivid` lets a small red flower in a green field win a slot; one palette can come from a whole set of pictures.
-- **Recolouring that keeps the picture.** Colours are paired by exact **optimal transport**, weighted by how much of each picture they cover; shifts are smoothed by an edge-aware guided filter so grain isn't amplified; colours a screen can't show are **gamut-mapped** (CSS Color 4) instead of clipped, so hues don't turn.
-- **Repaint just part of a picture** (`--only '#3a7bd5'`, or click it in the browser), and **video without flicker**: one plan for every frame of a GIF, WebP or folder of frames.
-- **Design tools.** A WCAG 2.2 contrast grid with the nearest readable colour for each failing pair, colour harmonies in OKLCh, and exports for **CSS, Tailwind, SCSS, W3C design tokens (for Tokens Studio, Style Dictionary), Adobe ASE, GIMP and SVG**.
-- **Everywhere you work.** A Python library, a command line, a drag-and-drop window, an **installable offline browser app** with a palette editor, a **JavaScript package** and a **GitHub Action**: the same algorithms, tested against each other.
-- **Colour-managed.** Pictures with an embedded ICC profile (Display P3 from phones, Adobe RGB, CMYK) are converted to sRGB first, so their colours are measured as they look.
-- **Evidence, not adjectives.** Every claim here comes from a reproducible [benchmark](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md) on 1,000 public-domain and CC0 photos, 900 of them held out from all tuning, against eleven other methods (six for palettes, five for recolouring), with paired significance tests, effect sizes, an ablation of every part, and a list of where other methods win.
-
-## Install
-
-```sh
-pip install palette-thief
-```
-
-Python 3.10 or newer, on Windows, macOS or Linux. The only dependencies are NumPy and Pillow. For the drag-and-drop window, install the `app` extra: `pip install "palette-thief[app]"`. In JavaScript: `npm install palette-thief` ([js/](https://github.com/marrkann08-max/palette-thief/blob/main/js/README.md)).
+- **Recolouring that keeps the picture.** Optimal-transport matching; shifts smoothed by an edge-aware guided filter so grain isn't amplified; colours a screen can't show **gamut-mapped** (CSS Color 4) instead of clipped, so hues don't turn. Optional spatially aware matching, so a sky and its reflection can take different colours.
+- **Part of a picture** (`--only '#3a7bd5'`, a mask, or a click in the browser), planned from just that part if you like.
+- **Posterise with dithering** in CIELAB: Floyd-Steinberg, Bayer or blue noise.
+- **Design tools.** A WCAG 2.2 contrast grid with the nearest readable colour for each failing pair (checked on the hex code you will export), colour harmonies in OKLCh, and exports for **CSS, Tailwind, SCSS, W3C design tokens, Adobe ASE, GIMP and SVG**.
+- **Everywhere you work.** A Python library, a command line, a drag-and-drop window, the browser app, a **JavaScript package** and a **GitHub Action**.
+- **Colour-managed.** Pictures with an embedded ICC profile (Display P3 from phones, Adobe RGB, CMYK) are converted first, so their colours are measured as they look.
 
 ## Command line
 
@@ -83,7 +102,24 @@ palette-thief posterise sunset.jpg forest.jpg -o forest-poster.png
 palette-thief app
 ```
 
-No photo to hand? Every image argument also accepts a built-in demo scene: `scene:sunset`, `scene:forest` or `scene:neon`.
+Newer options, all on `transfer` (and most on `video`):
+
+```sh
+# Let the picture keep its own proportions of colour, or move only the part nearest the palette
+palette-thief transfer sunset.jpg forest.jpg --match unbalanced --strictness 0.3 -o loose.png
+palette-thief transfer sunset.jpg forest.jpg --match partial --fraction 0.6 -o near-only.png
+
+# Match each area on its own, so one colour in two places can go two ways
+palette-thief transfer sunset.jpg forest.jpg --spatial 1 -o regions.png
+
+# Keep colours beyond sRGB (Display P3 in and out), or write a 16-bit PNG
+palette-thief transfer sunset.jpg phone-photo.jpg --wide -o wide.png
+palette-thief transfer sunset.jpg forest.jpg --depth 16 -o deep.png
+
+# One plan per scene of a video, and a dithered poster
+palette-thief video sunset.jpg clip.gif --scenes -o clip-at-dusk.gif
+palette-thief posterise sunset.jpg forest.jpg --dither blue-noise -o poster.png
+```
 
 ```text
 $ palette-thief extract scene:sunset -k 4
@@ -139,6 +175,75 @@ print(harmonies(colours[0])["triadic"])
 
 Images are NumPy arrays of shape `(height, width, 3)`: floats in `[0, 1]`, or 8- or 16-bit integers, which are scaled. Grey `(height, width)` and RGBA `(height, width, 4)` work too. Transparent pixels are left out of the palette, and `posterise` and `transfer` keep the alpha channel (load with `load_image(path, alpha=True)`; the command line does this for you). A picture with *k* or fewer distinct colours, such as pixel art or a logo, gets exactly those colours back. Bad input (NaN, values outside `[0, 1]`, an empty array) raises a `ValueError` that says what is wrong. The [API reference](https://marrkann08-max.github.io/palette-thief/api/palette_thief.html) documents every public function; the public API is the names in `palette_thief.__all__`.
 
+### Palette objects and saved plans
+
+```python
+from palette_thief import Palette, load_image, load_plan
+
+p = Palette.from_image("sunset.jpg", colours=6)   # colours, shares, gamut and where they came from
+p.save("sunset.tokens.json")                       # any export format, chosen by the extension
+Palette.from_file("sunset.tokens.json").hex        # read back: the same hex codes
+
+forest = load_image("forest.jpg")
+plan = p.plan(forest, strength=0.8)                # decide how colours move, once
+plan.save("forest.plan.json")                      # versioned JSON, exact to the bit
+load_plan("forest.plan.json").apply(forest)        # repaints exactly as the original plan does
+```
+
+### Matching options
+
+```python
+p.transfer(forest, match="unbalanced", strictness=0.3)  # the palette's shares are a preference, not a rule
+p.transfer(forest, match="partial", fraction=0.6)       # only the 60% cheapest to move changes colour
+p.transfer(forest, match="sinkhorn")                    # entropic transport: softer blends
+p.transfer(forest, spatial=1)                           # each connected area is matched on its own
+p.transfer(forest, mask=sky, plan_on="mask")            # plan from the masked pixels only (sky: from colour_mask)
+```
+
+### Video, dithering, wide gamut
+
+```python
+from palette_thief import (iter_frames, posterise, save_image, scene_cuts, temporal_flicker,
+                           transfer, transfer_animation)
+
+scene_cuts(iter_frames("clip.gif"))               # [index of each new scene's first frame, ...]
+transfer_animation("clip.gif", "out.gif", p.colours, p.shares, scenes=True)   # one frame in memory at a time
+
+save_image(posterise(forest, p.colours, dither="floyd-steinberg"), "poster.png")   # or "bayer", "blue-noise"
+
+wide = load_image("phone-photo.jpg", wide=True)   # a WideImage: colours beyond sRGB are kept
+p3 = Palette.from_image("phone-photo.jpg", gamut="p3", wide=True)
+save_image(transfer(wide, p3.colours, source_shares=p3.shares, gamut="p3"), "out.png")   # saved in Display P3
+save_image(transfer(forest, p.colours), "deep.png", depth=16)                            # 16-bit PNG
+```
+
+`temporal_flicker(frames, repainted)` measures how much a repaint changes the still parts of a video. Errors from `Palette`, plan files and plugins are subclasses of `PaletteThiefError` that also subclass `ValueError`, `OSError` or `RuntimeError`, so existing `except` clauses keep working. Other clustering and matching methods can be added as [plugins](https://github.com/marrkann08-max/palette-thief/blob/main/src/palette_thief/plugins.py). JSON Schemas for palettes, plans and settings are in [`schemas/`](https://github.com/marrkann08-max/palette-thief/blob/main/schemas).
+
+## JavaScript
+
+```js
+import { palette, transfer, readable, exportPalette } from "palette-thief";
+
+const { colours, shares } = palette(rgb, "auto");               // rgb: Float64Array of 0..1 triples
+const out = transfer(rgb2, height, width, colours, { shares });
+```
+
+The busiest loops run as WebAssembly with SIMD where the runtime supports it, with the plain JavaScript as a fallback that gives the same clusters. `palette-thief/async` runs the same functions in a worker, as promises, with cancellation:
+
+```js
+import { createPaletteWorker } from "palette-thief/async";
+
+const worker = createPaletteWorker();
+const { colours, shares } = await worker.palette(rgb, 6);
+const out = await worker.transfer(rgb, h, w, colours, { shares }, { signal, key: "preview" });
+```
+
+TypeScript types are included. The port covers palettes, `posterise`, exact and Sinkhorn transfer, masks, contrast and exports; see [js/README.md](https://github.com/marrkann08-max/palette-thief/blob/main/js/README.md).
+
+## Browser app
+
+[marrkann08-max.github.io/palette-thief](https://marrkann08-max.github.io/palette-thief/) runs entirely in the page and works offline once visited. Drop or paste two pictures; edit and lock palette colours; fix contrast in one click; recolour just a picked colour; undo and redo everything; compare before and after with a slider; download at preview size, full size or a size you choose; save your settings and load them later. Work runs in a pool of workers, so the newest change always wins and a crashed worker is replaced. The page is checked with axe-core at desktop and phone sizes.
+
 ## GitHub Action
 
 Turn a brand image into design tokens in any workflow:
@@ -156,35 +261,21 @@ Turn a brand image into design tokens in any workflow:
 
 `output`'s extension picks the format (`.tokens.json`, `.css`, `.json`, `.scss`, `.gpl`, `.ase`, `.svg`); `format`, `vivid` and `together` (one palette for several images) are optional.
 
-## JavaScript
-
-```js
-import { palette, transfer, readable, exportPalette } from "palette-thief";
-
-const { colours, shares } = palette(rgb, "auto");               // rgb: Float64Array of 0..1 triples
-const out = transfer(rgb2, height, width, colours, { shares });
-```
-
-The same file runs the browser app, has TypeScript types, and is checked against the Python package by the test suite ([js/README.md](https://github.com/marrkann08-max/palette-thief/blob/main/js/README.md)).
-
 ## How it works
 
-1. **Load** the picture in sRGB. A picture with an embedded colour profile (Display P3 from a phone, Adobe RGB from a camera, CMYK) is converted with LittleCMS through Pillow, as a browser would show it; read as plain numbers, a P3 orange would come out noticeably duller.
-2. **Sample** 6,000 random pixels. That's plenty to find the main colours, and it's fast.
-3. **Convert to CIELAB**, written out from the sRGB/D65 formulas. L is lightness, a is green↔red, b is blue↔yellow.
-4. **k-means**, from scratch. It starts from *k* centres chosen by **k-means++**: the first at random, each next one with probability proportional to its squared distance from the nearest centre so far, so the starts spread out over the colours. Then it repeats: assign each pixel to its nearest centre, and move each centre to the mean of its pixels.
-5. **Palette.** The centres, sorted by how many pixels they cover. With `k="auto"`, the picture is first clustered into 12 colours and the two closest are merged, again and again, while they are less than 0.06 apart in OKLab (about three just-noticeable differences); colours covering under 1% are dropped; what is left is *k*. k-means gives every pixel one vote, so a small red flower in a green field loses its slot to another shade of green. With `vivid` (0 to 1) the clustering sample is drawn with each pixel weighted by `(1 + chroma / 30) ** (4 * vivid)`, so striking colours win slots in proportion to how striking they are; shares are still counted on an unweighted sample, so they stay honest.
-6. **Transfer.** Cluster the *target* picture into the same number of colours, then decide which palette colour each cluster becomes by solving an **optimal transport** problem: move the target's colours onto the palette's at the least total cost, where each side has the share of its picture that the colour covers. A sky that fills half the target can't all become a colour that covers 5% of the source, so it is shared out, and each cluster moves to the mean of the colours it receives. The cost is the Lab distance with lightness counted three times, so shading order mostly survives. `transport_plan` solves it exactly as a min-cost flow (successive shortest paths); the tests check it against SciPy's linear-programming solver. Each pixel then moves by its cluster's offset in Lab, blended softly between nearby clusters: hue and colourfulness all the way, lightness halfway by default (`--lightness`), because a photo's shading lives in its lightness and matching it fully can turn a bright sky dark. `--match rank` is 0.1's pairing, darkest with darkest.
-7. **Smoothing.** On a noisy pixel the blend between clusters flickers, and a high-contrast palette turns that flicker into speckle. So the field of offsets goes through a **guided filter** (He, Sun and Tang, 2010) steered by the picture's own lightness: the offsets stay smooth across flat areas and grain, and change only at the picture's real edges. It runs on a copy at most 512 pixels across and is scaled back up (the *fast* guided filter, He and Sun, 2015), so a 10-megapixel photo takes about one second longer and no extra memory. `--no-smooth` turns it off.
-8. **Gamut mapping.** Shifted colours can fall outside what a screen can show. Instead of clipping each RGB channel, which turns hues, they are brought in the way CSS Color 4 specifies: in OKLCh, keep lightness and hue and binary-search the chroma down to the gamut's edge, stopping early once a plain clip would be within a just-noticeable difference (0.02 in OKLab). `--gamut clip` turns it off.
+1. **Load** the picture, converting an embedded colour profile so colours are measured as they look.
+2. **Sample** 6,000 pixels and convert them to **CIELAB**.
+3. **k-means** with greedy k-means++ seeding and adaptive restarts. With `k="auto"`, cluster into 12 and merge colours closer than 0.06 in OKLab (about three just-noticeable differences); `vivid` weights the sample towards colourful pixels.
+4. **Match** the target's clusters to the palette by optimal transport. The cost is the Lab distance with lightness counted three times, so shading order mostly survives; each cluster moves to the mean of the colours it receives.
+5. **Move** each pixel by a soft blend of nearby clusters' offsets: hue and colourfulness fully, lightness halfway by default.
+6. **Smooth** the offsets with a guided filter steered by the picture's own lightness, so they change only at real edges.
+7. **Gamut-map** colours a screen can't show, the CSS Color 4 way: keep lightness and hue, reduce chroma.
 
-Whole-image steps run in chunks, so large photos don't need large amounts of memory.
-
-The [browser demo](https://marrkann08-max.github.io/palette-thief/) is a JavaScript port of the same steps ([`docs/palette.js`](https://github.com/marrkann08-max/palette-thief/blob/main/docs/palette.js)). The tests run it under Node and check it against the Python package: Lab conversion, posterise and every export format match exactly, and so do transport plans and repaints whenever both sides find the same clusters. On photos the two cluster with different random numbers, so their repaints differ by about 1 ΔE₀₀, as much as Python's own do between two seeds.
+The [technical report](https://github.com/marrkann08-max/palette-thief/blob/main/docs/REPORT.md) has the equations, complexity, verification and limitations of every step; [ARCHITECTURE.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/ARCHITECTURE.md) maps the modules and how the Python and JavaScript ports are kept in step.
 
 ## Results
 
-The short version. The [full report](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md) has every table, method and confidence interval, and the
+The short version. [BENCHMARKS.md](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md) has every table, method and confidence interval, and the
 [interactive benchmarks page](https://marrkann08-max.github.io/palette-thief/benchmarks.html) has the per-pair scores.
 All of it comes from scripts in [`benchmarks/`](https://github.com/marrkann08-max/palette-thief/tree/main/benchmarks) on 1,000 public-domain and CC0 photos.
 The numbers below are from the 900-photo test split, which was never used to tune anything (the defaults were tuned on the other 100).
@@ -224,14 +315,16 @@ Paired comparisons on the test split (r > 0 favours Palette Thief; bold where th
 | Palette-based recolouring at 50% | **r = +1.00**, 896–4, p 7e-147 | **r = -0.46**, 306–560, p 6e-31 | **r = +0.64**, 651–179, p 6e-61 | **r = -0.27**, 325–527, p 2e-11 |
 <!-- /photos:headline -->
 
-**Limitations.**
+## Limitations
 
+- **No human judgements yet.** The photo benchmark's scores are formulas (CIEDE2000, sliced Wasserstein distance, SSIM, edge correlation), and its photos are Commons "Quality images", which are sharper and better exposed than typical snapshots. The [blind preference study](https://marrkann08-max.github.io/palette-thief/study/) is ready, but **nobody has taken part yet, so there are no results**. Its [protocol](docs/study/PROTOCOL.md) fixes the hypotheses, exclusions, sample size (120 participants, from a power simulation) and analysis in advance; results will be added here once that many people have taken it (`python benchmarks/study.py answers/*.json`).
 - Transport counts lightness three times as heavily as hue and colourfulness, so shading order survives but a hue can still land somewhere unexpected when the palette's colour of matching brightness has a different hue.
-- Clusters are global: a colour is matched the same way everywhere in the picture, not by what it shows. Sky-to-sky, skin-to-skin transfer would need a segmentation model, which this project leaves out to stay small, fast and dependency-free; `--only` and masks cover the cases where you know which part to change.
-- Smoothing follows edges in lightness. Two neighbouring areas of equal lightness but different colour can blend slightly at their border.
-- Transfer averages the colours a cluster receives, so a palette with many similar colours can come out a little flatter than the source.
-- Everything is NumPy, with no compiled code or GPU. A 12-megapixel transfer takes about 3.5–6 seconds on a mid-range laptop CPU. The browser app works on copies up to 1,600 pixels across (3,200 for *Download large*).
-- The photo benchmark's scores are formulas (CIEDE2000, sliced Wasserstein distance, SSIM, edge correlation), not people's judgements, and its photos are Commons "Quality images", which are sharper and better exposed than typical snapshots. The [blind preference study](https://marrkann08-max.github.io/palette-thief/study/) is ready for people's judgements, but **nobody has taken part yet, so there are no results**. Its [protocol](docs/study/PROTOCOL.md) fixes the hypotheses, exclusions, sample size (120 participants, from a power simulation) and analysis in advance; results will be added here once that many people have taken it (`python benchmarks/study.py answers/*.json`).
+- The method does not know what things are: a colour is matched the same way everywhere unless `spatial`, a mask or `--only` separates it. Sky-to-sky, skin-to-skin transfer would need a segmentation model, which this project leaves out to stay small and dependency-free.
+- On high-contrast photos the guided-filter smoothing softens a little fine texture; there some other methods' 50% blends keep slightly more (see [where others win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win)).
+- Smoothing follows edges in lightness, so two neighbouring areas of equal lightness but different colour can blend slightly at their border. Transfer averages the colours a cluster receives, so a palette with many similar colours can come out a little flatter than the source.
+- Everything is NumPy, with no compiled code or GPU. A 12-megapixel transfer takes about 3.5–6 seconds on a mid-range laptop CPU. The browser app previews at up to 1,600 pixels across; full-size downloads are limited by the browser's memory.
+- The JavaScript port does not have spatial matching, unbalanced or partial transport, dithering, wide gamut or scene detection; those are Python only.
+- HDR pictures are read and tone-mapped to a normal display range; results are written as ordinary (8- or 16-bit) pictures, not HDR.
 
 <!-- photos:study -->
 <!-- /photos:study -->
@@ -249,7 +342,15 @@ ruff check .
 pyright
 ```
 
-Continuous integration runs the tests on Linux and Windows for Python 3.10 to 3.14 on every push, and on macOS for 3.10 and 3.14 weekly. It also type-checks with Pyright, requires 90% test coverage, guards time and peak memory at 1 megapixel (`pytest -m perf`), installs the built wheel in a clean environment and tests that, audits dependencies with pip-audit, and drives the browser demo in Chromium with Playwright. Actions are pinned to commit SHAs and kept current by Dependabot. See [CONTRIBUTING.md](https://github.com/marrkann08-max/palette-thief/blob/main/CONTRIBUTING.md) to help, and [SECURITY.md](https://github.com/marrkann08-max/palette-thief/blob/main/SECURITY.md) to report a vulnerability. Pushing a `v*` tag builds the package, creates a GitHub release and publishes to PyPI. See [CHANGELOG.md](https://github.com/marrkann08-max/palette-thief/blob/main/CHANGELOG.md) for each release's changes.
+How the code is kept honest:
+
+- **Reference checks.** Every algorithm is compared with an established implementation (colour-science, scikit-image, POT, SciPy, scikit-learn) in a CI job where no test may be skipped (`tests/test_reference.py`).
+- **Python and JavaScript parity.** Both ports answer the same cases from one fixture file (`tests/fixtures/parity.json`, written by `tools/make_fixtures.py`); the JavaScript runs them on both its WebAssembly and plain paths.
+- **Mutation testing** (`tools/mutate.py`): nightly, the algorithms are broken one small change at a time and at least 85% of the changes must make a test fail. Hypothesis fuzzing runs thousands of cases per test the same night.
+- **API snapshot.** The public Python API, command-line options and JavaScript exports are recorded in `tests/api/snapshot.json`; CI fails on a breaking change against it and against the latest release on PyPI.
+- **Performance gate.** Fixed time and memory limits at 1 megapixel (`pytest -m perf`), and every push timed against its base commit on the same machine (`benchmarks/perf_compare.py`).
+
+CI also runs the tests on Linux and Windows for Python 3.10 to 3.14 (macOS weekly), type-checks with Pyright, requires 90% coverage, tests the built wheel in a clean environment, audits dependencies, drives the browser app with Playwright and checks that builds are reproducible. See [CONTRIBUTING.md](https://github.com/marrkann08-max/palette-thief/blob/main/CONTRIBUTING.md) to help and [SECURITY.md](https://github.com/marrkann08-max/palette-thief/blob/main/SECURITY.md) to report a vulnerability. [CHANGELOG.md](https://github.com/marrkann08-max/palette-thief/blob/main/CHANGELOG.md) lists each release's changes.
 
 Palette Thief began as Day 020 of my [30 Days, 30 Projects](https://github.com/marrkann08-max/100-days-ai-ml) series.
 
