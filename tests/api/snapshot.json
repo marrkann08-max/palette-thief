@@ -81,6 +81,13 @@
      "default": {
       "value": "536870912"
      }
+    },
+    {
+     "name": "max_data_file_bytes",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": {
+      "value": "16777216"
+     }
     }
    ],
    "methods": {}

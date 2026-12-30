@@ -331,8 +331,9 @@ def test_hostile_plan_files_are_refused_cleanly(tmp_path, data):
 
 def test_a_big_plan_costs_memory_in_proportion_to_its_size(tmp_path):
     """A plan's arrays are written out in full, so a large plan is a large file: reading one allocates a small multiple
-    of its size, never what a field merely claims."""
-    rows = 20_000
+    of its size, never what a field merely claims. Checked at the most clusters a plan may hold."""
+    from palette_thief.plans import MAX_PLAN_CLUSTERS
+    rows = MAX_PLAN_CLUSTERS
     d = {**PLAN, "centres": [[50.0, 1.5, -2.25]] * rows, "shifts": [[0.5, 0.25, 1.0]] * rows, "palette": None}
     path = tmp_path / "big.plan.json"
     path.write_text(json.dumps(d))

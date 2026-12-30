@@ -45,10 +45,11 @@ def test_awkward_floats_survive(tmp_path):
     from palette_thief import TransferPlan
 
     rng = np.random.default_rng(0)
-    centres = rng.normal(0, 50, (6, 3)) * np.array([1e-300, 1, 1e300 ** 0.5])
+    centres = rng.normal(0, 5, (6, 3)) * np.array([1e-300, 1, 1e1])   # within the ±1000 a plan may hold
     centres[0, 0] = 5e-324                         # the smallest subnormal
     centres[1, 1] = np.nextafter(1.0, 2.0)         # one ulp above 1
     centres[2, 2] = -0.0
+    centres[3, 2] = np.nextafter(1000.0, 0.0)      # one ulp inside the bound
     plan = TransferPlan(centres, rng.normal(0, 1, (6, 3)))
     back = load_plan(save_plan(plan, tmp_path / "x.json"))
     assert back.centres.tobytes() == plan.centres.tobytes()
@@ -142,3 +143,45 @@ def test_settings_from_a_plan(pal):
     fitted = fit_plan(SCENES["sunset"](), c, source_shares=sh, match="rank")
     s = fitted.settings(smooth=False, gamut="clip")
     assert s["match"] == "rank" and s["smooth"] is False and s["gamut"] == "clip" and len(s["palette"]) == len(c)
+
+
+@pytest.mark.parametrize("key", ["centres", "shifts"])
+@pytest.mark.parametrize("big", [1e4, 1e154, 1.7e308])
+def test_a_plan_with_values_far_outside_colour_space_is_refused(key, big):
+    # Finite but huge values once made every repainted pixel NaN when the plan was applied.
+    d = {"format": "palette-thief.plan", "version": 1, "spatial": 0, "centres": [[50, 0, 0]], "shifts": [[0, 0, 0]]}
+    d[key] = [[big, 0, 0]]
+    with pytest.raises(PlanFormatError, match="CIELAB"):
+        plan_from_dict(d)
+
+
+def test_any_plan_that_loads_repaints_with_finite_pixels():
+    from palette_thief.plans import MAX_PLAN_VALUE
+    from palette_thief.scenes import SCENES
+    m = MAX_PLAN_VALUE
+    d = {"format": "palette-thief.plan", "version": 1, "spatial": 0, "centres": [[m, -m, m], [-m, m, -m]],
+         "shifts": [[m, m, -m], [-m, -m, m]]}
+    out = plan_from_dict(d).plan.apply(SCENES["neon"]()[::8, ::8])
+    assert np.isfinite(out).all() and out.min() >= 0 and out.max() <= 1
+
+
+def test_a_plan_with_too_many_clusters_is_refused():
+    from palette_thief.plans import MAX_PLAN_CLUSTERS
+    n = MAX_PLAN_CLUSTERS + 1
+    d = {"format": "palette-thief.plan", "version": 1, "spatial": 0, "centres": [[50, 0, 0]] * n, "shifts": [[0, 0, 0]] * n}
+    with pytest.raises(PlanFormatError, match="at most"):
+        plan_from_dict(d)
+
+
+def test_plan_and_palette_files_over_the_size_limit_are_refused_unread(tmp_path):
+    from palette_thief import Palette, limits
+    from palette_thief.errors import UnreadableFileError
+    from palette_thief.plans import load_plan
+    big = tmp_path / "big.json"
+    big.write_text(" " * 5000 + "{}", encoding="utf-8")
+    with limits.using(max_data_file_bytes=1000):
+        with pytest.raises(UnreadableFileError, match="more than the 1000 allowed"):
+            load_plan(big)
+        with pytest.raises(UnreadableFileError, match="more than the 1000 allowed"):
+            Palette.from_file(big)
+    assert limits.DEFAULT.max_data_file_bytes == 16 << 20

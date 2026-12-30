@@ -191,7 +191,10 @@ class Palette:
 
         Text formats other than the native one hold 8-bit colours (and shares rounded to 0.01%, where the format
         keeps them at all; equal shares otherwise), so they round-trip the hex codes, not every float."""
+        from .plans import _check_data_file
+
         path = Path(path)
+        _check_data_file(path, "palette file", UnreadableFileError)
         try:
             data = path.read_bytes()
         except OSError as e:

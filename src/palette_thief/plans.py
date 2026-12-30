@@ -149,6 +149,27 @@ def _palette_record(palette) -> dict | None:
     raise PlanFormatError("palette must be a Palette or {'colours': ..., 'shares': ...}")
 
 
+# Bounds on what a plan file may hold. Real plans hold CIELAB values (lightness 0 to 100, colour within a few
+# hundred even for wide gamut) and a few dozen clusters; beyond these a file is damaged or hostile, and huge
+# values would overflow into NaN pixels when the plan is applied.
+def _check_data_file(path: Path, what: str, error) -> None:
+    """Refuse a palette or plan file larger than ``limits.max_data_file_bytes`` before reading it."""
+    from . import limits
+
+    most = limits.current().max_data_file_bytes
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return   # the read that follows reports a missing or unreadable file in its own words
+    if most is not None and size > most:
+        raise error(f"could not read the {what} {path}: it is {size} bytes, more than the {most} allowed "
+                    "(see palette_thief.limits)")
+
+
+MAX_PLAN_VALUE = 1000.0
+MAX_PLAN_CLUSTERS = 4096
+
+
 def _matrix(d: Mapping, key: str, widths: tuple[int, ...]) -> np.ndarray:
     rows = d.get(key)
     ok = isinstance(rows, list) and rows and all(
@@ -161,6 +182,11 @@ def _matrix(d: Mapping, key: str, widths: tuple[int, ...]) -> np.ndarray:
         raise PlanFormatError(f"\"{key}\" holds a number too large to read ({e})") from e
     if a.ndim != 2 or not np.isfinite(a).all():
         raise PlanFormatError(f"\"{key}\" must be rows of equal length holding finite numbers")
+    if len(a) > MAX_PLAN_CLUSTERS:
+        raise PlanFormatError(f"\"{key}\" has {len(a)} rows; a plan holds at most {MAX_PLAN_CLUSTERS} clusters")
+    if np.abs(a).max() > MAX_PLAN_VALUE:
+        raise PlanFormatError(f"\"{key}\" holds {np.abs(a).max():.3g}; plan values are colours in CIELAB, within "
+                              f"±{MAX_PLAN_VALUE:g}")
     return a
 
 
@@ -223,6 +249,7 @@ def _no_constant(name):
 def load_plan(path: str | Path) -> PlanFile:
     """Read a plan ``save_plan`` wrote. ``.apply(picture)`` repaints exactly as the saved plan did."""
     path = Path(path)
+    _check_data_file(path, "transfer plan", UnreadableFileError)
     try:
         text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError as e:

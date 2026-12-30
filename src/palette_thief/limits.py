@@ -35,6 +35,9 @@ The limits (``None`` means no limit):
     stops inflating a PNG's profile at 1 MiB, so for PNGs read through Pillow a larger limit does not help.)
 ``max_file_bytes`` (default 512 MiB)
     The largest picture file read, by its size on disk; file objects are not checked.
+``max_data_file_bytes`` (default 16 MiB)
+    The largest palette or transfer-plan file read (``Palette.from_file``, ``load_plan``), by its size on disk,
+    checked before it is read. Real ones are a few kilobytes.
 
 A picture over a limit raises ``UnreadableFileError`` (an ``OSError``) naming the file and the limit. The low-level
 readers in ``palette_thief.rawio`` raise ``PIL.Image.DecompressionBombError`` instead, as Pillow does.
@@ -70,6 +73,7 @@ class Limits:
     max_frames: int | None = 10_000
     max_profile_bytes: int | None = 1 << 20
     max_file_bytes: int | None = 512 << 20
+    max_data_file_bytes: int | None = 16 << 20
 
     def __post_init__(self):
         for f in fields(self):
