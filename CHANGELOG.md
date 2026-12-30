@@ -110,7 +110,11 @@ Everything since 0.1.0. It will be released as 0.2.0. Breaking changes are liste
 - Hostile-file tests (`tests/test_security.py`): decompression bombs, lying headers and broken colour profiles in PNG, GIF, WebP, animated PNG and Radiance HDR files, each a few hundred bytes to a few kilobytes, must be refused with `OSError` or `ValueError` quickly and under a memory bound; command-line outputs may never overwrite an input, an existing file without `--force`, or leave a partial file. The same files are kept in `tests/corpus/` as seeds that the nightly fuzz job mutates.
 - The browser end-to-end tests run in Chromium, Firefox and WebKit, and test overlapping and abandoned jobs (`tests/e2e/test_concurrency.py`): uploads and edits faster than the worker answers, switching modes back and forth, reloading, leaving or closing the page mid-job.
 - CI installs the built wheel and the sdist into clean environments on Linux, Windows and macOS and runs the tests against the installed package, away from the checkout. It also packs the npm package and checks its files, its exports and, on Node 22 and later, `require()`.
-- Pyright type checking, 90% coverage required, the built wheel tested in a clean environment, pip-audit, Dependabot, actions pinned to commit SHAs, ARM64 and Intel macOS runners, browser end-to-end tests with Playwright, CONTRIBUTING.md and SECURITY.md.
+- Configurable resource limits for untrusted files (`palette_thief.Limits`, `limits.using(...)`, `limits.set_default(...)`, and `--max-pixels N|none` on the command line): pixels, total frame pixels, frame count, ICC profile size and file size, checked after the header is read and before anything is decoded. A file over a limit raises `UnreadableFileError`.
+- Fuzzing of every reader of untrusted text (palette files in every format, plan files): each input must load or raise a `PaletteThiefError`, within 2 s and 20 MB.
+- A threat model ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)): every input, its threat, what stops it (with the test that proves it) and what risk is left.
+- The algorithms are split into a `core` package of focused modules (colour spaces, sampling, clustering, transport, recolouring, ...); `from palette_thief.core import X` still works for every name. `tests/test_architecture.py` enforces which module may import which and keeps every file under 800 lines.
+- Pyright type checking, 91.5% coverage (branches included) and 90% on changed lines required, the built wheel tested in a clean environment, pip-audit, Dependabot, actions pinned to commit SHAs, ARM64 and Intel macOS runners, browser end-to-end tests with Playwright, CONTRIBUTING.md and SECURITY.md.
 - Reproducible releases with an SBOM and signed build provenance; npm publishing with provenance; the published PyPI and npm packages are installed and tested on every platform.
 
 ### Changed
@@ -135,6 +139,9 @@ Everything since 0.1.0. It will be released as 0.2.0. Breaking changes are liste
 
 ### Fixed
 
+- Malformed palette and plan files always raise `InvalidPaletteError` or `PlanFormatError`, never a bare `ValueError`, `TypeError`, `OverflowError` or `RecursionError` (ragged colour lists, huge integers, numbered keys like "²", deeply nested JSON; found by fuzzing). Reading CSS and SCSS custom properties is now linear in the file's size, where some inputs took quadratic time.
+- The GitHub Action takes image paths with spaces (several paths go one per line) and file names starting with `-`.
+- The JavaScript library now matches Python on three edge cases: Sinkhorn with negative costs maximised the cost instead of minimising it, and CSS/SCSS variable names and the GPL `Name:` header are made safe from the palette name as in Python.
 - GIF and WebP frame times: WebP frame durations are read correctly on Pillow before 12, and GIF's 10 ms steps are allowed for.
 - Transparent GIF, WebP and APNG animations keep their transparency when repainted (`iter_frames` and `load_frames` take `alpha=True`; `frame_info` reports whether any frame is transparent).
 - Decompression bombs: a PNG header claiming more pixels than Pillow would open is refused before anything is allocated, zlib output is capped at the size the header states, and an HDR file too short for its stated size is refused.

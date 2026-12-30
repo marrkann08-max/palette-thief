@@ -1,4 +1,4 @@
-// Palette Thief in the browser: a port of src/palette_thief/core.py and export.py.
+// Palette Thief in the browser: a port of src/palette_thief/core/ and export.py.
 // Images are Float64Array RGB triples in [0, 1], row by row. Nothing leaves the page.
 //
 // This file is the public API (the package's "." export): it re-exports the names below, and only these, from the

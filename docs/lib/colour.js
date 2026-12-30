@@ -33,7 +33,7 @@ export const okToLinear = ([l, a, b]) => mul3(OK_M1_INV, ...mul3(OK_M2_INV, l, a
 const clip3 = (c) => c.map(clip01);
 export const okDist2 = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2;
 
-/** Linear sRGB a screen can't show -> the nearest it can, keeping lightness and hue (CSS Color 4; see core.py). */
+/** Linear sRGB a screen can't show -> the nearest it can, keeping lightness and hue (CSS Color 4; see core/colourspace.py). */
 export function mapIntoGamut(rgbLin) {
   const ok = linearToOk(rgbLin);
   if (ok[0] >= 1) return [1, 1, 1];
