@@ -16,9 +16,10 @@ from typing import TypeVar
 import numpy as np
 from PIL import Image, ImageCms, ImageOps
 
-from .icc import display_p3_profile, matrix_profile
-from .rawio import is_hdr, png_info, read_hdr, read_png, tone_map, write_png16
+from .icc import _adaptation_name, display_p3_profile, matrix_profile
+from .rawio import TONE_MAPS, is_hdr, png_info, read_hdr, read_png, tone_map, write_png16
 from .scenes import SCENES
+from .warnings import fallback
 from .wide import _RANGE, WideImage, encode_srgb, to_display_p3
 
 SCENE_PREFIX = "scene:"
@@ -82,7 +83,9 @@ def to_srgb(img: Image.Image, keep_alpha: bool = False) -> Image.Image:
 
 
 @_readable
-def load_image(source: str | Path, max_side: int | None = None, alpha: bool = False, wide: bool = False) -> np.ndarray:
+def load_image(source: str | Path, max_side: int | None = None, alpha: bool = False, wide: bool = False, *,
+               adaptation: str = "bradford", tone_map: str = "reinhard", exposure: float = 0.0,
+               white: float | None = None, strict: bool = False) -> np.ndarray:
     """Load an image file (or a demo scene such as ``"scene:sunset"``) as floats in [0, 1], in sRGB.
 
     A picture with an embedded ICC colour profile (Display P3, Adobe RGB, CMYK, ...) is converted to sRGB
@@ -92,14 +95,34 @@ def load_image(source: str | Path, max_side: int | None = None, alpha: bool = Fa
     The result is RGB, shape (height, width, 3). With ``alpha=True``, a picture with transparency comes back
     as RGBA, shape (height, width, 4), so transparent pixels can be left out of the palette and kept in repaints.
 
-    16-bit PNGs keep their precision (Pillow would cut them to 8 bits), and Radiance ``.hdr`` pictures are
-    read and tone-mapped (``rawio.tone_map``) to display light.
+    16-bit PNGs and 16-bit grey TIFFs keep their precision (Pillow would cut them to 8 bits), and Radiance
+    ``.hdr`` pictures are read and tone-mapped to display light: ``tone_map`` is the operator ("reinhard", the
+    default, "aces", "hable" or "clip"), ``exposure`` brightens or darkens in stops and ``white`` is the scene
+    luminance that becomes white (see ``rawio.tone_map``).
 
     With ``wide=True`` the result is a ``WideImage``: colours beyond sRGB, from a wide-gamut profile
     (Display P3, Adobe RGB, ProPhoto, Rec. 2020: any matrix/TRC profile, converted in floating point) or
     an HDR picture, are kept in extended sRGB instead of being clipped. Use it with
     ``palette(..., gamut="p3")`` and ``transfer(..., gamut="p3")``.
+
+    ``adaptation`` is the chromatic adaptation that takes a profile's D50 white to sRGB's D65: "bradford"
+    (the default, as LittleCMS does), "cat02", "cat16" or "von kries" (see ``icc.adaptation_matrix``). Any
+    other than Bradford converts matrix/TRC profiles in floating point, as ``wide=True`` does.
+
+    CMYK pictures (JPEG, including Adobe's inverted CMYK, and TIFF) are converted with their embedded profile
+    by LittleCMS. Without one, what the inks look like is unknown, and the naive conversion
+    R = (1 - C)(1 - K), G = (1 - M)(1 - K), B = (1 - Y)(1 - K) is used.
+
+    Some pictures can only be read approximately: with ``wide=True``, a profile that only LittleCMS can
+    apply (a lookup-table or CMYK profile), which it does in 8 bits, into sRGB; a 16-bit picture Pillow can
+    only decode in 8 bits (an interlaced 16-bit PNG, a 16-bit RGB TIFF, a 16-bit PNG with such a profile);
+    a colour profile that can't be read or doesn't fit the picture, and so is ignored; a CMYK picture with no
+    profile. Each is read anyway with a ``PaletteThiefWarning``, or, with ``strict=True``, refused with a
+    ``StrictModeError`` (a ``ValueError``) saying why.
     """
+    adaptation = _adaptation_name(adaptation)
+    if tone_map not in TONE_MAPS:
+        raise ValueError(f"unknown tone mapping {tone_map!r}: choose from {', '.join(TONE_MAPS)}")
     text = str(source)
     if text.startswith(SCENE_PREFIX):
         name = text[len(SCENE_PREFIX):]
@@ -110,26 +133,81 @@ def load_image(source: str | Path, max_side: int | None = None, alpha: bool = Fa
             img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
         arr = np.asarray(img, dtype=float) / 255
         return WideImage(arr) if wide else arr
-    precise = _load_precise(source, max_side, alpha, wide)
+    precise = _load_precise(source, max_side, alpha, wide, adaptation, (tone_map, exposure, white))
     if precise is not None:
         return precise
+    grey16 = None
     with Image.open(source) as opened:
+        if _decoded_in_8_bits(opened):
+            fallback(f"{source}: a 16-bit picture that can only be decoded in 8 bits here, so its precision is lost", strict, 4)
         img = ImageOps.exif_transpose(opened)
         transparent = img.mode in ("RGBA", "LA", "PA") or "transparency" in img.info
         keep = alpha and transparent
-        profile = matrix_profile(img.info["icc_profile"]) if wide and img.info.get("icc_profile") else None
-        if profile is not None and img.mode in ("RGB", "RGBA", "L", "LA", "P", "PA"):
+        icc = img.info.get("icc_profile")
+        profile = matrix_profile(icc, adaptation) if icc else None
+        if img.mode in _GREY16:   # 16-bit grey: Pillow would clip it to 8 bits as it converts to RGB
+            grey16 = np.repeat(np.clip(np.asarray(img, dtype=float) / 65535, 0, 1)[..., None], 3, -1)
+            if icc and profile is None:
+                problem = _profile_problem(img, icc, False)
+                fallback(f"{source}: " + (problem or "its colour profile can't be applied to 16-bit grey pixels, so the greys "
+                                          "are taken as sRGB"), strict, 4)
+        elif profile is not None and (wide or adaptation != "bradford") and img.mode in ("RGB", "RGBA", "L", "LA", "P", "PA"):
             img = img.convert("RGBA" if keep else "RGB")   # the profile's own numbers, converted below in float
         else:
+            problem = _profile_problem(img, icc, wide) if icc else None
+            if problem:
+                fallback(f"{source}: {problem}", strict, 4)
+            elif not icc and img.mode == "CMYK":
+                fallback(f"{source}: a CMYK picture with no colour profile, so what its inks look like is unknown; converted "
+                         "naively, R = (1 - C)(1 - K) and likewise for G and B", strict, 4)
             img, profile = to_srgb(img, keep_alpha=keep), None
-    if max_side and max(img.size) > max_side:
-        img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
-    arr = np.asarray(img, dtype=float) / 255
-    if not wide:
-        return arr
+    if grey16 is not None:
+        arr = _resize(grey16, max_side)
+    else:
+        if max_side and max(img.size) > max_side:
+            img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+        arr = np.asarray(img, dtype=float) / 255
     if profile is not None and not profile.is_srgb():
         arr = np.concatenate([profile.to_srgb(arr[..., :3]), arr[..., 3:]], -1)
+    if not wide:
+        return arr if profile is None else np.clip(arr, 0, 1)
     return WideImage(np.clip(arr, *_RANGE))
+
+
+_GREY16 = ("I;16", "I;16B", "I;16L", "I;16N")
+
+
+def _decoded_in_8_bits(img: Image.Image) -> bool:
+    """Whether Pillow will cut this picture's 16-bit samples to 8 bits as it decodes it (16-bit RGB(A) TIFFs and
+    interlaced PNGs; 16-bit grey comes as an I;16 picture, read in full)."""
+    if img.mode in _GREY16:
+        return False
+    for tile in getattr(img, "tile", None) or ():
+        rawmode = tile[3][0] if isinstance(tile[3], tuple) else tile[3]
+        if isinstance(rawmode, str) and ";16" in rawmode:
+            return True
+    return False
+
+
+def _profile_problem(img: Image.Image, icc: bytes, wide: bool) -> str | None:
+    """Why ``to_srgb`` would apply this picture's embedded profile only approximately, or not at all; ``None``
+    if it applies it as well as it can be (an sRGB profile, or LittleCMS converting into sRGB when sRGB is
+    the goal)."""
+    try:
+        source = ImageCms.ImageCmsProfile(io.BytesIO(icc))
+    except (ImageCms.PyCMSError, OSError, ValueError) as e:
+        return f"its colour profile can't be read ({e}), so the colours are taken as sRGB"
+    if _is_srgb(source):
+        return None
+    try:
+        ImageCms.buildTransform(source, _SRGB, "CMYK" if img.mode == "CMYK" else "RGB", "RGB",
+                                renderingIntent=ImageCms.Intent.RELATIVE_COLORIMETRIC)
+    except (ImageCms.PyCMSError, OSError, ValueError) as e:
+        return f"its colour profile doesn't fit its {img.mode} pixels ({e}), so it is ignored and the colours are taken as sRGB"
+    if wide:
+        return ("its colour profile is not a matrix/TRC profile, which only LittleCMS can apply: in 8 bits and into sRGB, "
+                "so colours beyond sRGB are clipped")
+    return None
 
 
 _ORIENT = {2: (False, True, 0), 3: (False, False, 2), 4: (True, False, 0), 5: (False, True, 1),
@@ -160,8 +238,10 @@ def _resize(arr: np.ndarray, max_side: int | None) -> np.ndarray:
     return np.stack(chans, -1).astype(float)
 
 
-def _load_precise(source, max_side, alpha: bool, wide: bool) -> np.ndarray | None:
-    """16-bit PNGs and Radiance HDR pictures, read without Pillow's 8-bit limit; ``None`` for other files."""
+def _load_precise(source, max_side, alpha: bool, wide: bool, adaptation: str = "bradford",
+                  tone: tuple = ("reinhard", 0.0, None)) -> np.ndarray | None:
+    """16-bit PNGs and Radiance HDR pictures, read without Pillow's 8-bit limit; ``None`` for other files.
+    ``tone`` is (operator, exposure, white) for ``tone_map``."""
     try:
         with open(source, "rb") as f:
             head = f.read(32)
@@ -175,7 +255,8 @@ def _load_precise(source, max_side, alpha: bool, wide: bool) -> np.ndarray | Non
         if kind == "hdr":
             lin = read_hdr(data)
             icc, orientation = None, 1
-            rgb, a = encode_srgb(tone_map(lin)), None
+            operator, exposure, white = tone
+            rgb, a = encode_srgb(tone_map(lin, white, operator, exposure)), None
         else:
             info = png_info(data)
             if info["width"] * info["height"] > 2 * (Image.MAX_IMAGE_PIXELS or float("inf")):
@@ -191,7 +272,7 @@ def _load_precise(source, max_side, alpha: bool, wide: bool) -> np.ndarray | Non
     except ValueError as e:
         raise OSError(f"could not read {source}: {e}") from e
     if icc:
-        profile = matrix_profile(icc)
+        profile = matrix_profile(icc, adaptation)
         if profile is None:
             return None   # a profile only LittleCMS can apply: Pillow's path, in 8 bits
         if not profile.is_srgb():

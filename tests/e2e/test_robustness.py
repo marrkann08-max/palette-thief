@@ -24,7 +24,11 @@ MEAN_OF = """async (url) => {
   const bmp = await createImageBitmap(await (await fetch(url)).blob());
   const o = new OffscreenCanvas(c.width, c.height), x = o.getContext('2d');
   x.drawImage(bmp, 0, 0, c.width, c.height);
-  const mean = (d) => { const m = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) m[k] += d[i + k]; return m.map(v => v / (d.length / 4)); };
+  const mean = (d) => {
+    const m = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) m[k] += d[i + k];
+    return m.map(v => v / (d.length / 4));
+  };
   return [mean(c.getContext('2d').getImageData(0, 0, c.width, c.height).data), mean(x.getImageData(0, 0, c.width, c.height).data)];
 }"""
 

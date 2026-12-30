@@ -7,8 +7,8 @@ profile connection space. Those are read here and applied in floating point, so 
 and 16-bit pictures keep their precision. Other profiles (CMYK, lookup tables) are left to LittleCMS.
 
 ICC.1:2022 (profile version 4.4) describes the format. The profile connection space is CIE XYZ under
-D50; colours are brought to sRGB's D65 with the Bradford transform, as LittleCMS does for the
-relative colorimetric intent.
+D50; colours are brought to sRGB's D65 by a chromatic adaptation transform: Bradford by default, as
+LittleCMS does for the relative colorimetric intent, or CAT02, CAT16 or von Kries (``adaptation_matrix``).
 """
 from __future__ import annotations
 
@@ -19,14 +19,50 @@ import numpy as np
 from .wide import _P3_TO_XYZ, _SRGB_TO_XYZ, encode_srgb
 
 _BRADFORD = np.array([[0.8951, 0.2664, -0.1614], [-0.7502, 1.7135, 0.0367], [0.0389, -0.0685, 1.0296]])
+# XYZ -> cone-like responses for each chromatic adaptation transform:
+#   Bradford: Lam (1985), linearised as in ICC.1 Annex E and Lindbloom's tables;
+#   CAT02: CIE 159:2004 (CIECAM02), Moroney et al. (2002);
+#   CAT16: Li et al., "Comprehensive color solutions: CAM16, CAT16, and CAM16-UCS" (2017);
+#   von Kries: the Hunt-Pointer-Estevez cone fundamentals normalised to equal-energy white, as in Fairchild,
+#   Color Appearance Models (3rd ed., 2013), eq. 9.5, and colour-science's "Von Kries".
+CAT_MATRICES = {
+    "bradford": _BRADFORD,
+    "cat02": np.array([[0.7328, 0.4296, -0.1624], [-0.7036, 1.6975, 0.0061], [0.0030, 0.0136, 0.9834]]),
+    "cat16": np.array([[0.401288, 0.650173, -0.051461], [-0.250268, 1.204414, 0.045854], [-0.002079, 0.048952, 0.953127]]),
+    "von kries": np.array([[0.40024, 0.70760, -0.08081], [-0.22630, 1.16532, 0.04570], [0.0, 0.0, 0.91822]]),
+}
+ADAPTATIONS = tuple(CAT_MATRICES)
 _D50 = np.array([0.9642, 1.0, 0.8249])      # the ICC profile connection space's white (ICC.1, 7.2.16)
 _D65 = _SRGB_TO_XYZ.sum(1)
 
 
-def _adapt(src_white: np.ndarray, dst_white: np.ndarray) -> np.ndarray:
-    """Bradford chromatic adaptation matrix (XYZ under src_white -> XYZ under dst_white)."""
-    s, d = _BRADFORD @ src_white, _BRADFORD @ dst_white
-    return np.linalg.inv(_BRADFORD) @ np.diag(d / s) @ _BRADFORD
+def _adaptation_name(method: str) -> str:
+    name = str(method).lower().replace("_", " ").replace("-", " ")
+    name = {"vonkries": "von kries", "von kries": "von kries"}.get(name, name)
+    if name not in CAT_MATRICES:
+        raise ValueError(f"unknown chromatic adaptation {method!r}: choose from {', '.join(ADAPTATIONS)}")
+    return name
+
+
+def adaptation_matrix(src_white, dst_white, method: str = "bradford") -> np.ndarray:
+    """The 3x3 von Kries-type chromatic adaptation matrix taking XYZ seen under ``src_white`` to the
+    corresponding XYZ under ``dst_white`` (whites as XYZ, any common scale).
+
+    With M the transform's matrix ("bradford", "cat02", "cat16" or "von kries"; see ``CAT_MATRICES``), the
+    cone-like responses of the two whites, ρ_s = M w_s and ρ_d = M w_d, are scaled channel by channel:
+
+        A = M⁻¹ diag(ρ_d / ρ_s) M
+
+    (complete adaptation, D = 1; the linear form of Bradford, as ICC profiles and LittleCMS use it).
+    """
+    m = CAT_MATRICES[_adaptation_name(method)]
+    s, d = m @ np.asarray(src_white, dtype=float), m @ np.asarray(dst_white, dtype=float)
+    return np.linalg.inv(m) @ np.diag(d / s) @ m
+
+
+def _adapt(src_white: np.ndarray, dst_white: np.ndarray, method: str = "bradford") -> np.ndarray:
+    """Chromatic adaptation matrix (XYZ under src_white -> XYZ under dst_white); Bradford by default."""
+    return adaptation_matrix(src_white, dst_white, method)
 
 
 _D50_TO_D65 = _adapt(_D50, _D65)
@@ -90,9 +126,12 @@ class _Curve:
 
 
 class MatrixProfile:
-    """A matrix/TRC RGB profile: per-channel tone curves, then a matrix to XYZ (D50)."""
+    """A matrix/TRC RGB profile: per-channel tone curves, then a matrix to XYZ (D50).
 
-    def __init__(self, data: bytes):
+    ``adaptation`` is the chromatic adaptation from the connection space's D50 to sRGB's D65 (see
+    ``adaptation_matrix``); Bradford, the default, is what LittleCMS uses."""
+
+    def __init__(self, data: bytes, adaptation: str = "bradford"):
         if len(data) < 132 or data[36:40] != b"acsp":
             raise ValueError("not an ICC profile")
         if data[16:20] != b"RGB " or data[20:24] != b"XYZ ":
@@ -116,8 +155,9 @@ class MatrixProfile:
         if not np.all(np.isfinite(self.matrix)) or abs(np.linalg.det(self.matrix)) < 1e-6:
             raise ValueError("the profile's colorants are degenerate")
         self.curves = [_Curve(data, tags[t]) for t in need[3:]]
-        # linear RGB -> linear sRGB, through XYZ D50 -> D65 (Bradford), as relative colorimetric does
-        self.to_linear_srgb = np.linalg.solve(_SRGB_TO_XYZ, _D50_TO_D65 @ self.matrix)
+        # linear RGB -> linear sRGB, through XYZ D50 -> D65, as relative colorimetric does
+        cat = _D50_TO_D65 if adaptation == "bradford" else _adapt(_D50, _D65, adaptation)
+        self.to_linear_srgb = np.linalg.solve(_SRGB_TO_XYZ, cat @ self.matrix)
 
     def linear(self, rgb: np.ndarray) -> np.ndarray:
         """Encoded values (..., 3) -> the profile's linear RGB."""
@@ -134,10 +174,14 @@ class MatrixProfile:
         return bool(np.abs(self.to_srgb(grid) - grid).max() < tol)
 
 
-def matrix_profile(data: bytes) -> MatrixProfile | None:
-    """The profile as matrices and curves, or ``None`` if it isn't a readable matrix/TRC RGB profile."""
+def matrix_profile(data: bytes, adaptation: str = "bradford") -> MatrixProfile | None:
+    """The profile as matrices and curves, or ``None`` if it isn't a readable matrix/TRC RGB profile.
+
+    ``adaptation`` is the chromatic adaptation from D50 to D65 (``adaptation_matrix``); an unknown one raises
+    ``ValueError``."""
+    adaptation = _adaptation_name(adaptation)
     try:
-        return MatrixProfile(data)
+        return MatrixProfile(data, adaptation)
     except (ValueError, struct.error, ZeroDivisionError, np.linalg.LinAlgError):
         return None
 
