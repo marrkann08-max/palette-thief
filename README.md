@@ -3,14 +3,12 @@
 <h1 align="center">Palette Thief</h1>
 
 <p align="center"><b>Steal the colours of one picture. Repaint another.</b><br>
-Perceptual palettes, optimal-transport colour transfer, contrast checking and design tokens: in Python, on the command line, in your browser and in JavaScript.</p>
+Love the colours of a photo on your Pinterest board? Put them into your own photos in a couple of clicks.<br>
+Free, open source, and private: your pictures never leave your device.</p>
 
 <p align="center">
 <a href="https://marrkann08-max.github.io/palette-thief/"><b>Try it in your browser →</b></a> ·
-<a href="https://marrkann08-max.github.io/palette-thief/media/palette-thief.mp4">Watch the 68-second video</a> ·
-<a href="https://marrkann08-max.github.io/palette-thief/api/palette_thief.html">API reference</a> ·
-<a href="https://marrkann08-max.github.io/palette-thief/benchmarks.html">Interactive benchmarks</a> ·
-<a href="https://github.com/marrkann08-max/palette-thief/blob/main/CHANGELOG.md">Changelog</a>
+<a href="https://marrkann08-max.github.io/palette-thief/media/palette-thief.mp4">Watch the 68-second video</a>
 </p>
 
 <p align="center">
@@ -22,90 +20,76 @@ Perceptual palettes, optimal-transport colour transfer, contrast checking and de
 
 ![Each row: a photo and its 6 colours, a second photo, that photo repainted in the first one's colours, and redrawn with only those 6 colours.](https://raw.githubusercontent.com/marrkann08-max/palette-thief/main/assets/photos.jpg)
 
-<sub>Photos: coffee by Rachel Michetti (CC0); Eileen Collins, NASA (public domain); Chelsea the cat by Stefan van der Walt (CC0); Hubble eXtreme Deep Field, NASA (public domain); DSCOVR launch, SpaceX (public domain). All via scikit-image.</sub>
-
-On 900 held-out photo pairs, its repaints are **27–30% closer to the source's colours** than Reinhard's or Monge-Kantorovich's at 50% strength, which keep about the same structure, and no method tested beats it on colour and structure at once ([benchmarks](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#headline); [where others win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win)). These are measurements by formula, not people's ratings.
+<sub>Each row: a photo and its main colours → another photo → that photo repainted in those colours → redrawn with only those colours. Photos: coffee by Rachel Michetti (CC0); Eileen Collins, NASA (public domain); Chelsea the cat by Stefan van der Walt (CC0); Hubble eXtreme Deep Field, NASA (public domain); DSCOVR launch, SpaceX (public domain). All via scikit-image.</sub>
 
 In a user study, around 30 people tried it and said they liked it; most use it to put the colours of their Pinterest boards into their own photos.
 
-![Colour distance against structure kept: the Palette Thief line lies above and to the left of the lines for Reinhard, histogram matching, Monge-Kantorovich, iterative distribution transfer and Chang et al. (2015) at every setting.](https://raw.githubusercontent.com/marrkann08-max/palette-thief/main/assets/tradeoff.svg)
+## What you can do with it
 
-## Quick start
+- 🎨 **Repaint a photo in another photo's colours.** Give your holiday pictures the look of a film still, a painting or a mood board, without the result looking fake.
+- 🖌️ **Pull the main colours out of any picture.** As many as a person would actually tell apart, or as many as you ask for.
+- 🔤 **Check that text will be readable.** See which of your colours work on which, and get the nearest colour that does.
+- 📦 **Use the colours anywhere.** Download them for CSS, Tailwind, design tokens, Adobe (ASE), GIMP or as an SVG strip.
+- 🎞️ **Recolour GIFs and animations** without the colours flickering from frame to frame.
+- 🔒 **Keep it private.** Everything runs on your computer or in your browser tab. Nothing is uploaded.
+
+## Try it
+
+**No install: [open the browser app](https://marrkann08-max.github.io/palette-thief/).** Drop in two pictures: the one whose colours you like, and the one to repaint. Then download the result. It works on phones too, and offline once you've visited it once.
+
+**On your computer** (Python 3.10 or newer, on Windows, macOS or Linux):
 
 ```sh
-pip install palette-thief          # Python 3.10+ on Windows, macOS or Linux; needs only NumPy and Pillow
-pip install "palette-thief[app]"   # adds the drag-and-drop window
-npm install palette-thief          # the JavaScript package
+pip install "palette-thief[app]"
+palette-thief app                  # opens a drag-and-drop window
+```
+
+**On the command line:**
+
+```sh
+palette-thief transfer sunset.jpg forest.jpg -o forest-at-dusk.png   # repaint the forest in the sunset's colours
+palette-thief extract sunset.jpg -k auto                             # show the sunset's main colours
+palette-thief extract sunset.jpg -o brand.css                        # save them for your website
+palette-thief contrast sunset.jpg -k 5                               # which colours are readable on which
+palette-thief video sunset.jpg clip.gif -o clip-at-dusk.gif          # recolour an animation
+```
+
+No photo to hand? Use a built-in one: `scene:sunset`, `scene:forest` or `scene:neon`. Run `palette-thief COMMAND --help` for every option, or see the [guide](https://github.com/marrkann08-max/palette-thief/blob/main/docs/GUIDE.md#command-line).
+
+## For developers
+
+### Python
+
+```sh
+pip install palette-thief          # needs only NumPy and Pillow
 ```
 
 ```python
 from palette_thief import load_image, palette, transfer, save_image
 
-colours, shares = palette(load_image("sunset.jpg"), k="auto")      # as many colours as a person would tell apart
+colours, shares = palette(load_image("sunset.jpg"), k="auto")      # the sunset's main colours
 forest = load_image("forest.jpg")
 save_image(transfer(forest, colours, source_shares=shares), "forest-at-dusk.png")
 ```
 
-Or on the command line: `palette-thief transfer sunset.jpg forest.jpg -o forest-at-dusk.png`. No photo to hand? Every image argument also accepts a built-in scene: `scene:sunset`, `scene:forest` or `scene:neon`.
+You can also save a recolouring as a reusable plan and apply it to many pictures, use masks to repaint only part of a picture, and work with wide-gamut (Display P3), 16-bit and HDR images. The [guide](https://github.com/marrkann08-max/palette-thief/blob/main/docs/GUIDE.md#python) shows how, and the [API reference](https://marrkann08-max.github.io/palette-thief/api/palette_thief.html) documents every function.
 
-## What it does
+### JavaScript
 
-- **Palettes that look right.** k-means++ in CIELAB, where equal distances look equally different. `k="auto"` picks as many colours as a person would tell apart; `vivid` lets a small red flower in a green field win a slot.
-- **Recolouring by optimal transport.** Colours are paired by how much of each picture they cover, so a sky that fills half the picture can't all become a colour that covers 5% of the source. Shifts are smoothed along edges so grain isn't amplified, and colours a screen can't show are gamut-mapped (CSS Color 4), not clipped. Masks, one picked colour, or each area on its own.
-- **Video, wide gamut, high precision.** One plan per clip or per scene, so colours don't flicker; Display P3, ICC profiles, 16-bit PNG and HDR.
-- **Design tools.** A WCAG 2.2 contrast grid that suggests the nearest readable colour, OKLCh harmonies, colour-blindness checks, posterising with dithering, and exports for **CSS, Tailwind, SCSS, W3C design tokens, Adobe ASE, GIMP and SVG**.
-- **Everywhere you work.** A Python library, a command line, a drag-and-drop window, a private [offline browser app](https://marrkann08-max.github.io/palette-thief/), a **JavaScript package** (WebAssembly SIMD) that gives the Python package's answers, and a **GitHub Action**.
-- **Checked, not just tested.** More than 1,100 tests, including fuzzing of every file reader and property tests of every documented guarantee; each algorithm compared with an established implementation; nightly mutation testing; and CI gates on the public API, speed and memory.
-
-## Command line
-
-```sh
-palette-thief extract sunset.jpg -k auto                       # print the main colours as swatches
-palette-thief extract sunset.jpg -o brand.tokens.json          # design tokens, CSS, ASE...: the extension picks
-palette-thief contrast sunset.jpg -k 5                         # which colours are readable on which (WCAG 2.2)
-palette-thief transfer sunset.jpg forest.jpg -o dusk.png       # repaint the forest in the sunset's colours
-palette-thief video sunset.jpg clip.gif -o clip-at-dusk.gif    # an animation, without flicker
-palette-thief posterise sunset.jpg forest.jpg --dither blue-noise -o poster.png
-palette-thief app                                              # the drag-and-drop window
-```
-
-The [guide](https://github.com/marrkann08-max/palette-thief/blob/main/docs/GUIDE.md#command-line) has every task (masks, matching options, wide gamut, 16-bit, folders, colour-blindness, gamut diagrams) and the [export formats](https://github.com/marrkann08-max/palette-thief/blob/main/docs/GUIDE.md#export-formats); `palette-thief COMMAND --help` lists every option.
-
-## Python
-
-```python
-from palette_thief import Palette, contrast_ratio, load_image, readable
-
-p = Palette.from_image("sunset.jpg", colours="auto")   # colours, shares and where they came from
-p.save("sunset.tokens.json")                           # any export format, by extension
-
-forest = load_image("forest.jpg")
-plan = p.plan(forest)                                  # decide how colours move once...
-plan.save("forest.plan.json")                          # ...keep it, exact to the bit...
-out = plan.apply(forest)                               # ...and apply it to any number of pictures
-
-if contrast_ratio(p.colours[0], p.colours[1]) < 4.5:   # the nearest colour that is readable
-    fixed = readable(p.colours[0], p.colours[1], 4.5)
-```
-
-Images are NumPy arrays (floats in `[0, 1]`, or 8- or 16-bit integers; grey, RGB or RGBA). The [guide](https://github.com/marrkann08-max/palette-thief/blob/main/docs/GUIDE.md#python) covers masks, matching options, video, dithering, wide gamut, colour vision, resource limits for untrusted files, errors and plugins; the [API reference](https://marrkann08-max.github.io/palette-thief/api/palette_thief.html) documents every public function.
-
-## JavaScript
+The browser app's engine is a plain JavaScript module with no dependencies. It isn't on npm yet, so import it straight from the app's site:
 
 ```js
-import { palette, transfer, exportPalette } from "palette-thief";
+import { palette, transfer, exportPalette } from "https://marrkann08-max.github.io/palette-thief/palette.js";
 
 const { colours, shares } = palette(rgb, "auto");               // rgb: Float64Array of 0..1 triples
 const out = transfer(rgb2, height, width, colours, { shares });
 ```
 
-WebAssembly SIMD where the runtime has it, TypeScript types, and a promise-based worker API (`palette-thief/async`). See [js/README.md](https://github.com/marrkann08-max/palette-thief/blob/main/js/README.md) and [what the port covers](https://github.com/marrkann08-max/palette-thief/blob/main/docs/COMPATIBILITY.md).
+See [js/README.md](https://github.com/marrkann08-max/palette-thief/blob/main/js/README.md) and [what the JavaScript version covers](https://github.com/marrkann08-max/palette-thief/blob/main/docs/COMPATIBILITY.md).
 
-## Browser app
+### GitHub Action
 
-[marrkann08-max.github.io/palette-thief](https://marrkann08-max.github.io/palette-thief/) runs entirely in the page and works offline once visited. Drop or paste two pictures; edit and lock palette colours; fix contrast in one click; recolour just a picked colour; undo and redo; compare before and after with a slider; download (or share, on a phone) at any size; save your settings. It is checked with axe-core at desktop and phone sizes and runs under a strict Content Security Policy.
-
-## GitHub Action
+Turn a brand image into design tokens on every push:
 
 ```yaml
 - uses: marrkann08-max/palette-thief@main
@@ -116,46 +100,42 @@ WebAssembly SIMD where the runtime has it, TypeScript types, and a promise-based
 
 More options are in the [guide](https://github.com/marrkann08-max/palette-thief/blob/main/docs/GUIDE.md#github-action).
 
+## How well it works
+
+![Colour distance against structure kept: the Palette Thief line lies above and to the left of the lines for Reinhard, histogram matching, Monge-Kantorovich, iterative distribution transfer and Chang et al. (2015) at every setting.](https://raw.githubusercontent.com/marrkann08-max/palette-thief/main/assets/tradeoff.svg)
+
+Tested on 900 pairs of real photos, against five well-known recolouring methods:
+
+- **Closer colours.** Its repaints are **27–30% closer to the source's colours** than Reinhard's or Monge-Kantorovich's at 50% strength, while keeping about the same detail. No method tested beats it on colour and detail at once.
+- **Better palettes.** 11–27% less error than Pillow's built-in palettes and colorthief, and slightly ahead of scikit-learn's k-means.
+- **The right number of colours.** `k="auto"` finds it on 95% of test pictures, against 35% for the usual "elbow" method.
+- **Fast enough.** A palette takes about 0.1 seconds; repainting a 12-megapixel photo takes about 2 seconds on a laptop.
+
+These scores come from standard colour and detail formulas, not people's ratings. [BENCHMARKS.md](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#headline) has every table, and [where other methods win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win). You can also browse the [interactive benchmarks](https://marrkann08-max.github.io/palette-thief/benchmarks.html).
+
 ## How it works
 
-1. **Load** the picture, converting an embedded colour profile so colours are measured as they look.
-2. **Sample** 6,000 pixels, convert them to **CIELAB** and cluster them with **k-means++** (with `k="auto"`, into 12, then merge colours closer than about three just-noticeable differences).
-3. **Match** the target's clusters to the palette by **optimal transport**, counting lightness three times so shading order mostly survives.
-4. **Move** each pixel by a soft blend of nearby clusters' offsets, **smoothed** by a guided filter so they change only at real edges.
-5. **Gamut-map** colours a screen can't show, the CSS Color 4 way: keep lightness and hue, reduce chroma.
+1. **Find the colours.** Sample the picture and group similar pixels together, in a colour space where equal distances look equally different to people (CIELAB).
+2. **Pair them up.** Match each colour of your photo to a colour of the source using *optimal transport*: colours are paired by how much of each picture they cover, so a sky that fills half your photo can't all turn into a colour that covers 5% of the source.
+3. **Repaint smoothly.** Shift every pixel towards its new colour, smoothing the change so it follows real edges and doesn't make grain or noise worse.
+4. **Keep colours showable.** Colours a screen can't display are toned down gently, keeping their lightness and hue, instead of being clipped.
 
-In depth:
+The [technical report](https://github.com/marrkann08-max/palette-thief/blob/main/docs/REPORT.md) has the maths, and [ARCHITECTURE.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/ARCHITECTURE.md) how the code is organised.
 
-- [REPORT.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/REPORT.md): the equations, complexity, verification and limitations of every step.
-- [ARCHITECTURE.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/ARCHITECTURE.md): the modules, their dependency rules, and how the two ports are kept in step.
-- [GUARANTEES.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/GUARANTEES.md): what the library promises, and the test behind each promise.
-- [COMPATIBILITY.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/COMPATIBILITY.md): Python and JavaScript side by side, and saved-file compatibility.
-- [THREAT_MODEL.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/THREAT_MODEL.md) and [SECURITY.md](https://github.com/marrkann08-max/palette-thief/blob/main/SECURITY.md): untrusted files and how they are handled.
-- [RELEASING.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/RELEASING.md): how releases are built, signed, published and rolled back.
+## Good to know
 
-## Results
+- It matches colours, not objects: it doesn't know what's sky and what's skin. Use a mask or pick one colour to repaint when you want only part of a picture to change.
+- Very high-contrast photos can lose a little fine texture.
+- Big pictures take a few seconds, since everything runs on your own computer, without a GPU.
+- Video files (MP4, MOV) aren't supported yet: GIFs, animated WebP/PNG and folders of frames are.
 
-On 1,000 public-domain and CC0 photos, reported on the 900 never used for tuning. [BENCHMARKS.md](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#headline) has every table, method and confidence interval, and the [interactive benchmarks page](https://marrkann08-max.github.io/palette-thief/benchmarks.html) has the per-pair scores.
+The [technical report](https://github.com/marrkann08-max/palette-thief/blob/main/docs/REPORT.md#11-limitations) lists every known limitation in detail.
 
-- **Recolouring**: against Reinhard, histogram matching, Monge-Kantorovich, iterative distribution transfer and Chang et al.'s palette-based recolouring, no method is significantly better on colour distance and structure at once; at the same structure kept, colours are 27–30% closer to the source's. Others win mostly on high-contrast photos ([where others win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win)).
-- **Palettes**: slightly ahead of scikit-learn's k-means in Lab (small but significant), and 11–27% less error than Pillow's octree and median cut and colorthief.
-- **How many colours**: `k="auto"` finds the right number on 95% of test pictures, against 35% for the elbow method.
-- **Video**: one plan per clip removes the flicker that repainting each frame adds (4.42 → 3.22; the input itself is 3.24).
-- **Speed**: a palette takes about 0.1 s; a 12-megapixel transfer about 2 s on an 8-core laptop, 4.7 s on one core ([scaling](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#scaling-to-4k-8k-and-long-animations)).
+## Built carefully
 
-## Limitations
+More than 1,100 tests run on Windows, macOS and Linux, plus browser tests in Chrome, Firefox and Safari's engine. Every algorithm is checked against an established implementation, the Python and JavaScript versions are checked against each other, and every file reader is fuzzed with broken and hostile files. [GUARANTEES.md](https://github.com/marrkann08-max/palette-thief/blob/main/docs/GUARANTEES.md) lists what the library promises and the test behind each promise; [SECURITY.md](https://github.com/marrkann08-max/palette-thief/blob/main/SECURITY.md) covers untrusted files.
 
-- **Scored by formulas.** The benchmark measures colour and structure with standard formulas (CIEDE2000, sliced Wasserstein distance, SSIM, edge correlation) rather than people's ratings, and its photos are Commons "Quality images", which are sharper and better exposed than typical snapshots.
-- Transport counts lightness three times as heavily as hue and colourfulness, so shading order survives but a hue can still land somewhere unexpected when the palette's colour of matching brightness has a different hue.
-- The method does not know what things are: a colour is matched the same way everywhere unless `spatial`, a mask or `--only` separates it. Sky-to-sky, skin-to-skin transfer would need a segmentation model, which this project leaves out to stay small and dependency-free.
-- On high-contrast photos the guided-filter smoothing softens a little fine texture; there some other methods' 50% blends keep slightly more (see [where others win](https://github.com/marrkann08-max/palette-thief/blob/main/BENCHMARKS.md#where-others-win)).
-- Smoothing follows edges in lightness, so two neighbouring areas of equal lightness but different colour can blend slightly at their border. Transfer averages the colours a cluster receives, so a palette with many similar colours can come out a little flatter than the source.
-- Everything is NumPy, with no compiled code or GPU. A 12-megapixel transfer takes about 2 seconds on an 8-core laptop (pictures from 4 megapixels are repainted on all cores; 4.7 seconds on one), and an 8K one about 13 seconds on one core and 855 MiB beyond the input. The browser app previews at up to 1,600 pixels across; full-size downloads are limited by the browser's memory.
-- `transfer_animation` streams one frame at a time: writing a folder of frames, 1,000 frames at 720p peaked at 123 MiB, about the same as 100 (119 MiB). With a GIF in and out, peak memory still grew with length (52 MiB for 100 frames of 320 × 180, 108 MiB for 1,000), and an animated PNG output gathers its 8-bit frames before writing.
-- The JavaScript port does not have spatial matching, unbalanced or partial transport, dithering, wide gamut or scene detection; those are Python only.
-- HDR pictures are read and tone-mapped to a normal display range; results are written as ordinary (8- or 16-bit) pictures, not HDR.
-
-## Development
+## Contributing
 
 ```sh
 git clone https://github.com/marrkann08-max/palette-thief.git
@@ -166,7 +146,7 @@ pip install -e ".[app]" --group dev
 pytest && ruff check . && pyright
 ```
 
-CI runs the tests on Linux, Windows and macOS for Python 3.10 to 3.14, drives the browser app in Chromium, Firefox and WebKit, compares every algorithm with an established implementation and the two ports with each other, requires 91.5% coverage (branches included), and gates every push on speed, memory and the public API. [CONTRIBUTING.md](https://github.com/marrkann08-max/palette-thief/blob/main/CONTRIBUTING.md) has the details and how to help, [MUTATION.md](https://github.com/marrkann08-max/palette-thief/blob/main/MUTATION.md) the mutation-testing results, and [CHANGELOG.md](https://github.com/marrkann08-max/palette-thief/blob/main/CHANGELOG.md) each release's changes.
+[CONTRIBUTING.md](https://github.com/marrkann08-max/palette-thief/blob/main/CONTRIBUTING.md) explains how to help, and the [changelog](https://github.com/marrkann08-max/palette-thief/blob/main/CHANGELOG.md) lists each release's changes.
 
 Palette Thief began as Day 020 of my [30 Days, 30 Projects](https://github.com/marrkann08-max/100-days-ai-ml) series.
 
