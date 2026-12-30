@@ -107,8 +107,9 @@ def test_every_match_method_has_a_saved_plan():
 
 # --- the browser app: settings files and palettes from Python ----------------------------------------------------
 
-node = pytest.mark.skipif(shutil.which("node") is None or not (ROOT / "js").exists(),
-                          reason="needs Node.js and the js/ folder of a source checkout")
+# The source package (sdist) has js/ but not the app in docs/, so both are checked for.
+node = pytest.mark.skipif(shutil.which("node") is None or not (ROOT / "js").exists() or not (ROOT / "docs" / "settings.js").exists(),
+                          reason="needs Node.js and the js/ and docs/ folders of a source checkout")
 
 
 @node
