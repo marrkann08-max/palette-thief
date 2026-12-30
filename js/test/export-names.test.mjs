@@ -29,3 +29,11 @@ test("Sinkhorn with negative costs minimises, as core._sinkhorn", () => {
   plan.forEach((v, i) => assert.ok(Math.abs(v - exact[i]) < 1e-3, `${plan} vs ${exact}`));
   assert.ok(Math.abs(plan[0] - 0.3) < 1e-3 && Math.abs(plan[3] - 0.5) < 1e-3);
 });
+
+test("8-bit codes round halves to even, as Python's round", () => {
+  assert.equal(P.exportPalette([[0.3, 0.7, 0.1]], [1], "hex"), "#4cb21a\n");   // 76.5 -> 76, 178.5 -> 178, 25.5 -> 26
+});
+
+test("the json export writes a whole-number share as Python does (1.0)", () => {
+  assert.match(P.exportPalette([[1, 0, 0]], [1], "json", "x"), /"share": 1\.0\n/);
+});

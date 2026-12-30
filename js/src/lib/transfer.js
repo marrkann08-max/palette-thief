@@ -1,6 +1,6 @@
 // Colour transfer: each cluster of the picture moves towards the palette colours transport gives it, smoothed
 // edge-aware by a guided filter, at low resolution and then upsampled (as core.transfer).
-import { labToRgb, rgbToLab } from "./colour.js";
+import { labToRgb, rgbToLab, roundEven } from "./colour.js";
 import { kmeans, samplePixels, sqDist } from "./kmeans.js";
 import { distinct } from "./palettes.js";
 import { transportPlan } from "./transport.js";
@@ -107,7 +107,7 @@ function clusterShifts(centres, labels, src, shares, match) {
     const byL = (arr, n) => [...Array(n).keys()].sort((x, y) => arr[3 * x] - arr[3 * y]);
     const tOrder = byL(centres, kt), sOrder = byL(src, k);
     tOrder.forEach((tj, n) => {
-      const sj = sOrder[Math.round(n * (k - 1) / (kt - 1))];
+      const sj = sOrder[roundEven(n * (k - 1) / (kt - 1))];
       for (let c = 0; c < 3; c++) shift[3 * tj + c] = src[3 * sj + c] - centres[3 * tj + c];
     });
     return shift;
