@@ -513,12 +513,19 @@ def load_frames(source: str | Path, max_side: int | None = None, alpha: bool = F
     """Every frame of an animated GIF, WebP or PNG, or every picture in a folder (sorted by name, numbers by value).
 
     Returns the frames as float RGB (RGBA with ``alpha=True``) and a dict of what ``save_frames`` needs to write
-    them back the same way (frame durations and looping: 0 forever, None once). For long animations,
-    ``iter_frames`` reads one frame at a time instead.
+    them back the same way (frame durations and looping: 0 forever, None once). As every frame is held, their
+    pixels together may not exceed the limit for one picture (twice ``PIL.Image.MAX_IMAGE_PIXELS``): a longer
+    animation raises ``OSError``. For long animations, ``iter_frames`` reads one frame at a time instead.
     """
     path = Path(source)
     frames, durations = [], []
+    limit, total = Image.MAX_IMAGE_PIXELS, 0
     for frame, duration in _frames(path, max_side, alpha=alpha):
+        assert frame is not None
+        total += frame.shape[0] * frame.shape[1]
+        if limit and total > 2 * limit:   # Pillow's limit is per frame; all of them are held here
+            raise Image.DecompressionBombError(f"{source}: its frames hold more than the {2 * limit} pixels allowed in all; "
+                                               "iter_frames reads them one at a time")
         frames.append(frame)
         durations.append(duration)
     loop: int | None = 0

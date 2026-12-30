@@ -300,8 +300,6 @@ def test_many_frames_stream_in_the_memory_of_one(tmp_path, fmt):
     assert count == 400 and peak < 4 * MB
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: load_frames has no bound on the total decoded pixels: Pillow's limit is "
-                                       "per frame, so a 100 KB animation of many frames can expand to gigabytes")
 @pytest.mark.parametrize("fmt", ["GIF", "WEBP"])
 def test_load_frames_refuses_an_animation_too_big_in_total(tmp_path, small_pixel_limit, fmt):
     """Each 64 x 64 frame is far under the (lowered) limit of 100,000 pixels, but 600 of them are 2.4 million:

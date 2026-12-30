@@ -41,6 +41,23 @@ def test_a_valid_picture_in_another_format_is_refused_naming_the_file(tmp_path, 
         assert str(path) in str(info.value)
 
 
+def _animation(path, frames: int, side: int) -> None:
+    images = [Image.new("L", (side, side), 255 * (i % 2)) for i in range(frames)]
+    images[0].save(path, save_all=True, append_images=images[1:], duration=20, loop=0)
+
+
+def test_load_frames_limits_the_total_but_iter_frames_streams(tmp_path, monkeypatch):
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 5_000)   # 10,000 pixels in all
+    path = tmp_path / "long.gif"
+    _animation(path, 4, 64)   # each frame 4,096 pixels: under the limit alone, over it together
+    with pytest.raises(UnreadableFileError, match="iter_frames") as info:
+        load_frames(path)
+    assert str(path) in str(info.value)
+    assert len(list(iter_frames(path))) == 4
+    frames, _ = load_frames(path, max_side=32)   # shrunk frames are what is held
+    assert len(frames) == 4
+
+
 def test_an_8bit_png_profile_bomb_is_an_unreadable_file_naming_it(tmp_path):
     import zlib
 
