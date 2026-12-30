@@ -11,7 +11,7 @@ import numpy as np
 from ..errors import InvalidOptionError, InvalidPaletteError
 from .bands import _check_threads, _in_bands, _index_type, _output, _pixels, _with_alpha
 from .clustering import kmeans
-from .colourspace import lab_to_rgb, rgb_to_lab
+from .colourspace import _mm, lab_to_rgb, rgb_to_lab
 from .filtering import _guided_coeffs, _shrink, _stretch_columns, _stretch_rows
 from .matching import _MATCHES, _cluster_shifts, _is_matching_plugin, _match_names
 from .regions import _regions
@@ -77,7 +77,7 @@ def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None, t
     # Each chunk's colours go straight into the result, which exists from the start, so the chunks are smaller than
     # elsewhere: their working arrays (about 60 bytes a pixel) sit on top of it.
     def chunk(i: int) -> None:
-        nearest = (rgb_to_lab(_pixels(rgb, i, i + _POSTERISE_CHUNK).astype(np.float32)) @ weights + bias).argmin(1)
+        nearest = (_mm(rgb_to_lab(_pixels(rgb, i, i + _POSTERISE_CHUNK).astype(np.float32)), weights) + bias).argmin(1)
         np.take(colours, nearest, axis=0, out=res[i:i + _POSTERISE_CHUNK], mode="clip")
 
     _in_bands(chunk, range(0, len(res), _POSTERISE_CHUNK), threads)
@@ -87,13 +87,13 @@ def posterise(img: np.ndarray, colours: np.ndarray, dither: str | None = None, t
 def _blended_shift(lab: np.ndarray, centres: np.ndarray, shift: np.ndarray) -> np.ndarray:
     # A soft blend between nearby clusters avoids hard edges. The weights only need each squared distance less the
     # nearest one, so |x - c|^2 = |x|^2 - 2 x.c + |c|^2 drops |x|^2: one matrix product, no (n, k, d) array.
-    d = (centres * centres).sum(1) - 2 * (lab @ centres.T)
+    d = (centres * centres).sum(1) - 2 * _mm(lab, centres.T)
     d -= d.min(1, keepdims=True)
     np.negative(d, out=d)
     d /= 60.0
     w = np.exp(d, out=d)
     w /= w.sum(1, keepdims=True)
-    return w @ shift
+    return _mm(w, shift)
 
 
 _TRANSFER_GAMUTS = ("map", "clip", "p3")

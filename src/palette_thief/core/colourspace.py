@@ -22,6 +22,19 @@ def _float(a) -> np.ndarray:
     return a if a.dtype == np.float32 else a.astype(np.float64, copy=False)
 
 
+def _mm(a: np.ndarray, m: np.ndarray) -> np.ndarray:
+    """``a @ m`` over the last axis, for the small matrices of colour maths, without BLAS.
+
+    numpy hands ``@`` to BLAS, which splits a large product over its own threads but runs one called from a worker
+    thread whole, with other kernels that round differently (seen on ARM64 with NumPy 2.2), and OpenBLAS has also
+    hung under calls from several threads at once. ``transfer`` and ``posterise`` run their bands on threads and
+    promise the same bytes on any number of them, so their arithmetic must not depend on that. Reversing the inner
+    axis of both operands gives the same product but an operand BLAS can't take (a negative stride), so numpy uses its
+    own loop, which sums in one fixed order: about 1.5x BLAS's time for these 3-wide products, where np.einsum takes 3x
+    to 7x. ``tests/test_core.py`` checks that the result is the same on 1, 2, 5 and all threads."""
+    return a[..., ::-1] @ m[::-1]
+
+
 def rgb_to_lab(rgb: np.ndarray) -> np.ndarray:
     """sRGB floats in [0, 1], shape (..., 3) -> CIELAB (L in 0..100), same shape.
 
@@ -37,7 +50,7 @@ def rgb_to_lab(rgb: np.ndarray) -> np.ndarray:
     if rgb.size and rgb.min() < -0.04045:   # extended sRGB (a WideImage): the curve mirrored below 0
         below = rgb < -0.04045
         lin[below] = -(((t(0.055) - rgb[below]) / t(1.055)) ** t(2.4))
-    xyz = lin @ (_M.T / _WHITE).astype(rgb.dtype)
+    xyz = _mm(lin, (_M.T / _WHITE).astype(rgb.dtype))
     f = (t(24389 / 27) * xyz + 16) / 116
     np.cbrt(xyz, out=f, where=xyz > 216 / 24389)
     lab = np.empty_like(f)
@@ -57,7 +70,7 @@ def _lab_to_linear(lab: np.ndarray) -> np.ndarray:
     cube = f * f * f
     xyz = (116 * f - 16) / t(24389 / 27)
     np.copyto(xyz, cube, where=cube > 216 / 24389)
-    return xyz @ (_M_INV * _WHITE).T.astype(lab.dtype)
+    return _mm(xyz, (_M_INV * _WHITE).T.astype(lab.dtype))
 
 
 def _encode(lin: np.ndarray) -> np.ndarray:
@@ -112,11 +125,11 @@ _GAMUT_STEPS = 14     # binary-search steps: chroma to within 2^-14 of the edge
 
 
 def _linear_to_oklab(lin: np.ndarray) -> np.ndarray:
-    return np.cbrt(lin @ _OK_M1.T) @ _OK_M2.T
+    return _mm(np.cbrt(_mm(lin, _OK_M1.T)), _OK_M2.T)
 
 
 def _oklab_to_linear(ok: np.ndarray) -> np.ndarray:
-    return (ok @ _OK_M2_INV.T) ** 3 @ _OK_M1_INV.T
+    return _mm(_mm(ok, _OK_M2_INV.T) ** 3, _OK_M1_INV.T)
 
 
 def _map_into_gamut(lin: np.ndarray) -> np.ndarray:

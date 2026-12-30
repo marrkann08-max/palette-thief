@@ -26,6 +26,7 @@ from functools import lru_cache
 
 import numpy as np
 
+from .core.colourspace import _mm
 from .errors import InvalidOptionError
 
 METHODS = ("floyd-steinberg", "bayer", "blue-noise")
@@ -38,7 +39,7 @@ _BLUE_SEED = 1993
 
 def _nearest(lab: np.ndarray, pal: np.ndarray) -> np.ndarray:
     """Index of the nearest palette colour (k, 3) to each row of ``lab`` (n, 3), by squared Lab distance."""
-    return (lab @ (-2 * pal.T) + (pal * pal).sum(1)).argmin(1)
+    return (_mm(lab, -2 * pal.T) + (pal * pal).sum(1)).argmin(1)
 
 
 def bayer_matrix(n: int = 8) -> np.ndarray:
@@ -143,7 +144,7 @@ def ordered(lab: np.ndarray, pal: np.ndarray, method: str, rows: slice | None = 
     attempt = np.empty_like(x)
     for i in range(_CANDIDATES):
         np.add(x, err, out=attempt)
-        c = (attempt @ weights + bias).argmin(1)
+        c = (_mm(attempt, weights) + bias).argmin(1)
         cands[:, i] = rank_of[c]
         err += x
         err -= pal32[c]
