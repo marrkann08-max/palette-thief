@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import SCENE, ready, swatch_hexes
+from conftest import SCENE, known_difference, ready, swatch_hexes
 
 pytestmark = pytest.mark.e2e
 
@@ -122,7 +122,9 @@ def test_posterise_mode(page):
     page.wait_for_function("document.querySelector('#status').textContent.includes('px in')")
 
 
-def test_works_offline_after_the_first_visit(browser, site):
+def test_works_offline_after_the_first_visit(browser, site, request):
+    known_difference(request, ["webkit"], "Playwright's WebKit on Linux doesn't bring a page controlled by its service worker back "
+                     "after a reload", platforms=["linux"])
     context = browser.new_context()
     pg = context.new_page()
     pg.goto(site)

@@ -380,7 +380,7 @@ def _oklab(c: np.ndarray) -> np.ndarray:
 
 
 def _is_number(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and np.isfinite(v)
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and bool(np.isfinite(v))
 
 
 def _parse_hex(code) -> list[float]:

@@ -152,3 +152,13 @@ def ready(pg):
 
 def swatch_hexes(pg):
     return pg.eval_on_selector_all("#swatches .hexbtn", "els => els.map(e => e.dataset.hex)")
+
+
+def known_difference(request, engines, reason, platforms=None):
+    """Mark the running test as an expected failure (not strict) in the given engines, and optionally only on the
+    given platforms (sys.platform prefixes): engine differences show in the report instead of being hidden."""
+    import sys
+
+    engine = request.getfixturevalue("e2e_engine")
+    if engine in engines and (platforms is None or sys.platform.startswith(tuple(platforms))):
+        request.applymarker(pytest.mark.xfail(strict=False, reason=f"{engine}: {reason}"))

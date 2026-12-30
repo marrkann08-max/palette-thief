@@ -5,7 +5,7 @@ import shutil
 
 import numpy as np
 import pytest
-from conftest import DOCS, SCENE, open_page, ready, serve, swatch_hexes
+from conftest import DOCS, SCENE, known_difference, open_page, ready, serve, swatch_hexes
 
 pytestmark = pytest.mark.e2e
 
@@ -123,7 +123,9 @@ def test_cache_clean_up_leaves_other_apps_caches_alone(browser, site):
     context.close()
 
 
-def test_a_new_version_is_used_on_the_next_visit(browser, tmp_path):
+def test_a_new_version_is_used_on_the_next_visit(browser, tmp_path, request):
+    known_difference(request, ["webkit"], "Playwright's WebKit on Linux doesn't bring a page controlled by its service worker back "
+                     "after a reload", platforms=["linux"])
     copy = tmp_path / "site"
     shutil.copytree(DOCS, copy, ignore=shutil.ignore_patterns("media", "study", "api", "benchmarks.html", "results.json"))
     server, url = serve(copy)

@@ -377,6 +377,7 @@ def pictures(tmp_path, monkeypatch):
     rng = np.random.default_rng(0)
     for name in ("a.png", "b.png"):
         Image.fromarray((rng.random((12, 12, 3)) * 255).astype(np.uint8)).save(name)
+    (tmp_path / "x").mkdir()   # so ./x/../b.png names b.png on every system (Linux won't walk through a missing folder)
     return tmp_path
 
 

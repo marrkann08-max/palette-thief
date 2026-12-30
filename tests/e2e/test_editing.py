@@ -332,7 +332,7 @@ def focus_ring(pg):
 
 
 @pytest.mark.parametrize("viewport", [{"width": 1280, "height": 900}, {"width": 390, "height": 844}], ids=["desktop", "phone"])
-def test_everything_is_reachable_by_keyboard_with_a_visible_focus(browser, site, viewport):
+def test_everything_is_reachable_by_keyboard_with_a_visible_focus(browser, site, viewport, e2e_engine):
     errors = []
     context, pg = open_page(browser, site, errors, viewport=viewport)
     pg.goto(site)
@@ -357,7 +357,8 @@ def test_everything_is_reachable_by_keyboard_with_a_visible_focus(browser, site,
                  "drop-target:", "mode-transfer:", "strength:", "match:", "cut:slider", "out-size:", "download-image:",
                  "harmony-base:", ":video"]:
         assert want.lower() in names.lower(), f"{want} not reachable by Tab: {seen}"
-    assert any(s.endswith(":INPUT") and s.split(":")[0].isdigit() for s in seen), "colour inputs"
+    if e2e_engine != "webkit":   # WebKit, like Safari by default, leaves colour pickers out of the Tab order
+        assert any(s.endswith(":INPUT") and s.split(":")[0].isdigit() for s in seen), "colour inputs"
     assert missing_ring == []
     # Tabs: one stop for the group; arrow keys move between them.
     pg.focus("#tab-css")
