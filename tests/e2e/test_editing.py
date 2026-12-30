@@ -386,3 +386,19 @@ def test_sliders_and_controls_are_labelled(page):
     assert {s[0] for s in sliders} >= {"k", "vivid", "strength", "lightness", "cut"}
     assert all(name and value not in (None, "") for _, name, value in sliders)
     assert page.get_attribute("#progress-text", "role") == "status"
+
+
+def test_an_original_size_download_is_held_to_the_same_cap_as_a_custom_one(page):
+    # The original is wider than the most a download is repainted at (16,384 px across): choosing "Original size"
+    # once repainted it at full size anyway. It is now shrunk to the cap, and the note says why.
+    pytest.importorskip("PIL")
+    page.set_input_files("#file-target", files=[{"name": "wide.jpg", "mimeType": "image/jpeg", "buffer": gradient_jpeg(18000, 200)}])
+    wait_for_target(page, 1600)
+    page.select_option("#out-size", "original")
+    note = page.text_content("#size-note")
+    assert "repainted from the original at 16384 × 182 px" in note
+    assert "the most a browser tab can safely repaint" in note
+    page.select_option("#out-size", "custom")
+    page.fill("#out-side", "40000")
+    page.dispatch_event("#out-side", "input")
+    assert "at 16384 × 182 px" in page.text_content("#size-note")

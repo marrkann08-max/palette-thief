@@ -7,6 +7,8 @@ const SOURCE_SIDE = 512;    // the palette samples 6,000 pixels, so a small copy
 const TARGET_SIDE = 1600;   // preview repaint size in the browser
 const PREVIEW_SIDE = 1200;  // the source picture is only shown, so this is plenty
 const MAX_EXPORT_SIDE = 16384;
+// The most pixels a download is repainted at: about 3 GB of working memory, near what a browser tab can have.
+const MAX_EXPORT_PIXELS = 50e6;
 const FORMATS = [["css", "CSS"], ["tailwind", "Tailwind"], ["tokens", "Design tokens"], ["scss", "SCSS"], ["json", "JSON"],
   ["hex", "Hex"], ["gpl", "GIMP"], ["ase", "Adobe ASE"]];
 const EXT = { css: "css", tailwind: "json", tokens: "tokens.json", scss: "scss", json: "json", hex: "txt", gpl: "gpl", ase: "ase" };
@@ -329,12 +331,27 @@ async function repaint() {
 }
 
 // ---------- download size ----------
+// The longest side the download is repainted at, or null for the preview. Original and custom sizes are held to
+// the same caps (MAX_EXPORT_SIDE across, MAX_EXPORT_PIXELS in all), so a huge photo can't exhaust the tab.
 function exportSide() {
   const size = $("out-size").value;
   if (size === "preview" || !state.original) return null;
-  if (size === "original") return Math.max(...state.original);
-  const v = Math.round(+$("out-side").value);
-  return Number.isFinite(v) && v > 0 ? Math.min(MAX_EXPORT_SIDE, Math.max(16, v)) : null;
+  let side;
+  if (size === "original") side = Math.max(...state.original);
+  else {
+    const v = Math.round(+$("out-side").value);
+    if (!(Number.isFinite(v) && v > 0)) return null;
+    side = Math.max(16, v);
+  }
+  return capSide(state.original, side);
+}
+
+function capSide([w, h], side) {
+  side = Math.min(side, MAX_EXPORT_SIDE);
+  const [dw, dh] = fitTo([w, h], side);
+  if (dw * dh > MAX_EXPORT_PIXELS) side = Math.floor(side * Math.sqrt(MAX_EXPORT_PIXELS / (dw * dh)));
+  while (side > 16 && fitTo([w, h], side).reduce((a, b) => a * b) > MAX_EXPORT_PIXELS) side--;   // rounding
+  return side;
 }
 
 const fitTo = ([w, h], side) => {
@@ -352,8 +369,12 @@ function renderSize() {
   const side = exportSide();
   const [dw, dh] = side ? fitTo(state.original, side) : [w, h];
   const mp = (dw * dh) / 1e6;
+  const asked = $("out-size").value === "original" ? Math.max(ow, oh) : Math.round(+$("out-side").value);
+  const capped = side && side < Math.min(asked, Math.max(ow, oh));
   $("size-note").textContent = `The preview is ${w} × ${h} px${w === ow && h === oh ? ", the original's full size" : `; the original is ${ow} × ${oh} px`}. `
-    + (side ? `The download is repainted from the original at ${dw} × ${dh} px${mp > 24 ? ` (${mp.toFixed(0)} megapixels: this can take a while and a lot of memory)` : ""}.`
+    + (side ? `The download is repainted from the original at ${dw} × ${dh} px`
+      + (capped ? ` (the most a browser tab can safely repaint: ${MAX_EXPORT_PIXELS / 1e6} megapixels, ${MAX_EXPORT_SIDE} px across)` : "")
+      + `${mp > 24 ? ` (${mp.toFixed(0)} megapixels: this can take a while and a lot of memory)` : ""}.`
       : "The download is the preview.");
 }
 
