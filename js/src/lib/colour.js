@@ -22,6 +22,12 @@ export function rgbToLab(rgb) {
 const finv = (f) => (f ** 3 > EPS ? f ** 3 : (116 * f - 16) / KAPPA);
 export const gam = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.max(c, 0) ** (1 / 2.4) - 0.055);
 export const clip01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+/** Round to the nearest whole number, halves to even, as Python's round and NumPy's np.round do (Math.round rounds
+ * halves up): 76.5 -> 76, 77.5 -> 78. So 8-bit codes, distinct colours and rank picks agree with Python's. */
+export const roundEven = (x) => {
+  const r = Math.round(x);
+  return r - x === 0.5 && r % 2 !== 0 ? r - 1 : r;
+};
 
 const GAMUT_JND = 0.02, GAMUT_STEPS = 14;
 
@@ -35,8 +41,8 @@ export const okDist2 = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2]
 /** Linear sRGB a screen can't show -> the nearest it can, keeping lightness and hue (CSS Color 4; see core/colourspace.py). */
 export function mapIntoGamut(rgbLin) {
   const ok = linearToOk(rgbLin);
-  if (ok[0] >= 1) return [1, 1, 1];
-  if (ok[0] <= 0) return [0, 0, 0];
+  if (ok[0] >= 1 - 1e-12) return [1, 1, 1];   // the round trip from L = 1 can land a few ulps below it
+  if (ok[0] <= 1e-12) return [0, 0, 0];
   let out = clip3(okToLinear(ok));
   if (okDist2(linearToOk(out), ok) < GAMUT_JND ** 2) return out;
   let lo = 0, hi = 1;

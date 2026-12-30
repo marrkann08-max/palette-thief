@@ -130,9 +130,9 @@ def _map_into_gamut(lin: np.ndarray) -> np.ndarray:
     """
     ok = _linear_to_oklab(lin.astype(np.float64))
     out = np.clip(_oklab_to_linear(ok), 0, 1)
-    done = ok[:, 0] >= 1
+    done = ok[:, 0] >= 1 - 1e-12        # the round trip from L = 1 can land a few ulps below it
     out[done] = 1
-    dark = ok[:, 0] <= 0
+    dark = ok[:, 0] <= 1e-12
     out[dark] = 0
     done |= dark | (_sq_dists_rows(_linear_to_oklab(out), ok) < _GAMUT_JND ** 2)   # clipping is already indistinguishable
     lo, hi = np.zeros(len(ok)), np.ones(len(ok))

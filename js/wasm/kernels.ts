@@ -96,8 +96,8 @@ function okToLinear(l: f64, a: f64, b: f64): void {
 function mapIntoGamut(r: f64, g: f64, b: f64): void {
   linearToOk(r, g, b);
   const L = t0, A = t1, B = t2;
-  if (L >= 1) { o0 = o1 = o2 = 1; return; }
-  if (L <= 0) { o0 = o1 = o2 = 0; return; }
+  if (L >= 1 - 1e-12) { o0 = o1 = o2 = 1; return; }
+  if (L <= 1e-12) { o0 = o1 = o2 = 0; return; }
   okToLinear(L, A, B);
   let x0 = clip01(t0), x1 = clip01(t1), x2 = clip01(t2);
   linearToOk(x0, x1, x2);
