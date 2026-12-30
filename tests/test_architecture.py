@@ -11,7 +11,11 @@ from pathlib import Path
 
 import pytest
 
-PKG = Path(__file__).resolve().parent.parent / "src" / "palette_thief"
+import palette_thief
+
+# The package being tested: src/palette_thief in a checkout, or the installed copy when CI runs the tests against a
+# built wheel or sdist away from the source, so its layering is checked too.
+PKG = Path(palette_thief.__file__).resolve().parent
 MAX_LINES = 800
 
 # What each module of palette_thief.core may import from the others (at any depth: the order is a layering, from

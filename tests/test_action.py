@@ -21,6 +21,8 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 ACTION = ROOT / "action.yml"
 WORKFLOW = ROOT / ".github" / "workflows" / "action-test.yml"
+if not ACTION.exists():   # the tests run against an installed wheel or sdist, away from the repository
+    pytest.skip("needs the repository's action.yml", allow_module_level=True)
 
 
 def _run_blocks(text: str) -> list[str]:
