@@ -1,6 +1,6 @@
 # palette-thief (JavaScript)
 
-The JavaScript engine of [Palette Thief](https://github.com/marrkann08-max/palette-thief): the same code the [browser app](https://marrkann08-max.github.io/palette-thief/) runs, checked against the Python package by its test suite. One file, no dependencies; works in browsers, web workers and Node 18+.
+The JavaScript engine of [Palette Thief](https://github.com/marrkann08-max/palette-thief): the same code the [browser app](https://marrkann08-max.github.io/palette-thief/) runs, checked against the Python package by its test suite. Plain ES modules, no dependencies; works in browsers, web workers and Node 18+.
 
 ```sh
 npm install palette-thief
@@ -44,5 +44,21 @@ setAcceleration(false);  // always use the plain JavaScript
 Repeated runs on the busy machine moved the speed-ups by up to a third either way (`palette` 1.4 to 2.1x, `transfer` 1.3 to 1.6x).
 
 The k-means kernel compares two points at a time with SIMD; the colour conversions spend their time in `pow` and `cbrt`, which have no vector instructions, so they gain from avoiding allocations rather than from SIMD. A WebAssembly `rgbToLab` gained nothing on its own (0.9 to 1.0x: copying the pixels in and out cost what the kernel saved), so `rgbToLab` stays JavaScript; `transfer` uses the kernel inside its single pass over the picture. Rebuild the kernels with `npm run build:wasm` (the build is deterministic, and CI checks the committed `.wasm` matches its source).
+
+## Source layout
+
+In the [repository](https://github.com/marrkann08-max/palette-thief/tree/main/js), `js/` owns the library; the website in `docs/` only uses it.
+
+| Path | What it is |
+|---|---|
+| `src/palette.js` | The public API (`palette-thief`): re-exports the functions from `src/lib/`. |
+| `src/lib/*.js` | The code, by topic: `colour` (sRGB, CIELAB, OKLab, gamut), `constants` (matrices shared with the WebAssembly), `wasm` (loading the kernels), `kmeans`, `palettes`, `transport`, `transfer`, `design` (contrast, harmonies), `export`. Internal: import `palette.js`, not these. |
+| `src/palette-async.js`, `src/palette-worker-api.js` | `palette-thief/async` and `palette-thief/worker`: the functions as promises, run in a worker. |
+| `src/palette-wasm.js`, `src/palette.wasm` | The WebAssembly kernels, built from `wasm/kernels.ts` by `build-wasm.mjs` (committed). |
+| `palette.d.ts`, `palette-async.d.ts` | The types. |
+| `copy.mjs` | Copies `src/` to the top of `js/` for the package (`npm pack`, `npm test`); those copies are not committed. |
+| `sync-docs.mjs` | Copies the files the website imports into `docs/` (`npm run build:docs`). GitHub Pages serves `docs/` without a build, so the copies are committed; `npm test` fails if they differ from `src/`, and `sw-version.mjs` checks the service worker caches them all. |
+
+Edit `src/`, never the copies in `docs/`; then run `npm run build:docs` and `node sw-version.mjs`, and `npm test`.
 
 MIT licence.
