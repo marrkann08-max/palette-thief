@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from palette_thief import posterise, rgb_to_lab
-from palette_thief.core import _box, choose_k, kmeans_pp_init
+from palette_thief.core import _box, _round_to_marginals, choose_k, kmeans_pp_init, transport_plan
 from palette_thief.dither import floyd_steinberg, ordered
 from palette_thief.scenes import SCENES
 
@@ -57,3 +57,25 @@ def test_posterise_dithers_with_the_method_asked_for():
     np.testing.assert_array_equal(posterise(img, pal, dither="floyd-steinberg"), pal[floyd_steinberg(lab, pal_lab)])
     for method in ("bayer", "blue-noise"):
         np.testing.assert_array_equal(posterise(img, pal, dither=method), pal[ordered(lab, pal_lab, method)])
+
+
+def test_round_to_marginals_makes_both_sums_exact_from_a_plan_far_off():
+    rng = np.random.default_rng(3)
+    a, b = rng.random(5), rng.random(7)
+    a, b = a / a.sum(), b / b.sum()
+    for plan in (rng.random((5, 7)), rng.random((5, 7)) * 0.01, rng.random((5, 7)) * 3):
+        out = _round_to_marginals(plan, a, b)
+        assert out.min() >= 0
+        np.testing.assert_allclose(out.sum(1), a, atol=1e-12)
+        np.testing.assert_allclose(out.sum(0), b, atol=1e-12)
+
+
+def test_partial_transport_moves_exactly_the_mass_asked_for_when_costs_are_small():
+    # The dummy-to-dummy cost must stay above every real cost even when they are all well under 1.
+    rng = np.random.default_rng(4)
+    a, b = np.full(4, 0.25), np.full(5, 0.2)
+    cost = rng.random((4, 5)) * 0.01
+    for mass in (0.3, 0.6, 0.9):
+        plan = transport_plan(a, b, cost, method="partial", mass=mass)
+        assert plan.sum() == pytest.approx(mass, abs=1e-9)
+        assert (plan.sum(1) <= a + 1e-12).all() and (plan.sum(0) <= b + 1e-12).all()
