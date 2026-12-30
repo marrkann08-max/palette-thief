@@ -68,7 +68,7 @@ CORE_TESTS = ["tests/test_core.py", "tests/test_transport.py", "tests/test_ciede
               "tests/test_plan.py", "tests/test_smoothing.py", "tests/test_vivid.py", "tests/test_edge_cases.py", "tests/test_float32.py",
               "tests/test_properties.py", "tests/test_fixtures.py", "tests/test_reference.py", "tests/test_restarts_and_choose_k.py",
               "tests/test_spatial.py", "tests/test_wide.py", "tests/test_transport_variants.py", "tests/test_mask_plan.py",
-              "tests/test_dither.py", "tests/test_temporal.py", "tests/test_mutation_gaps.py"]
+              "tests/test_dither.py", "tests/test_temporal.py", "tests/test_mutation_gaps.py", "tests/test_bad_inputs.py"]
 TESTS = {
     **{module: CORE_TESTS for module in TARGETS if module.startswith("core/")},
     "dither.py": ["tests/test_dither.py"],
@@ -82,7 +82,7 @@ TESTS = {
     "metrics.py": ["tests/test_metrics.py", "tests/test_reference.py", "tests/test_mutation_gaps.py"],
     "gamutplot.py": ["tests/test_gamutplot.py", "tests/test_reference.py"],
     "design.py": ["tests/test_design.py", "tests/test_fixtures.py"],
-    "export.py": ["tests/test_export.py", "tests/test_fixtures.py", "tests/test_mutation_gaps.py"],
+    "export.py": ["tests/test_export.py", "tests/test_fixtures.py", "tests/test_mutation_gaps.py", "tests/test_bad_inputs.py"],
 }
 
 SWAP_BIN = {ast.Add: ast.Sub, ast.Sub: ast.Add, ast.Mult: ast.Div, ast.Div: ast.Mult, ast.Pow: ast.Mult, ast.FloorDiv: ast.Div,
