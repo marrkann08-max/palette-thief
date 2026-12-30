@@ -1,6 +1,6 @@
-// Reads a JSON job from stdin, runs docs/palette.js on it, prints JSON. Used by tests/test_web.py.
+// Reads a JSON job from stdin, runs js/src/palette.js (the library the browser app copies) on it, prints JSON. Used by tests/test_web.py.
 import { readFileSync } from "node:fs";
-import * as P from "../../docs/palette.js";
+import * as P from "../../js/src/palette.js";
 
 const job = JSON.parse(readFileSync(0, "utf8"));
 const arr = (a) => Float64Array.from(a.flat(Infinity));
