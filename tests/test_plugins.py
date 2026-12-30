@@ -139,3 +139,55 @@ def test_matching_builtins_are_the_transport_solvers():
         check_matching_result("x", np.ones((3, 5)), 4, 5)
     with pytest.raises(PluginError):
         check_matching_result("x", -np.ones((4, 5)), 4, 5)
+
+
+def nearest(a, b, cost):
+    """A toy matching method: each target colour goes, whole, to its cheapest palette colour."""
+    plan = np.zeros_like(cost)
+    plan[np.arange(len(a)), cost.argmin(1)] = a
+    return plan
+
+
+@pytest.fixture
+def nearest_plugin():
+    calls = []
+
+    def fn(a, b, cost):
+        calls.append(cost.shape)
+        return nearest(a, b, cost)
+
+    matching.register("nearest", fn)
+    yield calls
+    matching.unregister("nearest")
+
+
+def test_a_toy_matching_plugin_is_used(nearest_plugin):
+    from palette_thief import plan_transfer, transfer
+
+    img, (c, sh) = SCENES["sunset"](), palette(SCENES["neon"](), 4)
+    plan = plan_transfer(img, c, source_shares=sh, match="nearest")
+    assert nearest_plugin and plan.options["match"] == "nearest"
+    assert not np.array_equal(plan.shifts, plan_transfer(img, c, source_shares=sh).shifts)
+    out = transfer(img, c, source_shares=sh, match="nearest")
+    assert np.array_equal(out, plan.apply(img))
+    assert len(nearest_plugin) == 2
+
+
+def test_unknown_and_bad_matching_methods():
+    from palette_thief import plan_transfer
+
+    img, c = SCENES["sunset"](), palette(SCENES["neon"](), 4)[0]
+    with pytest.raises(InvalidOptionError, match="match must be one of transport, sinkhorn, rank, unbalanced, partial"):
+        plan_transfer(img, c, match="no-such-method")
+    matching.register("broken", lambda a, b, cost: np.ones((len(a) + 1, len(b))))
+    try:
+        with pytest.raises(PluginError, match="broken"):
+            plan_transfer(img, c, match="broken")
+    finally:
+        matching.unregister("broken")
+
+
+def test_cli_offers_registered_matching_methods(nearest_plugin):
+    from palette_thief.core import _match_names
+
+    assert _match_names()[:5] == ["transport", "sinkhorn", "rank", "unbalanced", "partial"] and "nearest" in _match_names()

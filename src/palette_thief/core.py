@@ -947,8 +947,15 @@ def _cluster_shifts(centres: np.ndarray, mass: np.ndarray, src: np.ndarray, shar
         # itself that stays behind where it is, so a colour far from every palette colour keeps its colour.
         plan = transport_plan(a, shares, cost, method="partial", mass=fraction)
         return (plan @ src - plan.sum(1, keepdims=True) * centres) / a[:, None]
-    method = match if match in ("sinkhorn", "unbalanced") else "exact"
-    plan = transport_plan(a, shares, cost, method=method, reg=_MATCH_REG, reg_m=strictness)
+    if match == "unbalanced":
+        plan = transport_plan(a, shares, cost, method="unbalanced", reg=_MATCH_REG, reg_m=strictness)
+    else:   # "transport", "sinkhorn" or a plugin: through the matching registry (palette_thief.plugins)
+        from .plugins import check_matching_result, matching
+
+        solve = matching.get(match)
+        plan = solve(a, shares, cost)
+        if solve is not matching._builtins.get(match):   # the built-ins' plans are right by construction
+            plan = check_matching_result(match, plan, kt, k)
     got = plan.sum(1, keepdims=True)
     # Each cluster moves to the mean of what it receives (unbalanced plans can leave a row nearly empty, but
     # never exactly: every entry is an exponential).
@@ -1247,11 +1254,25 @@ def plan_transfer(target, source_colours: np.ndarray, k: int | None = None, seed
                              strictness, fraction)
 
 
+def _is_matching_plugin(match) -> bool:
+    from .plugins import matching
+
+    return match in matching
+
+
+def _match_names() -> list[str]:
+    """Every ``match`` that ``transfer`` and ``plan_transfer`` accept: the built-in methods, then the matching
+    plugins registered in ``palette_thief.plugins.matching`` (in code or by installed packages)."""
+    from .plugins import matching
+
+    return list(_MATCHES) + [name for name in matching.names() if name not in _MATCHES]
+
+
 def _check_plan_options(strength: float, match: str, lightness: float, spatial: float, strictness: float, fraction: float):
     if not 0 <= strength <= 1:
         raise InvalidOptionError("strength must be between 0 (unchanged) and 1 (full transfer)")
-    if match not in _MATCHES:
-        raise InvalidOptionError(f"match must be one of {', '.join(_MATCHES)}")
+    if match not in _MATCHES and not _is_matching_plugin(match):
+        raise InvalidOptionError(f"match must be one of {', '.join(_match_names())}")
     if not 0 <= lightness <= 1:
         raise InvalidOptionError("lightness must be between 0 (keep the target's) and 1 (follow the palette's)")
     if not 0 <= spatial <= 2:
