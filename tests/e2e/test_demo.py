@@ -146,6 +146,38 @@ def test_a_phone_can_save_the_picture(browser, site, size):
     assert not errors, errors
 
 
+
+INSTAGRAM = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+             "Mobile/15E148 Instagram 360.0.0.0 (iPhone15,2; iOS 18_1; en_US; en; scale=3.00; 1179x2556)")
+
+
+def test_in_an_apps_built_in_browser_the_picture_is_offered_to_press_and_hold(browser, site):
+    """Instagram's (and other apps') built-in browsers download nothing, and a download link can open the picture in
+    place of the page. There the page says so, starts no download, and shows the picture to press and hold."""
+    errors = []
+    context, pg = open_page(browser, site, errors, user_agent=INSTAGRAM, viewport={"width": 390, "height": 844})
+    downloads = []
+    pg.on("download", downloads.append)
+    pg.goto(site)
+    ready(pg)
+    assert pg.is_visible("#in-app") and "Instagram's built-in browser" in pg.text_content("#in-app")
+    pg.click("#download-image")
+    pg.wait_for_selector("#hold-to-save:not([hidden])")
+    assert pg.is_hidden("#save-link")
+    loaded = pg.evaluate("(() => { const i = document.querySelector('#hold-image'); return i.decode().then(() => i.naturalWidth); })()")
+    assert loaded > 0
+    assert downloads == []
+    context.close()
+    assert not errors, errors
+
+
+def test_an_ordinary_browser_gets_no_in_app_notice(page):
+    assert page.is_hidden("#in-app")
+    page.click("#download-image")
+    page.wait_for_selector("#save-link:not([hidden])")
+    assert page.is_hidden("#hold-to-save")
+
+
 def test_posterise_mode(page):
     page.click("#mode-posterise")
     assert page.is_hidden("#transfer-options")

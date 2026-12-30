@@ -584,6 +584,19 @@ function download(blob, name) {
 // phone, the way to Photos). A phone browser lets a page start a download only just after a tap, and a download that
 // waits seconds for its repaint can be refused without a word; tapping the link is a fresh tap.
 let offered = null;
+
+// The browsers built into Instagram, Facebook, TikTok, Snapchat and the like open links inside their apps and download
+// no files at all. There the page says so, and offers the picture to press and hold instead.
+const IN_APP = /\b(Instagram|FBAN|FBAV|FB_IAB|FBIOS|musical_ly|TikTok|Snapchat|LinkedInApp|Line\/|MicroMessenger|Pinterest)\b/i;
+const inAppBrowser = IN_APP.test(navigator.userAgent || "");
+if (inAppBrowser) {
+  const app = (navigator.userAgent.match(IN_APP)?.[1] || "").replace(/^FB.*/i, "Facebook").replace(/musical_ly/i, "TikTok");
+  $("in-app").textContent = `You're in ${/^(Instagram|Facebook|TikTok|Snapchat|Pinterest)$/i.test(app) ? `${app}'s` : "an app's"} built-in browser, `
+    + "which can't download files. To save pictures, open this page in your browser (the ⋯ or share menu, then Open in "
+    + "browser), or press and hold a repainted picture.";
+  $("in-app").hidden = false;
+}
+
 function offer(blob, name) {
   if (offered) URL.revokeObjectURL(offered.url);
   offered = { url: URL.createObjectURL(blob), file: new File([blob], name, { type: blob.type }) };
@@ -591,8 +604,12 @@ function offer(blob, name) {
   link.href = offered.url;
   link.download = name;
   link.textContent = `Save ${name}`;
-  link.hidden = false;
+  link.hidden = inAppBrowser;   // there a download link can open the picture in place of the page
   $("share-image").hidden = !navigator.canShare?.({ files: [offered.file] });
+  if (inAppBrowser) {
+    $("hold-image").src = offered.url;
+    $("hold-to-save").hidden = false;
+  }
 }
 
 async function share() {
@@ -606,7 +623,7 @@ async function share() {
 
 function saveImage(blob, name) {
   offer(blob, name);
-  download(blob, name);
+  if (!inAppBrowser) download(blob, name);
 }
 
 function report(err) {

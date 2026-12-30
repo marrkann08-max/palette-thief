@@ -61,6 +61,10 @@
                   border-radius: 999px; padding: 5px 12px; cursor: pointer; }
   button:hover { border-color: var(--muted); }
   a.chip { text-decoration: none; }
+  .in-app { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--accent); border-radius: 10px; }
+  .hold-to-save { margin: 12px 0 0; }
+  .hold-to-save img { display: block; max-width: 100%; height: auto; border-radius: 8px; -webkit-touch-callout: default; }
+  .hold-to-save figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; }
   button:focus-visible, input:focus-visible, select:focus-visible, pre:focus-visible, .chip:focus-visible, a:focus-visible,
   video:focus-visible, summary:focus-visible, .contrast:focus-visible {
     outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -190,6 +194,8 @@
     </div>
   </header>
 
+  <p class="in-app" id="in-app" role="note" hidden></p>
+
   <main>
   <div class="toolbar" role="toolbar" aria-label="Edit history and settings">
     <button id="undo" disabled aria-keyshortcuts="Control+Z Meta+Z" title="Undo (Ctrl+Z or ⌘Z)">↶ Undo</button>
@@ -280,6 +286,8 @@
         <button id="share-image" hidden>Share</button>
         <button id="retry" hidden>Repaint again</button>
         <span class="status" id="status" role="status"></span></div>
+      <figure class="hold-to-save" id="hold-to-save" hidden><img id="hold-image" alt="The repainted picture, to save">
+        <figcaption>Press and hold the picture, then choose Save (this browser can't download files).</figcaption></figure>
     </section>
   </div>
 
