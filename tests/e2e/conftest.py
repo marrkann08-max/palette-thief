@@ -34,11 +34,31 @@ def site():
     server.shutdown()
 
 
+class _Browser:
+    """The browser, with pages that skip the pages' Content Security Policy unless a test asks for it.
+
+    Playwright runs string expressions (evaluate, wait_for_function) with eval, which the policy rightly blocks;
+    tests/e2e/test_csp.py checks the policy itself with bypass_csp=False and no string expressions.
+    """
+
+    def __init__(self, browser):
+        self._b = browser
+
+    def new_context(self, **kwargs):
+        return self._b.new_context(**{"bypass_csp": True, **kwargs})
+
+    def new_page(self, **kwargs):
+        return self._b.new_page(**{"bypass_csp": True, **kwargs})
+
+    def __getattr__(self, name):
+        return getattr(self._b, name)
+
+
 @pytest.fixture(scope="module")
 def browser():
     with playwright.sync_playwright() as p:
         b = p.chromium.launch()
-        yield b
+        yield _Browser(b)
         b.close()
 
 
