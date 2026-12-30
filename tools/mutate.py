@@ -60,7 +60,7 @@ TESTS = {
                 "tests/test_dither.py", "tests/test_temporal.py", "tests/test_mutation_gaps.py"],
     "dither.py": ["tests/test_dither.py"],
     "temporal.py": ["tests/test_temporal.py", "tests/test_streaming.py"],
-    "wide.py": ["tests/test_wide.py", "tests/test_wide_io.py"],
+    "wide.py": ["tests/test_wide.py", "tests/test_wide_io.py", "tests/test_mutation_gaps.py"],
     "icc.py": ["tests/test_wide_io.py", "tests/test_icc.py"],
     "rawio.py": ["tests/test_wide_io.py"],
     "design.py": ["tests/test_design.py", "tests/test_fixtures.py"],

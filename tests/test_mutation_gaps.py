@@ -91,3 +91,10 @@ def test_css_for_a_wide_palette_names_the_p3_overrides_like_the_hex_fallbacks():
     assert "--pal-1: #" in plain and "--pal-2: #" in plain
     assert "--pal-1: color(display-p3 " in wide and "--pal-2: color(display-p3 " in wide
     assert "--pal-3" not in css
+
+
+def test_in_display_p3_needs_every_channel_inside():
+    from palette_thief.wide import from_display_p3, in_display_p3
+
+    p3 = np.array([[0.5, 0.5, 0.5], [1.2, 0.5, 0.5], [0.5, -0.1, 0.5], [0.5, 0.5, 1.05]])
+    np.testing.assert_array_equal(in_display_p3(from_display_p3(p3)), [True, False, False, False])
