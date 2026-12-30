@@ -98,3 +98,87 @@ def test_in_display_p3_needs_every_channel_inside():
 
     p3 = np.array([[0.5, 0.5, 0.5], [1.2, 0.5, 0.5], [0.5, -0.1, 0.5], [0.5, 0.5, 1.05]])
     np.testing.assert_array_equal(in_display_p3(from_display_p3(p3)), [True, False, False, False])
+
+
+def test_exact_transport_finds_the_cheapest_plan():
+    # Checked against a linear-programming solver on uneven problems, where stopping the shortest-path search
+    # early (as soon as one side stops improving) leaves a dearer plan.
+    linprog = pytest.importorskip("scipy.optimize").linprog
+    for seed in range(40):
+        rng = np.random.default_rng(seed)
+        n, m = rng.integers(2, 7, 2)
+        a, b = rng.random(n) + 0.05, rng.random(m) + 0.05
+        a, b = a / a.sum(), b / b.sum()
+        cost = rng.random((n, m)) * rng.choice([1.0, 100.0])
+        plan = transport_plan(a, b, cost, method="exact")
+        rows = np.kron(np.eye(n), np.ones(m))
+        cols = np.kron(np.ones(n), np.eye(m))
+        best = linprog(cost.ravel(), A_eq=np.vstack([rows, cols]), b_eq=np.concatenate([a, b]), bounds=(0, None))
+        assert (plan * cost).sum() <= best.fun + 1e-9 * (1 + abs(best.fun)), seed
+
+
+def test_picture_difference_counts_a_pixel_that_is_more_than_half_opaque_in_either_picture():
+    from palette_thief.metrics import picture_difference
+    # A pixel 60% opaque in one picture and transparent in the other is compared; one transparent in both is not.
+    a = np.zeros((1, 2, 4))
+    a[0, 0, 3] = 0.6
+    b = np.zeros((1, 2, 4))
+    b[0, 0, :3] = 1.0
+    assert picture_difference(a, b)["max"] > 50
+    assert picture_difference(b, a)["max"] > 50
+
+
+def test_a_png_colour_profile_is_read_whole_with_no_size_limit():
+    from palette_thief.limits import Limits
+    from palette_thief.rawio import read_png, write_png16
+    profile = bytes(range(256)) * 3
+    _, icc = read_png(write_png16(np.full((2, 2, 3), 0.5), icc=profile), limits=Limits(max_profile_bytes=None))
+    assert icc == profile
+
+
+_HDR_HEAD = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 8\n"
+
+
+def test_an_hdr_literal_run_past_the_end_of_its_scanline_is_refused():
+    from palette_thief.rawio import read_hdr
+    # A run-length scanline of width 8 whose first channel starts with a literal run of 9 values.
+    data = _HDR_HEAD + bytes([2, 2, 0, 8]) + bytes([9]) + bytes(9)
+    with pytest.raises(ValueError, match="bad HDR run"):
+        read_hdr(data)
+
+
+def test_a_flat_hdr_scanline_cut_short_is_refused():
+    from palette_thief.rawio import read_hdr
+    # Width 4 is too narrow for run-length scanlines, so each pixel is 4 plain bytes; give 3 pixels' worth.
+    data = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 4\n" + bytes([10, 10, 10, 128] * 3)
+    with pytest.raises(ValueError, match="cut short"):
+        read_hdr(data)
+
+
+def _rgb_png(pixels, trns):
+    """An 8-bit RGB PNG of one row of ``pixels``, with a tRNS chunk ``trns``."""
+    import struct
+    import zlib
+
+    from palette_thief.rawio import _PNG_SIGNATURE, _chunk
+    w = len(pixels)
+    ihdr = _chunk(b"IHDR", struct.pack(">IIBBBBB", w, 1, 8, 2, 0, 0, 0))
+    idat = _chunk(b"IDAT", zlib.compress(bytes([0]) + bytes(v for p in pixels for v in p)))
+    return _PNG_SIGNATURE + ihdr + _chunk(b"tRNS", trns) + idat + _chunk(b"IEND", b"")
+
+
+def test_a_png_transparent_colour_hides_exactly_the_pixels_of_that_colour():
+    import struct
+
+    from palette_thief.rawio import read_png
+    # The key (10, 20, 30) matches the first pixel; the second shares its red, the third its green and blue.
+    px, _ = read_png(_rgb_png([(10, 20, 30), (10, 99, 99), (99, 20, 30)], struct.pack(">3H", 10, 20, 30)))
+    assert px.shape == (1, 3, 4)
+    assert px[0, :, 3].tolist() == [0.0, 1.0, 1.0]
+    assert np.allclose(px[0, 0, :3], np.array([10, 20, 30]) / 255)
+
+
+def test_a_png_transparency_chunk_too_short_for_its_colour_is_refused():
+    from palette_thief.rawio import read_png
+    with pytest.raises(ValueError, match="transparency chunk is too short"):
+        read_png(_rgb_png([(10, 20, 30)], b"\0\x0a\0\x14\0"))
