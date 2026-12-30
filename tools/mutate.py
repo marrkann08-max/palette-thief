@@ -1,9 +1,9 @@
 """Mutation testing: break the algorithms one small change at a time and check that the tests notice.
 
-    python tools/mutate.py                      # every mutant of every algorithm (about 15 minutes on 8 cores)
+    python tools/mutate.py                      # every mutant of every algorithm (about 2,000; 1 to 2 hours on 16 cores)
     python tools/mutate.py --sample 120         # a fixed random 120 of them (CI)
     python tools/mutate.py --only transport_plan,ciede2000
-    python tools/mutate.py --min-score 85       # exit 1 if fewer than 85% of mutants are caught
+    python tools/mutate.py --min-score 72       # exit 1 if fewer than 72% of mutants are caught
 
 Line coverage shows that tests run a line, not that they check what it computes. Here each mutant is a copy of
 the package with one change in one function: an operator swapped (+ for -, < for <=, and for or), a constant

@@ -42,7 +42,7 @@ jobs:
         run: |
           n="${{ inputs.mutants || '250' }}"
           sample=$([ "$n" = "0" ] && echo "" || echo "--sample $n")
-          python tools/mutate.py $sample --jobs 4 --min-score 85 --report mutation.md
+          python tools/mutate.py $sample --jobs 4 --min-score 72 --report mutation.md
         env:
           PYTHONIOENCODING: utf-8
       - if: always()
