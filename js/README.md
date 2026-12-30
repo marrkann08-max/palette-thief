@@ -2,12 +2,12 @@
 
 The JavaScript engine of [Palette Thief](https://github.com/marrkann08-max/palette-thief): the same code the [browser app](https://marrkann08-max.github.io/palette-thief/) runs, checked against the Python package by its test suite. Plain ES modules, no dependencies; works in browsers, web workers and Node 18+.
 
-```sh
-npm install palette-thief
-```
+It isn't published on npm yet. Until it is, import it from the browser app's site (served with CORS, so any page
+can), or copy `js/src/` into your project:
 
 ```js
-import { palette, transfer, contrastRatio, readable, exportPalette, toHex } from "palette-thief";
+import { palette, transfer, contrastRatio, readable, exportPalette, toHex }
+  from "https://marrkann08-max.github.io/palette-thief/palette.js";
 
 // rgb: Float64Array of [r, g, b, r, g, b, ...] in 0..1 (e.g. from canvas ImageData / 255)
 const { colours, shares } = palette(sourceRgb, "auto");          // as many colours as a person would tell apart
@@ -25,7 +25,7 @@ Types are included. See the [main README](https://github.com/marrkann08-max/pale
 The busiest loops also exist as WebAssembly with SIMD ([`wasm/kernels.ts`](wasm/kernels.ts), AssemblyScript), used automatically where the runtime has WebAssembly SIMD (every current browser, Node 16.4+). The bytes are embedded in `palette-wasm.js` and compiled synchronously on first use, so there is nothing to fetch or set up and the API stays synchronous. Elsewhere, or where compiling is refused (a Content-Security-Policy without `wasm-unsafe-eval`), the plain JavaScript runs instead; it gives the same answers: k-means finds exactly the same clusters, and colours differ at most in the last bit of a floating-point number.
 
 ```js
-import { acceleration, setAcceleration } from "palette-thief";
+import { acceleration, setAcceleration } from "https://marrkann08-max.github.io/palette-thief/palette.js";
 acceleration();          // "wasm-simd" or "js"
 setAcceleration(false);  // always use the plain JavaScript
 ```

@@ -63,8 +63,8 @@ versioning: no breaking change without a major version. Until then, breaking cha
 the changelog with the way to get the old behaviour back. Anything starting with an underscore,
 and the modules' other contents, can change at any time.
 
-The command line (`palette-thief --help`), the browser app and the JavaScript package
-(`npm install palette-thief`) are built on the same functions; the tests check the JavaScript
+The command line (`palette-thief --help`), the browser app and the JavaScript module
+(js/, not yet on npm) are built on the same functions; the tests check the JavaScript
 against this package.
 """
 from importlib.metadata import PackageNotFoundError, version
