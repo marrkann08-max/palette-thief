@@ -38,7 +38,7 @@ test("the inlined engine gives the engine's answers", () => {
 // ---- code.js against a stand-in for the Figma API
 
 function fakeFigma({ selection = [], images = {} } = {}) {
-  const made = { styles: [], collections: [], frames: [], images: [], notes: [], posted: [], sizes: [] };
+  const made = { styles: [], collections: [], variables: [], frames: [], images: [], notes: [], posted: [], sizes: [] };
   let nextHash = 0;
   const nodes = new Map(selection.flatMap((n) => [n, ...(n.children || [])]).map((n) => [n.id, n]));
   const page = {
@@ -59,17 +59,25 @@ function fakeFigma({ selection = [], images = {} } = {}) {
     createImage: (bytes) => { const hash = `new-${nextHash++}`; made.images.push({ hash, bytes }); return { hash }; },
     getNodeByIdAsync: async (id) => nodes.get(id) || null,
     createPaintStyle: () => { const s = {}; made.styles.push(s); return s; },
+    getLocalPaintStylesAsync: async () => made.styles.slice(),
     createFrame: () => node({ type: "FRAME" }),
     createRectangle: () => node({ type: "RECTANGLE" }),
     createText: () => node({ type: "TEXT" }),
     loadFontAsync: async () => {},
     variables: {
-      createVariableCollection: (name) => { const c = { name, modes: [{ modeId: "m1" }], variables: [] }; made.collections.push(c); return c; },
+      createVariableCollection: (name) => {
+        const c = { name, defaultModeId: "m1", modes: [{ modeId: "m1" }], variables: [], get variableIds() { return this.variables.map((v) => v.id); } };
+        made.collections.push(c);
+        return c;
+      },
       createVariable: (name, collection, type) => {
-        const v = { name, type, values: {}, setValueForMode(mode, value) { this.values[mode] = value; } };
+        const v = { id: `v${made.variables.length}`, name, type, resolvedType: type, values: {}, setValueForMode(mode, value) { this.values[mode] = value; } };
         collection.variables.push(v);
+        made.variables.push(v);
         return v;
       },
+      getLocalVariableCollectionsAsync: async () => made.collections.slice(),
+      getVariableByIdAsync: async (id) => made.variables.find((v) => v.id === id) || null,
     },
   };
   return { figma, made };
@@ -131,6 +139,24 @@ test("colours become a variable collection", async () => {
   assert.equal(c.name, "Sunset");
   assert.deepEqual(c.variables.map((v) => [v.name, v.type, v.values.m1]),
                    [["colour-1", "COLOR", { r: 1, g: 0, b: 0, a: 1 }], ["colour-2", "COLOR", { r: 0, g: 0.5, b: 1, a: 1 }]]);
+});
+
+test("pressing Add colour styles or Add variables again updates them instead of adding copies", async () => {
+  const { figma, made } = fakeFigma();
+  const { handlers } = loadPlugin(figma);
+  await handlers["add-styles"](PAL);
+  await handlers["add-variables"](PAL);
+  const again = { ...PAL, colours: [[0, 1, 0], [0, 0, 0]], hex: ["#00ff00", "#000000"] };
+  await handlers["add-styles"](again);
+  await handlers["add-variables"](again);
+  assert.deepEqual(made.styles.map((s) => [s.name, s.description]), [["Sunset/1", "#00ff00"], ["Sunset/2", "#000000"]]);
+  assert.equal(made.collections.length, 1);
+  assert.deepEqual(made.collections[0].variables.map((v) => [v.name, v.values.m1]),
+                   [["colour-1", { r: 0, g: 1, b: 0, a: 1 }], ["colour-2", { r: 0, g: 0, b: 0, a: 1 }]]);
+  assert.deepEqual(made.notes.map((n) => n.text), ["Added 2 colour styles", 'Added a "Sunset" collection with 2 colour variables',
+                                                   "Updated 2 colour styles", 'Updated the "Sunset" collection: 2 colour variables']);
+  await handlers["add-styles"]({ ...PAL, colours: [[1, 0, 0], [0, 0.5, 1], [1, 1, 1]], hex: ["#ff0000", "#0080ff", "#ffffff"] });
+  assert.equal(made.notes.at(-1).text, "Added 1, updated 2 colour styles");
 });
 
 test("swatches are a frame of labelled colour chips, selected after it is made", async () => {

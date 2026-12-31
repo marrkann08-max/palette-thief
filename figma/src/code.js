@@ -44,24 +44,41 @@ function names(base, count) {
   return Array.from({ length: count }, (_, i) => `${clean}/${i + 1}`);
 }
 
+// Pressing a button again with the same name updates what it made before, instead of adding copies.
+
 async function addStyles({ colours, hex, name }) {
+  const existing = new Map((await figma.getLocalPaintStylesAsync()).map((s) => [s.name, s]));
+  let updated = 0;
   names(name, colours.length).forEach((styleName, i) => {
-    const style = figma.createPaintStyle();
+    const style = existing.get(styleName) || figma.createPaintStyle();
+    if (existing.has(styleName)) updated++;
     style.name = styleName;
     style.description = hex[i];
     style.paints = [{ type: "SOLID", color: rgb(colours[i]) }];
   });
-  figma.notify(`Added ${colours.length} colour styles`);
+  const added = colours.length - updated;
+  figma.notify([added && `Added ${added}`, updated && `updated ${updated}`].filter(Boolean).join(", ")
+    .replace(/^u/, "U") + " colour styles");
 }
 
 async function addVariables({ colours, name }) {
-  const collection = figma.variables.createVariableCollection(String(name || "").trim() || "Palette");
-  const mode = collection.modes[0].modeId;
+  const title = String(name || "").trim() || "Palette";
+  const collections = await figma.variables.getLocalVariableCollectionsAsync();
+  const found = collections.find((c) => c.name === title);
+  const collection = found || figma.variables.createVariableCollection(title);
+  const mode = collection.defaultModeId || collection.modes[0].modeId;
+  const existing = new Map();
+  for (const id of found ? collection.variableIds : []) {
+    const v = await figma.variables.getVariableByIdAsync(id);
+    if (v && v.resolvedType === "COLOR") existing.set(v.name, v);
+  }
   colours.forEach((c, i) => {
-    const variable = figma.variables.createVariable(`colour-${i + 1}`, collection, "COLOR");
+    const varName = `colour-${i + 1}`;
+    const variable = existing.get(varName) || figma.variables.createVariable(varName, collection, "COLOR");
     variable.setValueForMode(mode, { ...rgb(c), a: 1 });
   });
-  figma.notify(`Added a "${collection.name}" collection with ${colours.length} colour variables`);
+  figma.notify(found ? `Updated the "${title}" collection: ${colours.length} colour variables`
+                     : `Added a "${title}" collection with ${colours.length} colour variables`);
 }
 
 async function insertSwatches({ colours, hex, shares, name }) {
