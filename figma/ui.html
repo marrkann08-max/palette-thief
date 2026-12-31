@@ -1429,6 +1429,13 @@ $("repaint").onclick = () => { status("Finding the selected images…"); post({ 
 $("name").oninput = () => { $("name").dataset.auto = "0"; };
 $("strength").oninput = () => { $("strength-value").textContent = `${$("strength").value}%`; };
 
+// The window fits what it shows: Figma's plugin windows have a fixed size unless the plugin asks for another.
+let lastHeight = 0;
+new ResizeObserver(() => {
+  const height = Math.ceil(document.body.getBoundingClientRect().height);   // the content, not the window
+  if (height !== lastHeight) { lastHeight = height; post({ type: "resize", height }); }
+}).observe(document.body);
+
 const busy = (on) => { for (const id of ["take", "repaint"]) $(id).disabled = on; };
 
 onmessage = async (event) => {

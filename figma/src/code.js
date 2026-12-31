@@ -3,8 +3,9 @@
 // back, and adds colours as styles, variables or swatches. Nothing is sent over the network.
 
 const MAX_IMAGES = 50;   // images found in one selection (a frame full of photos), so a huge page doesn't stall
+const WIDTH = 320, MIN_HEIGHT = 160, MAX_HEIGHT = 760;   // the window grows to fit what it shows, up to MAX_HEIGHT
 
-figma.showUI(__html__, { width: 320, height: 560, themeColors: true, title: "Palette Thief" });
+figma.showUI(__html__, { width: WIDTH, height: 220, themeColors: true, title: "Palette Thief" });
 
 /** The node's first visible image fill, and where it is in the fills, or null. */
 function imageFill(node) {
@@ -139,6 +140,10 @@ const handlers = {
   "add-variables": addVariables,
   "insert-swatches": insertSwatches,
   notify: ({ text, error }) => figma.notify(text, { error: !!error }),
+  resize: ({ height }) => {
+    const h = Number(height);
+    if (Number.isFinite(h)) figma.ui.resize(WIDTH, Math.round(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, h))));
+  },
   close: () => figma.closePlugin(),
 };
 

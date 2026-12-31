@@ -38,7 +38,7 @@ test("the inlined engine gives the engine's answers", () => {
 // ---- code.js against a stand-in for the Figma API
 
 function fakeFigma({ selection = [], images = {} } = {}) {
-  const made = { styles: [], collections: [], frames: [], images: [], notes: [], posted: [] };
+  const made = { styles: [], collections: [], frames: [], images: [], notes: [], posted: [], sizes: [] };
   let nextHash = 0;
   const nodes = new Map(selection.flatMap((n) => [n, ...(n.children || [])]).map((n) => [n.id, n]));
   const page = {
@@ -53,7 +53,7 @@ function fakeFigma({ selection = [], images = {} } = {}) {
     on: () => {},
     notify: (text, opts) => made.notes.push({ text, ...opts }),
     closePlugin: () => {},
-    ui: { postMessage: (m) => made.posted.push(m), onmessage: null },
+    ui: { postMessage: (m) => made.posted.push(m), onmessage: null, resize: (w, h) => made.sizes.push([w, h]) },
     viewport: { center: { x: 500, y: 300 }, scrollAndZoomIntoView: () => {} },
     getImageByHash: (hash) => (hash in images ? { getBytesAsync: async () => images[hash] } : null),
     createImage: (bytes) => { const hash = `new-${nextHash++}`; made.images.push({ hash, bytes }); return { hash }; },
@@ -170,4 +170,11 @@ test("with nothing selected, the interface is told what to select", async () => 
   await plugin.handlers["get-targets"]({});
   assert.deepEqual(made.posted.filter((m) => m.type === "error").map((m) => m.text),
                    ["Select a layer with an image fill first.", "Select the images to repaint first."]);
+});
+
+test("the window is resized to fit its contents, within limits", async () => {
+  const { figma, made } = fakeFigma();
+  const { handlers } = loadPlugin(figma);
+  for (const height of [500, 20, 5000, "x", 333.4]) handlers.resize({ height });
+  assert.deepEqual(made.sizes, [[320, 500], [320, 160], [320, 760], [320, 333]]);
 });

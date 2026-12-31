@@ -74,13 +74,18 @@ def take_colours(pg, img, name="Sunset"):
     pg.wait_for_selector("#result:not([hidden])")
 
 
+def shows(pg, selector, text):
+    """Wait until the element's text is `text` (messages arrive a moment after they are sent)."""
+    pg.wait_for_function("([s, t]) => document.querySelector(s).textContent === t", arg=[selector, text], timeout=10000)
+
+
 def test_the_selection_is_shown(plugin):
     send(plugin, {"type": "selection", "count": 0, "name": None})
-    assert "Select a layer" in plugin.text_content("#selection")
+    shows(plugin, "#selection", "Select a layer with an image fill.")
     send(plugin, {"type": "selection", "count": 1, "name": "Hero photo"})
-    assert plugin.text_content("#selection") == 'Selected: "Hero photo"'
+    shows(plugin, "#selection", 'Selected: "Hero photo"')
     send(plugin, {"type": "selection", "count": 3, "name": "a"})
-    assert plugin.text_content("#selection") == "Selected: 3 images"
+    shows(plugin, "#selection", "Selected: 3 images")
 
 
 def test_colours_are_taken_from_the_image_and_named_after_it(plugin):
@@ -141,5 +146,14 @@ def test_strength_zero_leaves_the_picture_as_it_was(plugin):
 
 def test_an_error_from_the_plugin_is_shown(plugin):
     send(plugin, {"type": "error", "text": "Select a layer with an image fill first."})
-    assert plugin.text_content("#status") == "Select a layer with an image fill first."
+    shows(plugin, "#status", "Select a layer with an image fill first.")
     assert "error" in plugin.get_attribute("#status", "class")
+
+
+def test_the_window_asks_to_fit_what_it_shows(plugin):
+    [first] = sent(plugin, "resize")
+    take_colours(plugin, photo())
+    plugin.wait_for_function("window.__sent.filter(m => m.type === 'resize').length >= 2")
+    sizes = [m["height"] for m in sent(plugin, "resize", 2)]
+    assert sizes[-1] > first["height"] + 200   # the palette and repaint sections made it taller
+    assert sizes[-1] == plugin.evaluate("Math.ceil(document.body.getBoundingClientRect().height)")
