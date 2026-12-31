@@ -77,6 +77,7 @@ changes only that package's copy of the name.
 | `docs/history.js`, `docs/settings.js` | Undo/redo snapshots, and saving and reading settings and palette files. No DOM, so Node tests them. |
 | `docs/sw.js` | The service worker for offline use; its cache version is a hash of the files it holds (`js/sw-version.mjs`). |
 | `js/` | The npm package: `copy.mjs` copies the files above in, plus types (`palette.d.ts`, `palette-async.d.ts`), tests and benchmarks. |
+| `figma/` | The Figma plugin: `src/code.js` (the document side), `src/ui.html` and `src/ui.js` (the interface), and `build.mjs`, which builds `code.js` and `ui.html` with the engine from `js/src/` inlined. It adds no algorithm of its own: the plugin's tests check that the inlined engine gives the engine's answers. |
 
 ### Around the code
 

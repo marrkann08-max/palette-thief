@@ -4,6 +4,10 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+
+- A Figma plugin (`figma/`): take the colours of an image on the canvas, add them as colour styles, a variable collection or a frame of swatches (or copy them as hex, CSS, Tailwind, SCSS, design tokens or JSON), and repaint selected images in them. It runs the same engine as the browser app, inlined, with no network access. Not yet on Figma Community: load it from `figma/manifest.json` in the Figma desktop app ([figma/README.md](figma/README.md)).
+
 ## [0.2.1] - 2026-12-30
 
 0.2.0 was published early, before this work was finished; 0.2.1 is the release of it. It fixes a memory problem with tampered PNG files that 0.1.0 and 0.2.0 both have.

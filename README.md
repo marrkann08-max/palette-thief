@@ -31,6 +31,7 @@ In a user study, around 30 people tried it and said they liked it; most use it t
 - 🔤 **Check that text will be readable.** See which of your colours work on which, and get the nearest colour that does.
 - 📦 **Use the colours anywhere.** Download them for CSS, Tailwind, design tokens, Adobe (ASE), GIMP or as an SVG strip.
 - 🎞️ **Recolour GIFs and animations** without the colours flickering from frame to frame.
+- 🧩 **Use it in Figma.** A [Figma plugin](https://github.com/marrkann08-max/palette-thief/tree/main/figma) takes colours from an image on your canvas, adds them as styles or variables, and repaints other images in them.
 - 🔒 **Keep it private.** Everything runs on your computer or in your browser tab. Nothing is uploaded.
 
 ## How well it works
